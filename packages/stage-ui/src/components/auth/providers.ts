@@ -1,4 +1,5 @@
-import type { OAuthProvider } from '../../libs/auth'
+/** The sign-in services that the auth server offers. */
+export type OAuthProvider = 'google' | 'github' | 'steam'
 
 export interface SignInProviderDefinition {
   id: OAuthProvider

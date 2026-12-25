@@ -7,9 +7,7 @@ import { computed, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { RouterLink } from 'vue-router'
 
-import { AIRI_FLUX_URL } from '../../../../constants/public-links'
 import { chatErrorKindOf } from '../../../../libs/chat-error'
-import { useAuthStore } from '../../../../stores/auth'
 import { MarkdownRenderer } from '../../../markdown'
 import { getChatHistoryItemCopyText } from '../utils'
 import { ChatActionMenu } from './action-menu'
@@ -66,7 +64,6 @@ const errorHints = {
   'network': () => t('stage.chat.error-kinds.network.hint'),
 }
 const detailsOpen = shallowRef(false)
-const authStore = useAuthStore()
 
 const summary = computed(() => {
   const firstLine = props.message.content.trim().split(/\r?\n/u, 1)[0]
@@ -78,7 +75,6 @@ const summary = computed(() => {
 // The tag comes from where the failure was thrown, so the card never reads the error text.
 const failure = computed(() => props.message.failure)
 const known = computed(() => failure.value ? chatErrorKindOf(failure.value) : undefined)
-const official = computed(() => failure.value?.origin === 'upstream' && failure.value.official === true)
 const canRetry = computed(() => props.retryState === 'available' && !props.showPlaceholder)
 const hint = computed(() => {
   if (props.retryState === 'desktop-action')
@@ -87,25 +83,16 @@ const hint = computed(() => {
     return t('stage.chat.actions.retry-busy')
   if (!known.value)
     return ''
-  // The AIRI service refuses an expired sign-in. A service with the owner's own key refuses the key.
-  if (known.value === 'auth' && official.value)
-    return t('stage.chat.error-kinds.auth.hint-signed-out')
-  if (known.value === 'no-credit' && !official.value)
+  if (known.value === 'no-credit')
     return t('stage.chat.error-kinds.no-credit.hint-provider')
   return errorHints[known.value]()
 })
 
 /**
- * A failure that the owner can fix on another page gets a button to it.
- * - No Flux left on the AIRI service: the Subscription page.
- * - Refused sign-in on the AIRI service: sign in. Refused key of another service: the provider settings.
- * - A chat that is not set up: the provider settings.
+ * A failure that the owner can fix on another page gets a button to it: a refused key and a chat that is not set up
+ * lead to the provider settings.
  */
-const action = computed<{ label: string, to: string } | { label: string, run: () => void } | undefined>(() => {
-  if (known.value === 'no-credit' && official.value)
-    return { label: t('stage.chat.error-kinds.no-credit.action'), to: AIRI_FLUX_URL }
-  if (known.value === 'auth' && official.value)
-    return { label: t('stage.chat.error-kinds.auth.action-sign-in'), run: () => void authStore.requestLogin() }
+const action = computed<{ label: string, to: string } | undefined>(() => {
   if (known.value === 'auth' || known.value === 'setup')
     return { label: t('stage.chat.error-kinds.auth.action-providers'), to: '/settings/providers' }
   return undefined
@@ -185,14 +172,10 @@ const copyText = computed(() => getChatHistoryItemCopyText(props.message as Chat
             <p v-if="!showPlaceholder && hint" :class="['mt-1 mb-0 break-anywhere text-xs text-neutral-500 leading-relaxed dark:text-neutral-400']">
               {{ hint }}
             </p>
-            <RouterLink v-if="!showPlaceholder && action && 'to' in action" :to="action.to" :class="actionClasses">
+            <RouterLink v-if="!showPlaceholder && action" :to="action.to" :class="actionClasses">
               {{ action.label }}
               <span aria-hidden="true" :class="['i-solar:arrow-right-linear size-3.5 shrink-0']" />
             </RouterLink>
-            <BasicButton v-else-if="!showPlaceholder && action && 'run' in action" size="unset" :class="actionClasses" @click.stop="action.run()">
-              {{ action.label }}
-              <span aria-hidden="true" :class="['i-solar:arrow-right-linear size-3.5 shrink-0']" />
-            </BasicButton>
             <!-- The raw text matters only when someone looks into a failure, so its entry is a quiet link in the corner. -->
             <div
               v-if="hasDetails && detailsOpen && !showPlaceholder"

@@ -10,9 +10,8 @@ import type {
   ProviderConfigData,
 } from './types'
 
-import { isCustomProvidersDisabled } from '@proj-airi/stage-shared'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, ref, shallowRef } from 'vue'
 
 import StepModelSelection from './step-model-selection.vue'
 import StepPermissions from './step-permissions.vue'
@@ -133,7 +132,6 @@ const allSteps = computed<OnboardingStep[]>(() => {
       version: sharedVersionOf('welcome'),
       component: StepWelcome,
       props: () => ({
-        customProviderSetupEnabled: !isCustomProvidersDisabled(),
       }),
     },
     {
@@ -268,18 +266,6 @@ const requestLater: OnboardingStepLaterHandler = async () => {
   postponedStepIds.add(currentStep.value.id)
   await advance()
 }
-
-// A sign-in in any window ends provider setup and sends a close request. When device steps are still pending, for
-// example permissions, the flow leaves provider setup and goes on with them. Otherwise the host closes the flow.
-const providerSetupStepIds = new Set(sharedOnboardingSteps.filter(sharedStep => sharedStep.scope === 'provider-setup').map(sharedStep => sharedStep.id))
-watch(() => onboardingStore.closeRequestId, () => {
-  if (onboardingStore.pendingSharedSteps.length === 0)
-    return
-
-  flowStepIds.value = new Set([...flowStepIds.value].filter(id => !providerSetupStepIds.has(id)))
-  direction.value = 'next'
-  step.value = 0
-})
 
 onMounted(() => {
   trackOnboardingStarted({ entry: 'app_start' })

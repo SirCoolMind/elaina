@@ -10,8 +10,6 @@ import { createI18n } from 'vue-i18n'
 
 import StepWelcome from './step-welcome.vue'
 
-import { AIRI_FLUX_URL, AIRI_TERMS_URL } from '../../../../constants/public-links'
-import { useAuthStore } from '../../../../stores/auth'
 import { useAiriCardStore } from '../../../../stores/modules/airi-card'
 
 const { cloudDefault } = vi.hoisted(() => ({
@@ -54,11 +52,10 @@ function createTestI18n() {
 }
 
 /** Renders the welcome step with real Pinia and i18n plugins. */
-async function renderWelcomeStep(customProviderSetupEnabled: boolean) {
+async function renderWelcomeStep(onNext = vi.fn()) {
   return render(StepWelcome, {
     props: {
-      customProviderSetupEnabled,
-      onNext: vi.fn(),
+      onNext,
     },
     global: {
       directives: {
@@ -69,66 +66,16 @@ async function renderWelcomeStep(customProviderSetupEnabled: boolean) {
   })
 }
 
-/**
- * @example
- * describe('Steam onboarding provider restrictions', () => {})
- */
-describe('steam onboarding provider restrictions', () => {
-  /**
-   * @example
-   * it('keeps login without custom provider setup in Steam builds', async () => {})
-   */
-  it('keeps login without custom provider setup in Steam builds', async () => {
-    // ROOT CAUSE:
-    //
-    // The welcome step rendered its local-provider action without consulting
-    // the distribution restriction already used by settings and provider stores.
-    // A clean Steam install therefore exposed BYOK during onboarding even though
-    // the same provider paths were hidden after setup.
-    await renderWelcomeStep(false)
+describe('welcome step', () => {
+  it('goes to the provider setup with one button and offers no sign-in', async () => {
+    const onNext = vi.fn()
+    const screen = await renderWelcomeStep(onNext)
 
-    expect(document.body.textContent).toContain('Sign in')
-    expect(document.body.textContent).not.toContain('Setup with your provider')
-  })
+    await expect.element(screen.getByRole('button', { name: 'Sign in' })).not.toBeInTheDocument()
+    expect(screen.container.querySelectorAll('a')).toHaveLength(0)
+    await screen.getByRole('button', { name: 'Setup with your provider' }).click()
 
-  /**
-   * @example
-   * it('keeps custom provider setup in direct builds', async () => {})
-   */
-  it('keeps custom provider setup in direct builds', async () => {
-    await renderWelcomeStep(true)
-
-    expect(document.body.textContent).toContain('Setup with your provider')
-  })
-})
-
-describe('desktop onboarding sign-in', () => {
-  it('requests login through the auth store', async () => {
-    vi.stubEnv('RUNTIME_ENVIRONMENT', 'electron')
-    const pinia = createPinia()
-    const screen = await render(StepWelcome, {
-      props: {
-        customProviderSetupEnabled: true,
-        onNext: vi.fn(),
-      },
-      global: {
-        directives: { motion: {} },
-        plugins: [pinia, createTestI18n()],
-      },
-    })
-
-    await screen.getByRole('button', { name: 'Sign in' }).click()
-
-    await expect.poll(() => useAuthStore(pinia).needsLogin).toBe(true)
-  })
-})
-
-describe('onboarding public links', () => {
-  it('links to public pricing and terms without requiring sign-in', async () => {
-    const screen = await renderWelcomeStep(true)
-
-    await expect.element(screen.getByRole('link', { name: 'Pricing' })).toHaveAttribute('href', AIRI_FLUX_URL)
-    await expect.element(screen.getByRole('link', { name: 'Terms of Service' })).toHaveAttribute('href', AIRI_TERMS_URL)
+    expect(onNext).toHaveBeenCalledOnce()
   })
 })
 
@@ -141,7 +88,7 @@ describe('onboarding language choice', () => {
       setup() {
         // The card store creates its runtime stores in the setup of the app, where they can bind i18n.
         void useAiriCardStore().initialize()
-        return () => h(StepWelcome, { customProviderSetupEnabled: true, onNext: vi.fn() })
+        return () => h(StepWelcome, { onNext: vi.fn() })
       },
     })
     await render(App, {

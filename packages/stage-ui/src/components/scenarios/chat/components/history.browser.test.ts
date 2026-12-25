@@ -720,29 +720,12 @@ describe('chat history', () => {
     await vi.waitFor(() => expect(screen.container.querySelector('pre')?.textContent).toBe(content))
   })
 
-  it('links missing Flux on the AIRI service to the Subscription page', async () => {
-    const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)*', component: { render: () => null } }] })
-    const screen = await render(ChatHistory, {
-      props: {
-        messages: [{ role: 'user', content: 'hello' }, { role: 'error', content: 'Remote sent 402 response: {"error":"PAYMENT_REQUIRED","message":"Insufficient flux"}', failure: { origin: 'upstream', status: 402, official: true } }],
-        style: 'height: 480px; width: 480px; overflow-y: auto;',
-      },
-      global: { plugins: [createEnglishI18n(), router] },
-    })
-
-    const link = screen.getByRole('link', { name: 'Open Subscription' })
-    await expect.element(link).toHaveAttribute('href', '/settings/flux')
-    expect(screen.container.textContent).toContain('Out of Flux for this request')
-  })
-
-  it('offers sign-in for the AIRI service and the provider settings for an own key', async () => {
+  it('links a refused key to the provider settings', async () => {
     const router = createRouter({ history: createMemoryHistory(), routes: [{ path: '/:path(.*)*', component: { render: () => null } }] })
     const screen = await render(ChatHistory, {
       props: {
         messages: [
           { role: 'user', content: 'hello' },
-          { role: 'error', content: 'Remote sent 401 response: {}', failure: { origin: 'upstream', status: 401, official: true } },
-          { role: 'user', content: 'hello again' },
           { role: 'error', content: 'Remote sent 401 response: {}', failure: { origin: 'upstream', status: 401 } },
         ],
         style: 'height: 640px; width: 480px; overflow-y: auto;',
@@ -750,7 +733,6 @@ describe('chat history', () => {
       global: { plugins: [createEnglishI18n(), router] },
     })
 
-    await expect.element(screen.getByRole('button', { name: 'Sign in' })).toBeVisible()
     await expect.element(screen.getByRole('link', { name: 'Open Providers' })).toHaveAttribute('href', '/settings/providers')
   })
 

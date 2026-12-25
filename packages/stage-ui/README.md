@@ -81,11 +81,6 @@ The timers live in the ledger of the timers of the local profile (`libs/bubble-c
 
 The Recipes page opens a page of every timer, where the owner stops a timer, removes a stalled one, and allows the repeating timers of each recipe. In the chat, `builtIn_listTimers` shows the timers as a card, and `builtIn_stopTimer` stops one with the other timers of its chain (`tools/card-timers.ts`). A recipe in its own session reaches only its own timers.
 
-## Account usage
-
-`FluxUsagePanel` loads and displays account summaries and activity. Its details link opens the separate usage page.
-`FluxUsageHistory` displays ledger entries and owns pagination. Both components cancel pending requests when they unmount.
-
 ## Optional modules
 
 Provider lists expose `None` for optional features. Switches control module activation.
@@ -110,41 +105,9 @@ Cloud decides whether each granted Cloud flag allows account opt-in or uses dire
 `cloud-opt-in` flags expose switches only after Cloud grants access to a verified account. They start disabled and retain choices per account on this device.
 `cloud-controlled` flags follow Cloud grants directly and never expose a switch.
 Missing Cloud grants disable Cloud features. Refresh failures and account changes clear grants, not local choices.
-`useCloudFetch()` in `composables/cloud.ts` shares the Cloud origin and authenticated fetch boundary. The store reads `GET /v1/feature-flags` with `client` (`web`, `desktop`, or `mobile`) and, on desktop and mobile builds, the normalized SemVer `clientVersion`.
+`useCloudFetch()` in `composables/cloud.ts` shares the Cloud origin and authenticated fetch boundary. No app of this fork has an account, so Cloud flags stay off and nothing calls Cloud. With an account, the store reads `GET /v1/feature-flags` with `client` (`web`, `desktop`, or `mobile`) and, on desktop and mobile builds, the normalized SemVer `clientVersion`.
 Set `VITE_CLOUD_URL` for a custom Cloud origin. Deploy its migration and API before the client.
 Keep authorization checks on the server.
-
-## Notifications
-
-Notifications are private messages from AIRI Cloud to the signed-in account. Code and API names use `inbox`.
-`useInboxStore()` in `stores/inbox.ts` owns the unread count, the loaded pages, and the read actions for one window.
-The store reads the count at sign-in, on window focus, and every 5 minutes. A list loads only when a panel opens.
-Opening a message marks it read. The count changes at once and rolls back if Cloud rejects the write.
-Sign-out and account changes clear all state. Responses from the old session are dropped.
-Requests use the generated `@proj-airi/cloud-client` functions with `authedFetch`, so a 401 refreshes the token once.
-The store keeps only kinds that `inbox-presentation.ts` can render. It skips unknown kinds and invalid params.
-Entry points: the web account menu opens `InboxPopover` anchored to the account pill.
-The mobile menu opens `InboxDrawer` as a sub-panel with a back button. The Electron island shows `InboxPanel` in place.
-Entry points show nothing while the user is signed out. Announcements are a separate public surface.
-
-## Announcements
-
-Announcements are public Cloud messages for all users on a stage surface.
-`useAnnouncements(client, locale, options)` in `composables/announcements.ts` reads `GET /v1/announcements` through `getCloudUrl()` without credentials, forwarding an optional normalized SemVer `clientVersion` query parameter when provided (`null` pauses the initial request while an async host such as Electron IPC resolves the installed app version).
-The composable validates each entry and resolves relative cover paths against the Cloud base URL, including the Web BFF `/cloud` prefix.
-It polls every minute and filters expired entries every second.
-Locale or client changes abort in-flight requests and clear previous entries. Refresh failures clear stale entries.
-
-`StageAnnouncements` displays active announcements and reports active count and unread status to its host menu.
-Host menus show an unread dot until the user views every active announcement.
-An active announcement with `autoOpen: true` opens automatically once until the user views or closes it.
-`useAnnouncementReadState` syncs read IDs through Cloud (`GET` and `POST /v1/announcements/reads`) for signed-in accounts and falls back to local storage for guests.
-Stage Web mounts `StageAnnouncements` only while the `cloud-announcements` Cloud feature flag is enabled, so disabled clients do not poll Cloud.
-
-Desktop Web places the announcement entry inside the account dropdown menu (`HeaderAvatar`) with `presentation="modal"` and `hide-trigger`.
-Selecting the entry opens a centered translucent dialog with a sidebar list for multiple entries and a single column for one entry.
-Mobile Web places the announcement entry inside the mobile menu drawer (`MobileSettingsDrawer`) with `presentation="drawer"` and `hide-trigger`, so the stage header stays uncluttered.
-`StageAnnouncements` emits `announcement_viewed` (with `trigger: 'auto' | 'manual' | 'switch'`) and `announcement_action_clicked` through `useAnalytics()`. Reach denominators come from existing `app_loaded` events instead of passive delivery events.
 
 ## Message times
 
