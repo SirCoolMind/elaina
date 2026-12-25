@@ -23,6 +23,7 @@ export const TOOL_ICONS = {
   imageJournal: 'i-tabler:palette',
   computerUse: 'i-tabler:device-desktop',
   homeAssistant: 'i-tabler:home',
+  planner: 'i-tabler:checklist',
   memory: 'i-tabler:book-2',
   wakeWords: 'i-tabler:microphone',
   spark: 'i-tabler:send',

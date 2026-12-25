@@ -163,6 +163,7 @@ onBeforeUnmount(() => {
 const Registry: Record<string, ReturnType<typeof defineAsyncComponent>> = {
   'extension-ui': defineAsyncComponent(async () => (await import('../widgets/extension-ui')).ExtensionUi),
   'map': defineAsyncComponent(async () => (await import('../widgets/map')).Map),
+  'planner': defineAsyncComponent(async () => (await import('../widgets/planner')).Planner),
   'weather': defineAsyncComponent(async () => (await import('../widgets/weather')).Weather),
   'artistry': defineAsyncComponent(async () => (await import('../widgets/artistry')).Artistry),
 }

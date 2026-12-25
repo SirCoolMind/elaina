@@ -56,6 +56,7 @@ import { IOTraceHub } from './services/airi/io-trace-hub'
 import { registerIOTraceHub } from './services/airi/io-trace-hub/register'
 import { IOTraceRecordingService } from './services/airi/io-trace-recording'
 import { recordHubRecords } from './services/airi/io-trace-recording/hub'
+import { setupLaptop } from './services/airi/laptop'
 import { setupMcpManager } from './services/airi/mcp-servers'
 import { reviewAutoApproval } from './services/airi/mcp-servers/auto-review-client'
 import { deliverTerminalNotice } from './services/airi/mcp-servers/terminal-notice'
@@ -617,6 +618,7 @@ app.whenReady().then(async () => {
       const { context } = createContext(ipcMain)
       setupAgy(context)
       setupHomeAssistant(context)
+      setupLaptop({ context, widgetsManager: deps.widgetsWindow })
       await setupArtistryBridge({
         widgetsManager: deps.widgetsWindow,
         context,

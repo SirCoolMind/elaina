@@ -463,3 +463,24 @@ weather-tool-call:
 loading: Loading...
 caption:
   drag: Drag to move
+planner:
+  title: Tasks and reminders
+  placeholder: New task
+  add: Add
+  empty: Nothing here. Add a task, or ask your character to remind you.
+  came: Time passed
+  today: Today
+  tomorrow: Tomorrow
+  failed: The list did not load.
+  complete: Complete "{text}"
+  reopen: Reopen "{text}"
+  delete: Delete "{text}"
+  repeat:
+    daily: every day
+    weekdays: on weekdays
+    weekly: every week
+  groups:
+    reminders: Reminders
+    tasks: Tasks
+    notes: Notes
+    done: Done

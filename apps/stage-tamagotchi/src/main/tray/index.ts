@@ -26,6 +26,7 @@ import { findDominantDisplayArea } from '../../shared/utils/electron/display'
 import { onAppBeforeQuit } from '../libs/bootkit/lifecycle'
 import { shouldOpenDevTools } from '../libs/electron/devtools'
 import { showWindow } from '../libs/electron/focus'
+import { openPlannerWidget } from '../services/airi/laptop/planner-widget'
 import { Animator } from '../windows/shared/animator'
 import { AppIconVisibility } from '../windows/shared/app-icon'
 import { computeResizedBoundsAnchoredToDominantDisplay } from '../windows/shared/display'
@@ -222,6 +223,7 @@ const setupTrayOnce = once((params: SetupTrayParams): void => {
       { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.about'), click: () => params.aboutWindow().then(window => toggleWindowShow(window)) },
       { type: 'separator' },
       { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.open_inlay'), click: () => params.inlayWindow().then(window => toggleWindowShow(window)) },
+      { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.open_planner'), click: () => void openPlannerWidget(params.widgetsWindow) },
       { label: params.i18n.t('tamagotchi.electron.tray.menu.labels.label.open_widgets'), click: () => params.widgetsWindow.getWindow().then(window => toggleWindowShow(window)) },
       {
         label: params.captionWindow.isVisible()
