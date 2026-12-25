@@ -2929,6 +2929,21 @@ pages:
       demonroute:
         description: demonroute.com
         title: DemonRoute
+      agy-cli:
+        description: Chat through the official agy CLI that is signed in on this computer
+        not-installed: The Antigravity CLI is not installed. Install it from antigravity.google, then select Recheck.
+        recheck: Recheck
+        sign-in: Sign in (agy login)
+        sign-in-hint: Finish the sign-in in the window that opened, then select Recheck.
+        sign-in-needed: Sign in to the agy CLI first.
+        status:
+          checking: CHECKING
+          not-installed: AGY NOT INSTALLED
+          sign-in-needed: SIGN IN NEEDED
+          signed-in: AGY SIGNED IN
+        title: Google Antigravity CLI
+        use-for-chat: Use for chat
+        validator: Antigravity CLI sign-in
       lm-studio:
         description: lmstudio.ai
         title: LM Studio

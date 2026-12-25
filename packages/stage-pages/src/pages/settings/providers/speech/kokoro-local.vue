@@ -34,7 +34,6 @@ const providerConfig = computed(() => {
 
 // Check if WebGPU is supported
 const hasWebGPU = ref(false)
-const fp16Supported = ref(false)
 
 // Track voices loading state
 const voicesLoading = ref(false)
@@ -56,7 +55,7 @@ const model = computed({
     if (currentValue)
       return currentValue
 
-    return getDefaultKokoroModel(hasWebGPU.value, fp16Supported.value)
+    return getDefaultKokoroModel(hasWebGPU.value)
   },
   set(val: string) {
     const config = providerStore.getProviderConfig(providerId)
@@ -108,7 +107,6 @@ onMounted(async () => {
   // detectWebGPU() is populated by the providers store during initialization.
   const capabilities = getCachedWebGPUCapabilities()
   hasWebGPU.value = capabilities?.supported ?? (typeof navigator !== 'undefined' && !!navigator.gpu)
-  fp16Supported.value = capabilities?.fp16Supported ?? false
 
   try {
     voicesLoading.value = true

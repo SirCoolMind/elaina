@@ -11,7 +11,6 @@ import { page } from 'vitest/browser'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
-import CometApiSpeechPage from './comet-api-speech.vue'
 import OpenAICompatibleSpeechPage from './openai-compatible-audio-speech.vue'
 
 import 'virtual:uno.css'
@@ -121,27 +120,5 @@ describe('speech provider configuration persistence', () => {
     expect(useProviderConfigStore(pinia).getProviderConfig(providerId)?.apiKey).toBe('issue-2449-test-key')
     // The mount check of the saved config ends when it marks the provider added.
     await expect.poll(() => useProviderConfigStore(pinia).addedProviders[providerId]).toBe(true)
-  })
-
-  // https://github.com/moeru-ai/airi/issues/2449
-  it('enables Comet API Test Voice after the user enters an API key (Issue #2449)', async () => {
-    const screen = await renderPage(CometApiSpeechPage)
-
-    const testVoice = screen.getByRole('button', { name: 'Test Voice', exact: true })
-    await expect.element(testVoice).toBeDisabled()
-    const checked = checkOfSavedKey('comet-api-speech', 'issue-2449-comet-key')
-    await page.getByPlaceholder('API Key').fill('issue-2449-comet-key')
-    await expect.element(testVoice, { timeout: 1500 }).toBeEnabled()
-    await checked
-  })
-
-  // https://github.com/moeru-ai/airi/issues/2449
-  it('persists a Comet API key entered on a fresh settings page (Issue #2449)', async () => {
-    await renderPage(CometApiSpeechPage)
-    const checked = checkOfSavedKey('comet-api-speech', 'issue-2449-comet-key')
-    await page.getByPlaceholder('API Key').fill('issue-2449-comet-key')
-
-    await expect.poll(() => storedProviders()?.['comet-api-speech']?.config?.apiKey, { timeout: 2000 }).toBe('issue-2449-comet-key')
-    await checked
   })
 })

@@ -31,8 +31,6 @@ const {
   modelSearchQuery,
   supportsModelListing,
   providerModels,
-  activeModelRequiresReasoning,
-  activeModelUsesProviderReasoningDefault,
   isLoadingActiveProviderModels,
   activeProviderModelError,
   temperature,
@@ -142,7 +140,7 @@ async function updateTopPEnabled(value: boolean) {
               :title="metadata.localizedName || 'Unknown'"
               :description="metadata.localizedDescription"
             >
-              <template v-if="!metadata.id.startsWith('official-provider')" #topRight>
+              <template #topRight>
                 <button
                   type="button"
                   class="rounded bg-neutral-100 p-1 text-neutral-600 transition-colors dark:bg-neutral-800/60 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700/60"
@@ -322,18 +320,7 @@ async function updateTopPEnabled(value: boolean) {
       </h2>
 
       <div
-        v-if="activeModelUsesProviderReasoningDefault"
-        :class="['flex', 'flex-col', 'gap-1']"
-      >
-        <span class="text-sm font-medium">
-          {{ t('settings.pages.modules.consciousness.sections.section.model-options.thinking.label') }}
-        </span>
-        <span :class="['text-xs', 'text-neutral-500', 'dark:text-neutral-400']">
-          {{ t('settings.pages.modules.consciousness.sections.section.model-options.thinking.provider-default-description') }}
-        </span>
-      </div>
-      <div
-        v-else-if="!reasoning.choices.length"
+        v-if="!reasoning.choices.length"
         :class="['flex', 'flex-col', 'gap-1']"
       >
         <span class="text-sm font-medium">
@@ -347,9 +334,7 @@ async function updateTopPEnabled(value: boolean) {
         v-else
         :model-value="shownReasoning"
         :label="t('settings.pages.modules.consciousness.sections.section.model-options.thinking.label')"
-        :description="activeModelRequiresReasoning
-          ? t('settings.pages.modules.consciousness.sections.section.model-options.thinking.required-description')
-          : t('settings.pages.modules.consciousness.sections.section.model-options.thinking.description')"
+        :description="t('settings.pages.modules.consciousness.sections.section.model-options.thinking.description')"
         :options="reasoningOptions"
         @update:model-value="updateReasoning"
       />

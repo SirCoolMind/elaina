@@ -41,7 +41,6 @@
     "test:browser": "vitest run --project browser"
   },
   "dependencies": {
-    "@google/genai": "catalog:",
     "@moeru/std": "catalog:",
     "@proj-airi/audio": "workspace:^",
     "@sherpaw/asr": "catalog:",
@@ -60,9 +59,7 @@
     "clustr": "catalog:",
     "es-toolkit": "catalog:",
     "is-network-error": "catalog:",
-    "unspeech": "catalog:xsai",
     "valibot": "catalog:",
-    "xsschema": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

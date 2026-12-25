@@ -1,11 +1,9 @@
 import en from '@proj-airi/i18n/locales/en'
 
 import { getProfileSettingValue } from '@proj-airi/stage-shared/storage'
-import { configureAnalyticsAdapter } from '@proj-airi/stage-ui/libs/product-signals'
 import { useAuthStore } from '@proj-airi/stage-ui/stores/auth'
-import { useSettingsAnalytics } from '@proj-airi/stage-ui/stores/settings/analytics'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from 'vitest-browser-vue'
 import { page, userEvent } from 'vitest/browser'
 import { createI18n } from 'vue-i18n'
@@ -23,19 +21,6 @@ const network = vi.hoisted(() => {
   return { original, fetch }
 })
 
-const capture = vi.fn((_name: string, _properties: object) => true)
-beforeAll(() => {
-  configureAnalyticsAdapter(async () => ({
-    capture,
-    getIdentityHeaders: () => null,
-    identify: () => {},
-    registerBuildInfo: () => {},
-    registerFeatureFlags: () => {},
-    resetIdentity: () => {},
-    setCaptureEnabled: () => true,
-  }))
-})
-
 let pinia: ReturnType<typeof createPinia>
 let deletion: ReturnType<typeof vi.fn<() => Promise<Response>>>
 let accountChange: ReturnType<typeof vi.fn<(path: string) => Promise<Response>>>
@@ -49,9 +34,6 @@ let authRequests: Array<{ path: string, authorization: string | null }>
 beforeEach(() => {
   pinia = createPinia()
   setActivePinia(pinia)
-  // A dev build sends no product events. Act as a release build.
-  vi.stubEnv('DEV', false)
-  capture.mockClear()
   requests = []
   authRequests = []
   deletion = vi.fn(async () => Response.json({ success: true, message: 'User deleted' }))
@@ -155,7 +137,6 @@ describe('unified account deletion', () => {
     expect(JSON.parse(String(requests[0].body))).toEqual({ confirm: true })
     expect(new Headers(requests[0].headers).get('authorization')).toBe('Bearer owner-token')
     await expect.element(screen.getByRole('status')).toHaveTextContent('Your account has been deleted.')
-    expect(capture.mock.calls.map(call => call[0])).toEqual(['account_deletion_requested', 'account_deletion_completed'])
   })
 
   it('starts login for a stale session without automatically retrying deletion', async () => {
@@ -178,7 +159,6 @@ describe('unified account deletion', () => {
     await screen.getByRole('button', { name: 'Delete permanently' }).click()
     await expect.element(screen.getByRole('alert')).toHaveTextContent('Cancel it on the Subscription page')
     expect(store.isAuthenticated).toBe(true)
-    expect(capture.mock.calls.map(call => call[0])).toEqual(['account_deletion_requested'])
   })
 
   // https://github.com/moeru-ai/airi/pull/2895#discussion_r4245563894
@@ -197,19 +177,8 @@ describe('unified account deletion', () => {
     await page.getByTestId('account-deletion-overlay').click({ position: { x: 1, y: 1 } })
     await expect.element(screen.getByRole('dialog')).toHaveAttribute('data-state', 'open')
     expect(requests[0].signal?.aborted).toBe(false)
-    expect(capture.mock.calls.map(call => call[0])).toEqual(['account_deletion_requested'])
     finish(Response.json({ success: true }))
     await expect.poll(() => store.isAuthenticated).toBe(false)
-    expect(capture.mock.calls.map(call => call[0])).toEqual(['account_deletion_requested', 'account_deletion_completed'])
-  })
-
-  it('does not capture deletion events when analytics is disabled', async () => {
-    useSettingsAnalytics().analyticsEnabled = false
-    const { screen, store } = await openDeletion()
-    await screen.getByRole('dialog').getByRole('textbox').fill('person@example.com')
-    await screen.getByRole('button', { name: 'Delete permanently' }).click()
-    await expect.poll(() => store.isAuthenticated).toBe(false)
-    expect(capture).not.toHaveBeenCalled()
   })
 
   it('ignores deletion results after switching accounts', async () => {

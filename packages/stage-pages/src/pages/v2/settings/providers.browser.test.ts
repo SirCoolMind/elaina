@@ -48,7 +48,7 @@ describe('v2 providers catalog availability (Issue #2559)', () => {
   // ROOT CAUSE:
   //
   // The v2 add menu mapped raw listProviders() directly, so surface-gated
-  // definitions (for example NVIDIA) appeared even though the module pickers
+  // definitions, for example a desktop-only provider, appeared even though the module pickers
   // hide them again via the availability-filtered provider store.
   //
   // We fixed this by sourcing the menu from availableProvidersMetadata, the
@@ -60,10 +60,10 @@ describe('v2 providers catalog availability (Issue #2559)', () => {
     await screen.getByLabelText('Customize options').click()
     const menu = page.getByRole('menu')
     await expect.element(menu).toBeVisible()
-    // The availability set resolves asynchronously; OpenAI has no gate, so its
+    // The availability set resolves asynchronously. LM Studio has no gate, so its
     // appearance proves the menu is populated before asserting the absence.
-    await expect.poll(async () => (await menu.getByText('OpenAI', { exact: true }).all()).length, { timeout: 8000 }).toBeGreaterThan(0)
-    expect((await menu.getByText('NVIDIA NIM', { exact: true }).all())).toHaveLength(0)
+    await expect.poll(async () => (await menu.getByText('LM Studio', { exact: true }).all()).length, { timeout: 8000 }).toBeGreaterThan(0)
+    expect((await menu.getByText('Google Antigravity CLI', { exact: true }).all())).toHaveLength(0)
   })
 
   // https://github.com/moeru-ai/airi/issues/2559
@@ -73,6 +73,6 @@ describe('v2 providers catalog availability (Issue #2559)', () => {
     await screen.getByLabelText('Customize options').click()
     const menu = page.getByRole('menu')
     await expect.element(menu).toBeVisible()
-    await expect.poll(async () => (await menu.getByText('OpenAI', { exact: true }).all()).length, { timeout: 8000 }).toBeGreaterThan(0)
+    await expect.poll(async () => (await menu.getByText('LM Studio', { exact: true }).all()).length, { timeout: 8000 }).toBeGreaterThan(0)
   })
 })

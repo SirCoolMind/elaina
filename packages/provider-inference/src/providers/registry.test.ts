@@ -6,10 +6,10 @@ import { createProviderRegistry, getDefinedProvider, listProviders, portableProv
 
 describe('portable provider registry', () => {
   it('exports the portable provider id union', () => {
-    expectTypeOf<'openai'>().toExtend<PortableProviderId>()
+    expectTypeOf<'openai-compatible'>().toExtend<PortableProviderId>()
     expectTypeOf<string>().not.toExtend<PortableProviderId>()
 
-    expect(getDefinedProvider('openai')).toBeDefined()
+    expect(getDefinedProvider('openai-compatible')).toBeDefined()
   })
 
   it('registers each portable definition by id', () => {

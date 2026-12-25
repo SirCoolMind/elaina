@@ -11,7 +11,7 @@ Do not use this package for provider configuration persistence, Vue views, Pinia
 ```ts
 import { getDefinedProvider, listProviders } from '@proj-airi/provider-inference'
 
-const provider = getDefinedProvider('openai')
+const provider = getDefinedProvider('openai-compatible')
 const providers = listProviders()
 ```
 
@@ -39,7 +39,7 @@ pnpm -F @proj-airi/provider-inference build
 
 ## Generation protocols
 
-OpenAI and OpenAI Compatible configurations accept `api: 'chat-completions' | 'responses'`. OpenAI defaults to `responses`. OpenAI Compatible defaults to `chat-completions`. Anthropic accepts `api: 'messages' | 'chat-completions'` and defaults to `messages`. Saved protocol choices take precedence. The provider settings page renders this field as an API protocol selector.
+OpenAI Compatible configurations accept `api: 'chat-completions' | 'responses'` and default to `chat-completions`. Saved protocol choices take precedence. The provider settings page renders this field as an API protocol selector.
 
 `ProviderDefinition` owns configuration and instance creation. `getGenerationProvider(instance)` adapts SDK Chat instances at that boundary.
 `GenerationProvider.generation(model, options)` selects a protocol and returns its request configuration.
@@ -50,27 +50,21 @@ Provider schemas use `generationProtocolOptions` to keep selector labels consist
 Adding a protocol requires a request type and a matching metadata entry. TypeScript reports an incomplete registry or provider request switch.
 
 ```ts
-const definition = getDefinedProvider('openai')
+const definition = getDefinedProvider('openai-compatible')
 const provider = await definition.createProvider({
   apiKey: 'your-key',
+  baseUrl: 'https://example.com/v1/',
   api: 'responses',
 })
 ```
 
 User-configured providers send Responses requests directly to their configured endpoint with their own API key. They do not require AIRI backend changes or Flux billing.
-The official provider defaults to Responses and lets the user select Chat Completions.
-
-OpenAI has a `webSearch` switch, disabled by default. The selected protocol must be Responses.
-Explicitly enabling search sends the hosted tool on the official OpenAI endpoint. The provider validates model support.
-Custom endpoints do not inherit this tool declaration. Model names never determine search support.
-Search uses the configured OpenAI key and does not require an AIRI login or Tavily key.
+OpenAI Compatible defaults to Chat Completions and lets the user select Responses.
 
 ## Model metadata
 
-OpenAI and OpenRouter use their provider-specific [model-bank](https://github.com/lobehub/lobehub/tree/canary/packages/model-bank) catalogs.
-The endpoint model list remains authoritative for availability. Catalog data only enriches exact model IDs on the matching endpoint.
-Custom endpoints receive no metadata from official routes. There is no separate online catalog request or cache.
-Upgrade the pinned model-bank dependency to refresh metadata.
+A provider can read a [model-bank](https://github.com/lobehub/lobehub/tree/canary/packages/model-bank) catalog. Catalog data only enriches exact model IDs on the matching endpoint.
+Custom endpoints receive no catalog metadata. There is no separate online catalog request or cache.
 
 `ModelInfo.metadata` uses model-bank's exported `AIChatModelCard` contract for abilities, settings, and pricing.
 Currency and fixed, tiered, or lookup pricing remain intact. Catalog prices are advisory data, not Flux billing quotes.
@@ -95,32 +89,3 @@ Messages requests of Anthropic and Anthropic Compatible use [prompt caching](htt
 `markCacheBreakpoints` puts one breakpoint after the system prompt and one on the last text before the current turn.
 The request-level `cache_control` covers the steps of the current turn.
 The current turn gets no breakpoint of its own, because its runtime context and its thinking change in the next turn.
-
-## OpenRouter speech
-
-The speech provider discovers dedicated speech and supported chat-audio models with one request to `models?output_modalities=speech,audio`.
-Dedicated speech models use `/audio/speech`. The discovered output modalities and endpoint declarations determine their route.
-The chat adapter supports `openai/gpt-audio` and `openai/gpt-audio-mini` when discovery confirms audio output and a chat endpoint.
-Other audio models, including Lyria music models, need a separate encoding and speech contract before this adapter can support them.
-
-Voice discovery uses the selected model's `supported_voices`.
-As supported policy, the two OpenAI chat-audio models retain their 13 voices when this field is absent or null.
-An explicit empty list remains empty. Dedicated speech models never inherit the OpenAI list.
-For Fish models without listed voices, select the model in Settings → Modules → Speech.
-Enter its voice ID in Voice Name.
-The existing manual control appears when the voice catalog is empty. An empty catalog does not select a provider default.
-The Speech module restores a saved custom voice after discovery confirms an empty catalog for the saved OpenRouter model.
-
-MP3 responses retain their original bytes.
-The documented HeyGen models use mono signed PCM16 LE at 44.1 kHz, and the documented Gemini models use 24 kHz.
-The adapter wraps these raw samples in WAV and preserves responses that already contain a WAV file.
-Unknown raw PCM encodings fail instead of receiving an assumed sample rate.
-The format table follows the [OpenRouter TTS contract](https://openrouter.ai/docs/guides/overview/multimodal/tts),
-[HeyGen encoding contract](https://developers.heygen.com/docs/voices/heygen-voice-speech#output-format),
-and [Gemini encoding contract](https://ai.google.dev/gemini-api/docs/speech-generation#audio-output-formats).
-
-Each provider instance owns its catalog for one API root and key. Model-list requests refresh it.
-Speech segments reuse known models and refresh a missing model, including models found by a temporary dropdown discovery instance.
-A successful, validated response replaces the entire catalog, including when it contains no models.
-Failed or canceled discovery leaves the last successful catalog unchanged and reports the error to the caller.
-The chat adapter accepts the xsAI WAV option and requires the stream's `[DONE]` marker before returning audio.

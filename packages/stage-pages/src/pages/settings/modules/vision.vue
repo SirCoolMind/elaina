@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { RadioCardManySelect, RadioCardSimple, ScrollRow } from '@proj-airi/stage-ui/components'
-import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useVisionActivityStore, useVisionProcessingStore, useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
 import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
@@ -14,7 +13,6 @@ import { moduleModelSearchKey, moduleProviderSearchKey } from './module-model-se
 
 const providersStore = useProviderStore()
 const providerStore = useProviderConfigStore()
-const airiCardStore = useAiriCardStore()
 const visionStore = useVisionStore()
 const visionProcessingStore = useVisionProcessingStore()
 const visionActivityStore = useVisionActivityStore()
@@ -67,11 +65,6 @@ function updateCustomModelName(value: string) {
   customModelName.value = value
 }
 
-async function handleDeleteProvider(providerId: string) {
-  await airiCardStore.clearProviderSelections(providerId)
-  await providersStore.deleteProvider(providerId)
-}
-
 const formattedLastCapture = computed(() => formatRelativeTime(lastCaptureAt.value))
 const formattedLastContextUpdate = computed(() => formatRelativeTime(lastContextUpdateAt.value))
 const formattedLastInferenceDuration = computed(() => lastInference.value
@@ -83,10 +76,6 @@ const lastInferenceProviderName = computed(() => {
   return moduleVisionProvidersMetadata.value.find(metadata => metadata.id === providerId)?.localizedName ?? providerId
 })
 const isOllamaVisionProvider = computed(() => activeProvider.value === 'vision-ollama')
-
-function canDeleteProvider(providerId: string) {
-  return !providerId.startsWith('official-provider') && !providerId.startsWith('vision-official-provider')
-}
 
 function formatRelativeTime(timestamp: number | null) {
   if (!timestamp)
@@ -154,26 +143,6 @@ function formatRelativeTime(timestamp: number | null) {
               :description="metadata.localizedDescription"
               @update:model-value="selectProvider"
             >
-              <template v-if="canDeleteProvider(metadata.id)" #topRight>
-                <button
-                  type="button"
-                  :class="[
-                    'rounded',
-                    'bg-neutral-100',
-                    'p-1',
-                    'text-neutral-600',
-                    'transition-colors',
-                    'hover:bg-neutral-200',
-                    'dark:bg-neutral-800/60',
-                    'dark:text-neutral-300',
-                    'dark:hover:bg-neutral-700/60',
-                  ]"
-                  @click.stop.prevent="handleDeleteProvider(metadata.id)"
-                >
-                  <div :class="['text-base', 'i-solar:trash-bin-trash-bold-duotone']" />
-                </button>
-              </template>
-
               <template v-if="configuredProviders[metadata.id] === false" #bottomRight>
                 <div
                   :class="[

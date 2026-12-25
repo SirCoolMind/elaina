@@ -3,7 +3,6 @@ import type { ChatComposerController, ChatImageAttachment } from '@proj-airi/sta
 
 import { defineProfileSetting, useProfileSetting } from '@proj-airi/stage-shared/storage'
 import { ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerAddMenu, ChatComposerImages, ChatComposerVoiceInput, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, useChatImages, useStartVoiceCall, VoicePresence } from '@proj-airi/stage-ui/components/scenarios/chat'
-import { useAuthStore } from '@proj-airi/stage-ui/stores/auth'
 import { useWindowCharacterStore } from '@proj-airi/stage-ui/stores/character'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
@@ -56,7 +55,6 @@ const cardStore = useAiriCardStore()
 const { windowCharacter } = storeToRefs(useWindowCharacterStore())
 // Without a character the history shows the empty state. A provider callout would point at the wrong fix.
 const noCharacter = computed(() => cardStore.ready && !windowCharacter.value)
-const authStore = useAuthStore()
 
 const replyTarget = props.composer.replyTarget
 const { t } = useI18n()
@@ -186,7 +184,7 @@ watch(replyTarget, async (target) => {
       'w-0 min-w-full',
     ]"
   >
-    <ChatProviderSetupCallout @configure="router.push('/settings/providers')" @sign-in="authStore.requestLogin()" />
+    <ChatProviderSetupCallout @configure="router.push('/settings/providers')" />
   </div>
   <div v-else-if="chatArchived" :class="['mb-1 px-2', 'w-0 min-w-full']">
     <ChatArchivedSessionCallout />

@@ -4,7 +4,6 @@ import { HttpError } from '@xsai/shared'
 import { responses } from '@xsai/text-responses'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import { providerOpenAI } from '../providers/cloud/openai'
 import { ProviderValidationCheck } from '../types'
 import { createOpenAICompatibleValidators } from './openai-compatible'
 
@@ -245,24 +244,6 @@ describe('createOpenAICompatibleValidators', () => {
     expect(result.valid).toBe(true)
     expect(chatMock).toHaveBeenCalledWith(expect.objectContaining({
       model: 'gpt-5',
-      extraBody: { max_completion_tokens: 16, max_tokens: undefined },
-    }))
-    expect(generateTextMock.mock.calls[0][1]).not.toHaveProperty('maxOutputTokens')
-  })
-
-  it('configures the OpenAI provider validation with max_completion_tokens', async () => {
-    listModelsMock.mockResolvedValue([
-      { id: 'gpt-5' },
-    ])
-
-    const validators = await Promise.all((providerOpenAI.validators?.validateProvider || []).map(create => create({ t: mockT })))
-    const chatValidator = validators.find(validator => validator.id === 'openai-compatible:check-chat-completions')
-
-    expect(chatValidator).toBeDefined()
-    const result = await chatValidator!.validator(config, provider, providerExtra, { t: mockT })
-
-    expect(result.valid).toBe(true)
-    expect(chatMock).toHaveBeenCalledWith(expect.objectContaining({
       extraBody: { max_completion_tokens: 16, max_tokens: undefined },
     }))
     expect(generateTextMock.mock.calls[0][1]).not.toHaveProperty('maxOutputTokens')

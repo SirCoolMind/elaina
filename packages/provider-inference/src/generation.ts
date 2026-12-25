@@ -21,24 +21,6 @@ export function generationProtocolOptions(capabilities: GenerationCapabilities) 
 }
 
 /** The protocol list is shared by runtime defaults and the provider editor. */
-export const openAIProtocols = {
-  supportedProtocols: ['responses', 'chat-completions'],
-  defaultProtocol: 'responses',
-  nativeTools: { responses: ['web-search'] },
-} as const satisfies GenerationCapabilities
-
-/** Claude answers on its own Messages API. A gateway that serves only Chat Completions can keep that protocol. */
-export const anthropicProtocols = {
-  supportedProtocols: ['messages', 'chat-completions'],
-  defaultProtocol: 'messages',
-} as const satisfies GenerationCapabilities
-
-/** An endpoint that copies the Messages API, for example a proxy that serves only `/v1/messages`. */
-export const anthropicCompatibleProtocols = {
-  supportedProtocols: ['messages'],
-  defaultProtocol: 'messages',
-} as const satisfies GenerationCapabilities
-
 export const compatibleProtocols = {
   supportedProtocols: ['chat-completions', 'responses'],
   defaultProtocol: 'chat-completions',

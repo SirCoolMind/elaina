@@ -16,7 +16,6 @@ import { getDefinedProvider } from '@proj-airi/stage-ui/libs'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
-import { FieldCombobox } from '@proj-airi/ui'
 import { computedAsync } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
@@ -52,17 +51,6 @@ const baseUrl = computed({
     providers.value[providerId].baseUrl = value
   },
 })
-
-const thinkingMode = computed({
-  get: () => providers.value[providerId]?.thinkingMode || 'auto',
-  set: (value) => {
-    if (!providers.value[providerId])
-      providers.value[providerId] = {}
-    providers.value[providerId].thinkingMode = value
-  },
-})
-
-const supportsDeepSeekThinkingMode = computed(() => providerDefinition.value?.id === 'deepseek')
 
 // Use the composable to get validation logic and state
 const {
@@ -127,18 +115,6 @@ function goToModelSelection() {
         <ProviderBaseUrlInput
           v-model="baseUrl"
           :placeholder="providerMetadata?.defaultConfig.baseUrl as string || 'Base URL of your provider'"
-        />
-
-        <FieldCombobox
-          v-if="supportsDeepSeekThinkingMode"
-          v-model="thinkingMode"
-          :label="t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.label')"
-          :description="t('settings.pages.providers.provider.deepseek.fields.field.thinking-mode.description')"
-          :options="[
-            { label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.auto'), value: 'auto' },
-            { label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.disable'), value: 'disable' },
-            { label: t('settings.pages.providers.catalog.edit.config.common.fields.field.thinking-mode.options.enable'), value: 'enable' },
-          ]"
         />
       </ProviderAdvancedSettings>
 

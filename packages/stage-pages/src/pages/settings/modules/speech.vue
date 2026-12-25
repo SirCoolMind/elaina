@@ -11,7 +11,6 @@ import {
   VoiceCardManySelect,
 } from '@proj-airi/stage-ui/components'
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
-import { OFFICIAL_SPEECH_PROVIDER_ID, OFFICIAL_SPEECH_STREAMING_PROVIDER_ID, OFFICIAL_VOICE_PACK_MODEL_ID } from '@proj-airi/stage-ui/libs/providers/providers/official'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores'
 import { toSpeechRequestOptions, useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
@@ -83,14 +82,9 @@ watch(() => speechStore.enabled, (enabled) => {
   }
 }, { immediate: true, flush: 'sync' })
 
-const STREAMING_MODEL_OPTION_PREFIX = 'streaming:'
-
 const selectableSpeechSources = computed(() => {
   const configuredSources = moduleSpeechProvidersMetadata.value
-    .filter(metadata =>
-      metadata.id !== 'speech-noop'
-      && metadata.id !== OFFICIAL_SPEECH_STREAMING_PROVIDER_ID,
-    )
+    .filter(metadata => metadata.id !== 'speech-noop')
     .map(metadata => ({
       id: metadata.id,
       providerId: metadata.id,
@@ -113,8 +107,6 @@ const displayedSpeechSource = computed({
   get: () => {
     if (!speechStore.enabled)
       return 'speech-noop'
-    if (activeSpeechProvider.value === OFFICIAL_SPEECH_STREAMING_PROVIDER_ID)
-      return OFFICIAL_SPEECH_PROVIDER_ID
     return activeSpeechProvider.value
   },
   set: (value: string) => {
@@ -123,18 +115,6 @@ const displayedSpeechSource = computed({
     })
   },
 })
-
-const isOfficialSpeechSourceSelected = computed(() => displayedSpeechSource.value === OFFICIAL_SPEECH_PROVIDER_ID)
-
-function streamingModelOptionId(modelId: string) {
-  return `${STREAMING_MODEL_OPTION_PREFIX}${modelId}`
-}
-
-function modelIdFromStreamingOptionId(optionId: string) {
-  return optionId.startsWith(STREAMING_MODEL_OPTION_PREFIX)
-    ? optionId.slice(STREAMING_MODEL_OPTION_PREFIX.length)
-    : null
-}
 
 /**
  * Adds the localized price to an option description when the server bills the option above the base price.
@@ -147,44 +127,8 @@ function describeWithCost(description: string | undefined, costMultiplier: numbe
   return description ? `${description} · ${cost}` : cost
 }
 
-const displayedProviderModels = computed(() => {
-  if (!isOfficialSpeechSourceSelected.value)
-    return providerModels.value
-
-  const regularModels = providersStore.getModelsForProvider(OFFICIAL_SPEECH_PROVIDER_ID).map(model => model.id === OFFICIAL_VOICE_PACK_MODEL_ID
-    ? {
-        ...model,
-        name: t('settings.pages.modules.speech.sections.section.voice-pack.title'),
-        description: t('settings.pages.modules.speech.sections.section.voice-pack.description'),
-      }
-    : { ...model, description: describeWithCost(model.description, model.costMultiplier) })
-  const streamingModels = providersStore.getModelsForProvider(OFFICIAL_SPEECH_STREAMING_PROVIDER_ID)
-  return [
-    ...regularModels,
-    ...streamingModels.map(model => ({
-      ...model,
-      id: streamingModelOptionId(model.id),
-      name: model.name,
-      description: model.description || t('settings.pages.modules.speech.sections.section.provider-voice-selection.streaming_model_description'),
-    })),
-  ]
-})
-
-/**
- * The search marker of a model option. The official card lists the models of the regular and the streaming provider,
- * so each option names the provider that owns it, not the active one.
- */
-function speechModelSearchKey(optionId: string) {
-  const streamingModelId = modelIdFromStreamingOptionId(optionId)
-  if (streamingModelId != null)
-    return moduleModelSearchKey('speech', OFFICIAL_SPEECH_STREAMING_PROVIDER_ID, streamingModelId)
-  return moduleModelSearchKey('speech', isOfficialSpeechSourceSelected.value ? OFFICIAL_SPEECH_PROVIDER_ID : activeSpeechProvider.value, optionId)
-}
-
 const displayedSpeechModel = computed({
-  get: () => activeSpeechProvider.value === OFFICIAL_SPEECH_STREAMING_PROVIDER_ID && activeSpeechModel.value
-    ? streamingModelOptionId(activeSpeechModel.value)
-    : activeSpeechModel.value,
+  get: () => activeSpeechModel.value,
   set: (value: string) => {
     void selectSpeechModel(value).catch((error) => {
       errorMessage.value = errorMessageFrom(error) ?? 'An unknown error occurred'
@@ -193,22 +137,6 @@ const displayedSpeechModel = computed({
 })
 
 const currentSpeechModelId = computed(() => activeSpeechModel.value || '')
-
-const displayedModelsLoading = computed(() => {
-  if (!isOfficialSpeechSourceSelected.value)
-    return isLoadingActiveProviderModels.value
-  return providersStore.isLoadingModels[OFFICIAL_SPEECH_PROVIDER_ID]
-    || providersStore.isLoadingModels[OFFICIAL_SPEECH_STREAMING_PROVIDER_ID]
-    || false
-})
-
-const displayedModelError = computed(() => {
-  if (!isOfficialSpeechSourceSelected.value)
-    return activeProviderModelError.value
-  return providersStore.modelLoadError[OFFICIAL_SPEECH_PROVIDER_ID]
-    || providersStore.modelLoadError[OFFICIAL_SPEECH_STREAMING_PROVIDER_ID]
-    || null
-})
 
 const displayedVoiceOptions = computed(() => {
   return (availableVoices.value[activeSpeechProvider.value] ?? [])
@@ -243,24 +171,6 @@ function currentTtsModelId() {
 }
 
 /**
- * Checks whether the selected provider is one of AIRI's official TTS providers.
- */
-function isOfficialTtsProvider(providerId: string) {
-  return providerId === OFFICIAL_SPEECH_PROVIDER_ID || providerId === OFFICIAL_SPEECH_STREAMING_PROVIDER_ID
-}
-
-/**
- * Classifies the selected voice without sending free-form provider config as a dimension.
- */
-function currentVoiceType(voiceId: string, providerId = activeSpeechProvider.value): VoiceType {
-  const catalogVoice = availableVoices.value[providerId]?.some(voice => voice.id === voiceId)
-  if (catalogVoice)
-    return providerId === OFFICIAL_SPEECH_PROVIDER_ID || providerId === OFFICIAL_SPEECH_STREAMING_PROVIDER_ID ? 'official_selected' : 'custom_configured'
-
-  return 'custom_configured'
-}
-
-/**
  * Builds bounded voice analytics fields for catalog, voice pack, and manual voices.
  */
 function voiceAnalyticsPayload(
@@ -270,34 +180,13 @@ function voiceAnalyticsPayload(
   voice_id: string
   voice_type: VoiceType
 } {
-  const voiceType = currentVoiceType(voiceId, providerId)
+  const voiceType: VoiceType = 'custom_configured'
   const isCatalogVoice = availableVoices.value[providerId]?.some(voice => voice.id === voiceId) ?? false
-  const shouldBucketVoiceId = voiceType === 'custom_configured' && !isCatalogVoice
+  const shouldBucketVoiceId = !isCatalogVoice
 
   return {
     voice_id: shouldBucketVoiceId ? 'custom' : voiceId,
     voice_type: voiceType,
-  }
-}
-
-/**
- * Adds server-side TTS analytics metadata to official preview requests.
- */
-function withManualPreviewAnalytics(
-  providerConfig: Record<string, unknown> | undefined,
-  providerId: string,
-  voiceType: VoiceType,
-): Record<string, unknown> {
-  if (providerId !== OFFICIAL_SPEECH_PROVIDER_ID && providerId !== OFFICIAL_SPEECH_STREAMING_PROVIDER_ID)
-    return providerConfig ?? {}
-
-  return {
-    ...providerConfig,
-    airi_analytics: {
-      source: 'manual_preview',
-      trigger: 'manual',
-      voice_type: voiceType,
-    },
   }
 }
 
@@ -333,17 +222,9 @@ async function selectSpeechSource(sourceId: string) {
   })
 }
 
-/** Resolves the displayed model option before committing it in the leader. */
-async function selectSpeechModel(modelOptionId: string) {
-  const streamingModelId = modelIdFromStreamingOptionId(modelOptionId)
-  const nextProvider = streamingModelId == null
-    ? activeSpeechProvider.value === OFFICIAL_SPEECH_STREAMING_PROVIDER_ID
-      ? OFFICIAL_SPEECH_PROVIDER_ID
-      : activeSpeechProvider.value
-    : OFFICIAL_SPEECH_STREAMING_PROVIDER_ID
-  const nextModel = streamingModelId ?? modelOptionId
-
-  await speechStore.selectProviderModel(nextProvider, nextModel)
+/** Commits the selected model in the leader. */
+async function selectSpeechModel(modelId: string) {
+  await speechStore.selectProviderModel(activeSpeechProvider.value, modelId)
 }
 
 /** Applies provider defaults in the leader without a follower state proposal. */
@@ -476,9 +357,7 @@ async function generateTestSpeech() {
           supportsSSML: speechStore.supportsSSML,
         })
 
-    const { extraOptions, providerOptions } = toSpeechRequestOptions(
-      withManualPreviewAnalytics(speechRequest.providerConfig, previewProvider, previewAnalytics.voice_type),
-    )
+    const { extraOptions, providerOptions } = toSpeechRequestOptions(speechRequest.providerConfig ?? {})
     const blob = await generateSpeech(provider.speech(model, extraOptions), {
       input: speechRequest.input,
       providerOptions,
@@ -501,7 +380,7 @@ async function generateTestSpeech() {
               tts_model_id: previewModel,
               ...previewAnalytics,
               source: 'manual_preview',
-              is_official: isOfficialTtsProvider(previewProvider),
+              is_official: false,
               duration_ms: previewDurationMs,
             })
           })
@@ -621,7 +500,7 @@ async function handleDeleteProvider(providerId: string) {
             >
               <template #topRight>
                 <button
-                  v-if="source.providerId && source.providerId !== 'speech-noop' && !source.providerId.startsWith('official-provider')"
+                  v-if="source.providerId && source.providerId !== 'speech-noop'"
                   type="button"
                   class="rounded bg-neutral-100 p-1 text-neutral-600 transition-colors dark:bg-neutral-800/60 hover:bg-neutral-200 dark:text-neutral-300 dark:hover:bg-neutral-700/60"
                   @click.stop.prevent="handleDeleteProvider(source.providerId)"
@@ -672,7 +551,7 @@ async function handleDeleteProvider(providerId: string) {
             </h2>
             <div class="flex flex-col items-start gap-1 text-neutral-400 md:flex-row md:items-center md:justify-between dark:text-neutral-400">
               <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.subtitle') }}</span>
-              <span v-if="currentSpeechModelId" class="text-sm text-neutral-400 font-medium dark:text-neutral-400">{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.current_model_label') }} {{ displayedProviderModels.find(model => model.id === currentSpeechModelId)?.name ?? currentSpeechModelId }}</span>
+              <span v-if="currentSpeechModelId" class="text-sm text-neutral-400 font-medium dark:text-neutral-400">{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.current_model_label') }} {{ providerModels.find(model => model.id === currentSpeechModelId)?.name ?? currentSpeechModelId }}</span>
             </div>
           </div>
 
@@ -690,7 +569,7 @@ async function handleDeleteProvider(providerId: string) {
           <!-- Model listing for other providers -->
           <div v-else-if="supportsModelListing" class="flex flex-col gap-4">
             <!-- Loading state -->
-            <div v-if="displayedModelsLoading" class="flex items-center justify-center py-4">
+            <div v-if="isLoadingActiveProviderModels" class="flex items-center justify-center py-4">
               <div class="mr-2 animate-spin">
                 <div i-solar:spinner-line-duotone text-xl />
               </div>
@@ -698,9 +577,9 @@ async function handleDeleteProvider(providerId: string) {
             </div>
 
             <!-- Error state -->
-            <template v-else-if="displayedModelError">
+            <template v-else-if="activeProviderModelError">
               <Alert tone="danger" :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.error')">
-                <pre :class="['whitespace-pre-wrap break-all']">{{ String(displayedModelError) }}</pre>
+                <pre :class="['whitespace-pre-wrap break-all']">{{ String(activeProviderModelError) }}</pre>
               </Alert>
 
               <FieldInput
@@ -713,7 +592,7 @@ async function handleDeleteProvider(providerId: string) {
             </template>
 
             <!-- No models available -->
-            <template v-else-if="displayedProviderModels.length === 0 && !displayedModelsLoading">
+            <template v-else-if="providerModels.length === 0 && !isLoadingActiveProviderModels">
               <Alert tone="warning" :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models')">
                 {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models_description') }}
               </Alert>
@@ -728,12 +607,12 @@ async function handleDeleteProvider(providerId: string) {
             </template>
 
             <!-- Using the new RadioCardManySelect component -->
-            <template v-else-if="displayedProviderModels.length > 0">
+            <template v-else-if="providerModels.length > 0">
               <RadioCardManySelect
                 v-model="displayedSpeechModel"
                 v-model:search-query="modelSearchQuery"
-                :items="displayedProviderModels"
-                :search-key-of="model => speechModelSearchKey(model.id)"
+                :items="providerModels"
+                :search-key-of="model => moduleModelSearchKey('speech', activeSpeechProvider, model.id)"
                 :searchable="true"
                 :search-placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.search_placeholder')"
                 :search-no-results-title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_search_results')"
@@ -867,31 +746,6 @@ async function handleDeleteProvider(providerId: string) {
               @change="commitCustomVoiceSelection"
               @update:model-value="updateCustomVoiceName"
             />
-
-            <!-- Model selection for ElevenLabs -->
-            <div v-if="activeSpeechProvider === 'elevenlabs'">
-              <label class="mb-1 block text-sm font-medium">
-                {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title') }}
-              </label>
-              <select
-                v-model="displayedSpeechModel"
-                :class="[
-                  'w-full px-3 py-2',
-                  'border border-neutral-300 rounded dark:border-neutral-700',
-                  'bg-white dark:bg-neutral-900',
-                ]"
-              >
-                <option value="eleven_monolingual_v1">
-                  Monolingual v1
-                </option>
-                <option value="eleven_multilingual_v1">
-                  Multilingual v1
-                </option>
-                <option value="eleven_multilingual_v2">
-                  Multilingual v2
-                </option>
-              </select>
-            </div>
           </div>
         </div>
       </div>
