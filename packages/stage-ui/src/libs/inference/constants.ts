@@ -28,7 +28,7 @@ export const MODEL_NAMES = {
 // ---------------------------------------------------------------------------
 
 export const TIMEOUTS = {
-  /** Kokoro model load timeout */
+  /** Longest time without a progress message during a Kokoro model load. A slow download that continues has no limit. */
   KOKORO_LOAD: 120_000,
   /** Kokoro audio generation timeout */
   KOKORO_GENERATE: 120_000,

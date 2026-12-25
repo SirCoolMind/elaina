@@ -1,3 +1,5 @@
+import type { VoiceKey } from './types'
+
 import { translateMetadata } from '@proj-airi/i18n'
 
 /**
@@ -112,13 +114,15 @@ export function kokoroModelsToModelInfo(hasWebGPU: boolean, t?: (key: string) =>
 }
 
 /**
- * Get the default model based on WebGPU availability
+ * Get the default model based on WebGPU availability.
+ *
+ * The default is never FP16 on WebGPU. On some NVIDIA cards, that model returns silence without an error.
  * @param hasWebGPU - Whether WebGPU is available
  * @returns The default model to use
  */
-export function getDefaultKokoroModel(hasWebGPU: boolean, fp16Supported?: boolean): KokoroQuantization {
-  if (hasWebGPU) {
-    return fp16Supported ? 'fp16-webgpu' : 'fp32-webgpu'
-  }
-  return 'q4f16'
+export function getDefaultKokoroModel(hasWebGPU: boolean): KokoroQuantization {
+  return hasWebGPU ? 'fp32-webgpu' : 'q4f16'
 }
+
+/** The voice that a new profile speaks with. */
+export const DEFAULT_KOKORO_VOICE: VoiceKey = 'af_heart'

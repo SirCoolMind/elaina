@@ -5,14 +5,13 @@ import type { StageProviderId } from './registry'
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { z } from 'zod'
 
-import { providerAliyunNlsTranscription } from './aliyun-nls'
 import {
   providerAppLocalAudioSpeech,
   providerAppLocalAudioTranscription,
   providerBrowserLocalAudioSpeech,
   providerBrowserLocalAudioTranscription,
 } from './local-audio'
-import { getDefinedProvider } from './registry'
+import { getDefinedProvider, listProviders } from './registry'
 
 import './index'
 
@@ -26,7 +25,13 @@ function getRequiredProvider(id: string) {
   return provider
 }
 
-describe('migrated provider definitions', () => {
+describe('provider definitions', () => {
+  it('offers no hosted or paid cloud provider', () => {
+    const chat = listProviders().filter(definition => definition.tasks.includes('chat')).map(definition => definition.id)
+    expect(chat.sort()).toEqual(['agy-cli', 'lm-studio', 'ollama', 'openai-compatible', 'prompt-api'])
+    expect(getDefinedProvider('official-provider')).toBeUndefined()
+  })
+
   // ROOT CAUSE:
   //
   // The provider followed the shared browser capability helper, so it showed up
@@ -42,8 +47,8 @@ describe('migrated provider definitions', () => {
   })
 
   it('exposes a closed provider id union to stage-ui consumers', () => {
-    expectTypeOf<'openai'>().toExtend<StageProviderId>()
-    expectTypeOf<'official-provider'>().toExtend<StageProviderId>()
+    expectTypeOf<'agy-cli'>().toExtend<StageProviderId>()
+    expectTypeOf<'lm-studio'>().toExtend<StageProviderId>()
     expectTypeOf<'apple-vision'>().toExtend<StageProviderId>()
     expectTypeOf<string>().not.toExtend<StageProviderId>()
   })
@@ -52,35 +57,19 @@ describe('migrated provider definitions', () => {
     expect(getDefinedProvider('unknown-provider')).toBeUndefined()
   })
 
-  it('registers every provider that moved out of the legacy store', () => {
+  it('registers the local and self-hosted audio providers', () => {
     const providerIds = [
       'speech-noop',
       'app-local-audio-speech',
       'app-local-audio-transcription',
       'browser-local-audio-speech',
       'browser-local-audio-transcription',
-      'openai-audio-speech',
       'openai-compatible-audio-speech',
-      'openai-audio-transcription',
       'openai-compatible-audio-transcription',
-      'aliyun-nls-transcription',
       'browser-web-speech-api',
-      'elevenlabs',
-      'deepgram-tts',
-      'microsoft-speech',
       'index-tts-vllm',
-      'alibaba-cloud-model-studio',
-      'volcengine',
-      'minimax-speech',
-      'openrouter-audio-speech',
-      'mimo-audio-speech',
-      'comet-api-speech',
-      'comet-api-transcription',
-      'mimo-audio-transcription',
       'player2-speech',
       'kokoro-local',
-      'google-gemini-audio-speech',
-      'google-gemini-transcription',
       'voicevox',
       'aivis-speech',
     ]
@@ -114,26 +103,6 @@ describe('migrated provider definitions', () => {
     })
   })
 
-  it('uses all Aliyun NLS credentials to require automatic validation', async () => {
-    // ROOT CAUSE:
-    //
-    // The settings composable used a fixed list of common credential fields.
-    // This list did not include the three Aliyun NLS credential fields.
-    // The provider definition now owns the automatic validation condition.
-    expect(await providerAliyunNlsTranscription.validationRequiredWhen?.({
-      accessKeyId: 'test-access-key-id',
-      accessKeySecret: 'test-access-key-secret',
-      appKey: '',
-      region: 'cn-shanghai',
-    })).toBe(false)
-    expect(await providerAliyunNlsTranscription.validationRequiredWhen?.({
-      accessKeyId: 'test-access-key-id',
-      accessKeySecret: 'test-access-key-secret',
-      appKey: 'test-app-key',
-      region: 'cn-shanghai',
-    })).toBe(true)
-  })
-
   it('keeps the local audio base URL validation in the definition', async () => {
     const validator = await providerAppLocalAudioSpeech.validators?.validateConfig?.[0]({ t: translate })
 
@@ -162,22 +131,5 @@ describe('migrated provider definitions', () => {
       streamInput: true,
     })
     expect(await definition.isAvailableBy?.()).toBe(false)
-  })
-
-  it('keeps ElevenLabs configuration and model discovery in the definition', async () => {
-    const definition = getRequiredProvider('elevenlabs')
-    const defaults = z.parse(await definition.createProviderConfig({ t: translate }), { apiKey: 'test' })
-    const provider = await definition.createProvider(defaults)
-    const models = await definition.extraMethods?.listModels?.(defaults, provider)
-
-    expect(defaults).toMatchObject({
-      baseUrl: 'https://unspeech.hyp3r.link/v1/',
-      voiceSettings: {
-        similarityBoost: 0.75,
-        stability: 0.5,
-      },
-    })
-    expect(models?.length).toBeGreaterThan(0)
-    expect(models?.every(model => model.provider === 'elevenlabs')).toBe(true)
   })
 })

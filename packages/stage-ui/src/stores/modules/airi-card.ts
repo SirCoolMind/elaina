@@ -29,6 +29,7 @@ import { toast } from 'vue-sonner'
 import { useAnalytics } from '../../composables/use-analytics'
 import { DEFAULT_ARTISTRY_WIDGET_SPAWNING_PROMPT } from '../../constants/prompts/character-defaults'
 import { formatLive2DActPrompt } from '../../constants/prompts/live2d-act'
+import { formatVrmActPrompt } from '../../constants/prompts/vrm-act'
 import { documentMirrorRepo } from '../../database/repos/account-sync.repo'
 import { chatSessionsRepo } from '../../database/repos/chat-sessions.repo'
 import { documentSyncRepo } from '../../database/repos/document-sync.repo'
@@ -57,7 +58,7 @@ import { useSettingsStageModel } from '../settings/stage-model'
 import { useSyncPreferencesStore } from '../sync-preferences'
 import { useArtistryStore } from './artistry'
 import { useConsciousnessStore } from './consciousness'
-import { configureAsDefaultsIfEmpty, refreshOfficialTranscriptionCatalog, unconfigureAuthenticationProviders } from './default'
+import { selectLocalChatIfEmpty, selectLocalVoiceIfEmpty, unconfigureAuthenticationProviders } from './default'
 import { useSpeechStore } from './speech'
 import { useVisionStore } from './vision'
 
@@ -146,8 +147,10 @@ const legacyModuleDefaultsJsonSchema = pipe(string(), parseJson(), object({
   speech: object({ provider: string(), model: string(), voice_id: string() }),
 }))
 
-/** Every device can load this Display Model, because it is bundled and not stored. */
+/** The model of the built-in card before the 3D starter model. Every device can load it, because it is bundled and not stored. */
 const BUILT_IN_DISPLAY_MODEL_ID = 'preset-live2d-1'
+/** The bundled 3D model of a new character. */
+const STARTER_DISPLAY_MODEL_ID = 'preset-vrm-3'
 /** Global Stage model choice that versions before PR #2458 stored outside any card. */
 const LEGACY_STAGE_MODEL_SETTING_KEY = defineProfileSetting('stage', 'legacy-model', { syncGroup: 'none' })
 const ACTIVE_CARD_ID_SETTING_KEY = defineProfileSetting('card', 'active-id', { syncGroup: 'none' })
@@ -181,6 +184,9 @@ function resolveSystemPrompt(
   if (!card)
     return ''
 
+  const { avatarModels, defaultAvatarModelId } = card.extensions.airi
+  const showsVrm = avatarModels.find(model => model.id === defaultAvatarModelId)?.type === 'vrm'
+
   // Position-sensitive CCv3 fields are deliberately excluded until provider
   // message assembly owns their ordering and role semantics.
   const systemPromptParts = [
@@ -190,6 +196,7 @@ function resolveSystemPrompt(
     card.scenario,
     card.extensions.airi.modules.artistry?.widgetInstruction,
     formatLive2DActPrompt(expressions, motions),
+    showsVrm ? formatVrmActPrompt() : undefined,
   ].filter((part): part is string => typeof part === 'string' && part.trim().length > 0)
 
   return systemPromptParts.join('\n\n')
@@ -348,15 +355,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       void loadAuthenticatedSpeechVoices().catch((error) => {
         console.error('Failed to refresh authenticated speech voices:', errorMessageFrom(error))
       })
-      // The official transcription catalog follows the same rule. When the server answers,
-      // the defaults run again with the new state, unless the session changed meanwhile.
-      const sessionVersion = authStore.sessionVersion
-      void refreshOfficialTranscriptionCatalog().then(async (answered) => {
-        if (answered && authStore.isAuthenticated && authStore.sessionVersion === sessionVersion)
-          await queueAuthenticationDefaults(true)
-      }).catch((error) => {
-        console.error('Failed to refresh the official transcription catalog:', errorMessageFrom(error))
-      })
     })
   }
 
@@ -413,10 +411,10 @@ export const useAiriCardStore = defineStore('airi-card', () => {
 
   async function applyAuthenticationDefaults(authenticated: boolean) {
     await migrateLegacyModuleDefaults()
-    if (authenticated)
-      await configureAsDefaultsIfEmpty()
-    else
+    if (!authenticated)
       await unconfigureAuthenticationProviders()
+    await selectLocalChatIfEmpty()
+    await selectLocalVoiceIfEmpty()
   }
 
   /** Loads the effective auth-owned voice catalog after card setup finishes. */
@@ -877,17 +875,12 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       airi: {
         // Every device ships the preset model, so this reference is part of the
         // built-in content. An unedited legacy built-in card then sends no avatar fields.
-        defaultAvatarModelId: 'default-live2d-avatar-model',
+        defaultAvatarModelId: 'default-vrm-avatar-model',
         avatarModels: [{
-          id: 'default-live2d-avatar-model',
-          displayModelId: 'preset-live2d-1',
-          type: 'live2d',
-          config: {
-            controls: {
-              disabledExpressions: [],
-              disabledMotions: [],
-            },
-          },
+          id: 'default-vrm-avatar-model',
+          displayModelId: STARTER_DISPLAY_MODEL_ID,
+          type: 'vrm',
+          config: {},
         }],
         modules: {
           consciousness: { provider: '', model: '' },
@@ -1542,7 +1535,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       const card = toRaw(cards.value.get(activeCardId.value))
       const cardDefaultAvatarModelId = card?.extensions.airi.defaultAvatarModelId
       const cardDisplayModelId = card?.extensions.airi.avatarModels.find(model => model.id === cardDefaultAvatarModelId)?.displayModelId
-      if (legacyStageModelId !== BUILT_IN_DISPLAY_MODEL_ID && (!cardDisplayModelId || cardDisplayModelId === BUILT_IN_DISPLAY_MODEL_ID))
+      if (legacyStageModelId !== BUILT_IN_DISPLAY_MODEL_ID && (!cardDisplayModelId || [BUILT_IN_DISPLAY_MODEL_ID, STARTER_DISPLAY_MODEL_ID].includes(cardDisplayModelId)))
         await setCharacterDefaultAvatarModelFromDisplayModel(activeCardId.value, legacyStageModelId)
       // A model that this device does not store gives no reference, as above.
       // Remove the key in all cases, so that the migration runs only once.

@@ -3,7 +3,7 @@ import type { MaybePromise } from 'clustr'
 import type { $ZodType } from 'zod/v4/core'
 
 import type { ProviderConfigContext, ProviderDefinition } from '../types'
-import type { providerAliyunNlsTranscription } from './aliyun-nls'
+import type { providerAgyCli } from './agy-cli'
 import type { providerAppleSpeechTranscription } from './apple-speech'
 import type { providerAppleVision } from './apple-vision'
 import type { providerKokoroLocal } from './kokoro-local'
@@ -13,13 +13,6 @@ import type {
   providerBrowserLocalAudioSpeech,
   providerBrowserLocalAudioTranscription,
 } from './local-audio'
-import type { providerNvidia } from './nvidia'
-import type {
-  providerOfficialChat,
-  providerOfficialSpeech,
-  providerOfficialSpeechStreaming,
-  providerOfficialTranscription,
-} from './official'
 import type { providerSherpawTranscription } from './sherpaw'
 
 import { orderBy } from 'es-toolkit'
@@ -28,7 +21,7 @@ const providerRegistry = new Map<string, ProviderDefinition>()
 
 type StageOnlyProviderId
   = | typeof providerSherpawTranscription.id
-    | typeof providerAliyunNlsTranscription.id
+    | typeof providerAgyCli.id
     | typeof providerAppleSpeechTranscription.id
     | typeof providerAppleVision.id
     | typeof providerAppLocalAudioSpeech.id
@@ -36,11 +29,6 @@ type StageOnlyProviderId
     | typeof providerBrowserLocalAudioSpeech.id
     | typeof providerBrowserLocalAudioTranscription.id
     | typeof providerKokoroLocal.id
-    | typeof providerNvidia.id
-    | typeof providerOfficialChat.id
-    | typeof providerOfficialSpeech.id
-    | typeof providerOfficialSpeechStreaming.id
-    | typeof providerOfficialTranscription.id
 
 /** IDs of definitions registered by stage-ui, including portable definitions. */
 export type StageProviderId = PortableProviderId | StageOnlyProviderId

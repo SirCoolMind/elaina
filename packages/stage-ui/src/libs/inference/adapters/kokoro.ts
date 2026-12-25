@@ -81,7 +81,8 @@ const GENERATE_TIMEOUT = TIMEOUTS.KOKORO_GENERATE
 
 /**
  * Wait for a specific message type from the worker, filtered by requestId.
- * Calls `callback` for interleaved messages (e.g. progress).
+ * Calls `callback` for interleaved messages, for example progress. Each of them starts the timeout again,
+ * so a large download on a slow connection does not fail while it continues.
  *
  * If `signal` is provided and aborts, the returned Promise rejects with
  * `InferenceAbortError` and a `cancel` message is sent to the worker so
@@ -124,16 +125,21 @@ function waitForWorkerMessage<T = any>(
           reject(new Error(event.data.payload?.message ?? 'Worker error'))
       }
       else {
+        startTimeout()
         callback?.(event.data)
       }
     }
 
-    worker.addEventListener('message', handler)
+    function startTimeout(): void {
+      clearTimeout(timeoutId)
+      timeoutId = setTimeout(() => {
+        cleanup()
+        reject(new Error(`Kokoro: timeout after ${timeout}ms waiting for '${targetType}'`))
+      }, timeout)
+    }
 
-    timeoutId = setTimeout(() => {
-      cleanup()
-      reject(new Error(`Kokoro: timeout after ${timeout}ms waiting for '${targetType}'`))
-    }, timeout)
+    worker.addEventListener('message', handler)
+    startTimeout()
 
     if (signal) {
       if (signal.aborted) {

@@ -55,20 +55,6 @@ export const useConsciousnessStore = defineStore('consciousness', () => {
     return providersStore.getModelsForProvider(activeProvider.value)
   })
 
-  function isOpenRouterProvider(provider: string) {
-    return providersStore.findProviderDefinition(provider)?.id === 'openrouter-ai'
-  }
-
-  const activeModelRequiresReasoning = computed(() => {
-    return isOpenRouterProvider(activeProvider.value)
-      && providerModels.value.find(model => model.id === activeModel.value)?.reasoning?.mandatory === true
-  })
-
-  const activeModelUsesProviderReasoningDefault = computed(() => {
-    return isOpenRouterProvider(activeProvider.value)
-      && !providerModels.value.some(model => model.id === activeModel.value)
-  })
-
   const isLoadingActiveProviderModels = computed(() => {
     return providersStore.isLoadingModels[activeProvider.value] || false
   })
@@ -168,19 +154,6 @@ export const useConsciousnessStore = defineStore('consciousness', () => {
       return NO_REASONING
     const setting = reasoningSettingOf(settingsStore, provider, model)
 
-    // OpenRouter applies the model default to a model that its live catalog does not list, and to a model that must
-    // think when thinking is off. A model that must think offers no Off.
-    if (isOpenRouterProvider(provider)) {
-      const listed = providersStore.getModelsForProvider(provider).find(candidate => candidate.id === model)
-      if (!listed)
-        return NO_REASONING
-      if (listed.reasoning?.mandatory === true) {
-        const choices = offered.choices.filter(choice => choice !== 'disabled')
-        const requested = setting === 'default' || setting === 'disabled' ? undefined : resolveReasoning({ choices }, setting)
-        return { choices, default: offered.default, requested }
-      }
-    }
-
     return { ...offered, requested: setting === 'default' ? undefined : resolveReasoning(offered, setting) }
   }
 
@@ -229,8 +202,6 @@ export const useConsciousnessStore = defineStore('consciousness', () => {
     // Computed
     supportsModelListing,
     providerModels,
-    activeModelRequiresReasoning,
-    activeModelUsesProviderReasoningDefault,
     isLoadingActiveProviderModels,
     activeProviderModelError,
     filteredModels,

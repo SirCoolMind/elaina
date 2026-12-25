@@ -1,4 +1,8 @@
-import { OFFICIAL_CHAT_PROVIDER_ID, OFFICIAL_SPEECH_PROVIDER_ID, OFFICIAL_TRANSCRIPTION_PROVIDER_ID, OFFICIAL_VISION_PROVIDER_ID } from '../../libs/providers/providers/official/constants'
+import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
+
+import { AGY_DEFAULT_MODEL, AGY_PROVIDER_ID } from '../../libs/providers/providers/agy-cli'
+import { isAgyHost } from '../../libs/providers/providers/agy-cli/client'
+import { DEFAULT_KOKORO_VOICE, getDefaultKokoroModel } from '../../workers/kokoro/constants'
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
 import { useConsciousnessStore } from './consciousness'
@@ -6,170 +10,49 @@ import { useHearingStore } from './hearing'
 import { useSpeechStore } from './speech'
 import { useVisionStore } from './vision'
 
-// Vision provider instances use a category prefix but share the official chat definition.
-const officialModuleDefaults = {
-  consciousness: { provider: OFFICIAL_CHAT_PROVIDER_ID, model: 'auto' },
-  hearing: { provider: OFFICIAL_TRANSCRIPTION_PROVIDER_ID, model: 'auto' },
-  speech: { provider: OFFICIAL_SPEECH_PROVIDER_ID, model: 'auto' },
-  vision: { provider: OFFICIAL_VISION_PROVIDER_ID, model: 'auto' },
-} as const
-
 /**
- * Reads the last known official transcription catalog.
+ * Selects the local agy CLI as the chat provider when no usable provider is selected.
  *
- * Use when:
- * - Authentication defaults decide whether official transcription can be configured and selected.
- *   The decision must not wait for the network. {@link refreshOfficialTranscriptionCatalog} updates the state later.
+ * The caller must own synchronized Pinia leadership. A provider that this build knows stays selected,
+ * so a user who picks LM Studio keeps it. Hosts that cannot start the CLI keep an empty selection.
  *
- * Returns:
- * - `listed: false` only after the server answered with no models, that is, the operator delisted it.
- * - The server default model and the listed model ids, or `null` for both before a catalog loaded.
+ * @returns `true` when the command changes the selection.
  */
-function readOfficialTranscriptionListing(): { listed: boolean, defaultModel: string | null, modelIds: string[] | null } {
+export async function selectLocalChatIfEmpty(): Promise<boolean> {
+  const consciousnessStore = useConsciousnessStore()
   const providerStore = useProviderStore()
-  const listed = providerStore.providerAvailabilityOverrides[OFFICIAL_TRANSCRIPTION_PROVIDER_ID] !== false
-  const models = providerStore.getModelsForProvider(OFFICIAL_TRANSCRIPTION_PROVIDER_ID)
-  if (models.length === 0)
-    return { listed, defaultModel: null, modelIds: null }
-
-  return {
-    listed,
-    defaultModel: providerStore.getDefaultModelForProvider(OFFICIAL_TRANSCRIPTION_PROVIDER_ID),
-    modelIds: models.map(model => model.id),
-  }
-}
-
-/**
- * Loads the official transcription catalog from the server and stores its availability.
- *
- * Use when:
- * - A signed-in session starts. Run it outside the authentication queue, then apply the defaults again.
- *
- * Returns:
- * - `true` when the server answered. A failed request returns `false` and keeps the last known state.
- */
-export async function refreshOfficialTranscriptionCatalog(): Promise<boolean> {
-  const providerStore = useProviderStore()
-  const catalog = await providerStore.fetchModelsForProvider(OFFICIAL_TRANSCRIPTION_PROVIDER_ID)
-  if (catalog.available === undefined)
+  if (!isAgyHost() || providerStore.findProviderDefinition(consciousnessStore.activeProvider))
     return false
 
-  await providerStore.setProviderAvailabilityOverride(OFFICIAL_TRANSCRIPTION_PROVIDER_ID, catalog.available)
+  await providerStore.initializeProvider(AGY_PROVIDER_ID)
+  await providerStore.forceProviderConfigured(AGY_PROVIDER_ID)
+  consciousnessStore.customModelName = ''
+  consciousnessStore.activeProvider = AGY_PROVIDER_ID
+  consciousnessStore.activeModel = AGY_DEFAULT_MODEL
   return true
 }
 
 /**
- * Applies official defaults to empty inference modules.
+ * Selects the local Kokoro voice when speech is on and no voice provider is selected.
  *
- * The caller must own synchronized Pinia leadership. This command keeps the
- * configuration of each custom provider unchanged. It configures the official
- * choice for every module, then applies it only to empty or incomplete
- * official selections. Provider setup completes before module selections
- * become visible to other windows.
+ * The caller must own synchronized Pinia leadership. A user who selects None turns speech off, so the character
+ * stays silent. Only the desktop app selects the voice, because it downloads a model of about 330 MB one time.
  *
- * @returns `true` when the command changes module or provider state.
+ * @returns `true` when the command changes the selection.
  */
-export async function configureAsDefaultsIfEmpty(): Promise<boolean> {
-  const consciousnessStore = useConsciousnessStore()
-  const hearingStore = useHearingStore()
+export async function selectLocalVoiceIfEmpty(): Promise<boolean> {
   const speechStore = useSpeechStore()
-  const visionStore = useVisionStore()
-
-  const needsConsciousnessDefault = !consciousnessStore.activeProvider
-  const usesOfficialConsciousness = consciousnessStore.activeProvider === officialModuleDefaults.consciousness.provider
-  const needsHearingDefault = !hearingStore.activeTranscriptionProvider
-  const usesOfficialHearing = hearingStore.activeTranscriptionProvider === officialModuleDefaults.hearing.provider
-  const needsSpeechDefault = speechStore.enabled && (!speechStore.activeSpeechProvider || speechStore.activeSpeechProvider === 'speech-noop')
-  const usesOfficialSpeech = speechStore.activeSpeechProvider === officialModuleDefaults.speech.provider
-  const needsVisionDefault = !visionStore.activeProvider
-  const usesOfficialVision = visionStore.activeProvider === officialModuleDefaults.vision.provider
-
   const providerStore = useProviderStore()
-  const providerConfigStore = useProviderConfigStore()
-  const managedOfficialProviders = new Set<string>(Object.values(officialModuleDefaults).map(module => module.provider))
-  const officialTranscription = readOfficialTranscriptionListing()
-  const hearingDefaultModel = officialTranscription.defaultModel ?? officialModuleDefaults.hearing.model
+  if (!isAgyHost() || !speechStore.enabled || speechStore.activeSpeechProvider !== 'speech-noop')
+    return false
 
-  let changed = false
-  // The server can delist official transcription. Then it is neither configured nor selected.
-  if (!officialTranscription.listed) {
-    managedOfficialProviders.delete(OFFICIAL_TRANSCRIPTION_PROVIDER_ID)
-    if (providerConfigStore.configuredProviders[OFFICIAL_TRANSCRIPTION_PROVIDER_ID] || providerConfigStore.addedProviders[OFFICIAL_TRANSCRIPTION_PROVIDER_ID]) {
-      await providerStore.setProviderUnconfigured(OFFICIAL_TRANSCRIPTION_PROVIDER_ID)
-      changed = true
-    }
-    if (usesOfficialHearing) {
-      hearingStore.activeTranscriptionProvider = ''
-      hearingStore.activeTranscriptionModel = ''
-      hearingStore.activeCustomModelName = ''
-      changed = true
-    }
-  }
-
-  for (const provider of managedOfficialProviders) {
-    if (providerConfigStore.configuredProviders[provider] && providerConfigStore.addedProviders[provider])
-      continue
-
-    await providerStore.initializeProvider(provider)
-    await providerStore.forceProviderConfigured(provider)
-    changed = true
-  }
-
-  if (needsConsciousnessDefault) {
-    consciousnessStore.customModelName = ''
-    consciousnessStore.activeProvider = officialModuleDefaults.consciousness.provider
-    consciousnessStore.activeModel = officialModuleDefaults.consciousness.model
-    changed = true
-  }
-  else if (usesOfficialConsciousness && !consciousnessStore.activeModel) {
-    consciousnessStore.customModelName = ''
-    consciousnessStore.activeModel = officialModuleDefaults.consciousness.model
-    changed = true
-  }
-
-  // A delisted provider gets no default. The hearing selection stays empty.
-  if (officialTranscription.listed && needsHearingDefault) {
-    hearingStore.activeCustomModelName = ''
-    hearingStore.activeTranscriptionProvider = officialModuleDefaults.hearing.provider
-    hearingStore.activeTranscriptionModel = hearingDefaultModel
-    changed = true
-  }
-  // A model that the server no longer lists is replaced with the server default.
-  // Before a catalog loads, there are no model ids, so the selection stays.
-  else if (officialTranscription.listed && usesOfficialHearing && (
-    !hearingStore.activeTranscriptionModel
-    || (officialTranscription.modelIds !== null && !officialTranscription.modelIds.includes(hearingStore.activeTranscriptionModel))
-  )) {
-    hearingStore.activeCustomModelName = ''
-    hearingStore.activeTranscriptionModel = hearingDefaultModel
-    changed = true
-  }
-
-  if (needsSpeechDefault) {
-    speechStore.activeSpeechVoiceId = ''
-    speechStore.activeSpeechProvider = officialModuleDefaults.speech.provider
-    speechStore.activeSpeechModel = officialModuleDefaults.speech.model
-    changed = true
-  }
-  else if (usesOfficialSpeech && !speechStore.activeSpeechModel) {
-    speechStore.activeSpeechVoiceId = ''
-    speechStore.activeSpeechModel = officialModuleDefaults.speech.model
-    changed = true
-  }
-
-  if (needsVisionDefault) {
-    visionStore.customModelName = ''
-    visionStore.activeProvider = officialModuleDefaults.vision.provider
-    visionStore.activeModel = officialModuleDefaults.vision.model
-    changed = true
-  }
-  else if (usesOfficialVision && !visionStore.activeModel) {
-    visionStore.customModelName = ''
-    visionStore.activeModel = officialModuleDefaults.vision.model
-    changed = true
-  }
-
-  return changed
+  const { supported } = await detectWebGPU()
+  const model = getDefaultKokoroModel(supported)
+  await providerStore.initializeProvider('kokoro-local')
+  await useProviderConfigStore().patchProviderConfig('kokoro-local', { model })
+  await providerStore.forceProviderConfigured('kokoro-local')
+  await speechStore.selectProviderModel('kokoro-local', model, DEFAULT_KOKORO_VOICE)
+  return true
 }
 
 /**

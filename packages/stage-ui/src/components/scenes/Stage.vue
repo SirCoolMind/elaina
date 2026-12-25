@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { CaptionChannelEvent, PresenceBubbleState } from '@proj-airi/stage-shared'
 import type { VrmInteractionTarget } from '@proj-airi/stage-ui-three'
+import type { VrmBodyMotionName } from '@proj-airi/stage-ui-three/body-motions'
 
 import type { EmotionPayload } from '../../constants/emotions'
 
@@ -30,8 +31,9 @@ import StageAvatarModelDownload from './stage-avatar-model-download.vue'
 import StageAvatarModelMissing from './stage-avatar-model-missing.vue'
 import StageRenderError from './stage-render-error.vue'
 
+import { useSilentSpeech } from '../../composables/use-silent-speech'
 // import { useDuckDb } from '../../composables/use-duck-db'
-import { Emotion, EMOTION_EmotionMotionName_value, EMOTION_VRMExpressionName_value, EmotionThinkMotionName } from '../../constants/emotions'
+import { Emotion, EMOTION_EmotionMotionName_value, EMOTION_VRMBodyMotion_value, EMOTION_VRMExpressionName_value, EmotionThinkMotionName } from '../../constants/emotions'
 import { useLive2DStageMotionMagic } from '../../features/motions/live2d/use-live2d-stage-motion-magic'
 import { createAvatarTouchAggregator } from '../../libs/avatar-touch/notify'
 import { syncedRoles, usePiniaSynced } from '../../libs/pinia/synced-context'
@@ -134,11 +136,13 @@ const { speechMuted, speechVolume } = storeToRefs(speechOutputControlStore)
 const lastVrmInteractionAt = new Map<VrmInteractionTarget, number>()
 const VRM_INTERACTION_COOLDOWN_MS = 450
 
-function getVrmInteractionExpression(target: VrmInteractionTarget) {
+function getVrmInteractionMotion(target: VrmInteractionTarget): VrmBodyMotionName {
   if (target === 'head')
-    return 'happy'
+    return 'giggle'
   if (target === 'leftFoot' || target === 'rightFoot')
-    return 'relaxed'
+    return 'angry'
+  if (target === 'leftHand' || target === 'rightHand')
+    return 'greet'
   return 'surprised'
 }
 
@@ -148,7 +152,8 @@ function onVRMInteract(target: VrmInteractionTarget) {
   if (now - lastTriggeredAt < VRM_INTERACTION_COOLDOWN_MS)
     return
   lastVrmInteractionAt.set(target, now)
-  vrmViewerRef.value?.setExpression(getVrmInteractionExpression(target), 1)
+  if (!vrmViewerRef.value?.playMotion(getVrmInteractionMotion(target)))
+    vrmViewerRef.value?.setExpression('happy', 1)
 }
 
 const { onBeforeMessageComposed, onBeforeSend, onTokenLiteral, onTokenSpecial, onStreamEnd, onAssistantResponseEnd } = useChatStore()
@@ -288,7 +293,10 @@ const emotionsQueue = createQueue<EmotionPayload>({
         if (!value)
           return
 
-        await vrmViewerRef.value!.setExpression(value, ctx.data.intensity)
+        const motions: VrmBodyMotionName[] = EMOTION_VRMBodyMotion_value[ctx.data.name]
+        const motion = motions[Math.floor(Math.random() * motions.length)]
+        if (!motion || !vrmViewerRef.value?.playMotion(motion, { intensity: ctx.data.intensity }))
+          vrmViewerRef.value?.setExpression(value, ctx.data.intensity)
       }
       else if (stageModelRenderer.value === 'live2d') {
         currentMotion.value = { group: EMOTION_EmotionMotionName_value[ctx.data.name] }
@@ -349,6 +357,15 @@ chatHookCleanups.push(streamingControl.onSignal(async (signal) => {
       }
       else if (act.expression) {
         await live2d.expressions.execute(act.expression)
+      }
+    }
+
+    if (stageModelRenderer.value === 'vrm' && act.motion) {
+      const expression = act.emotion && EMOTION_VRMExpressionName_value[toStageEmotionPayload(act.emotion)?.name ?? Emotion.Neutral]
+      if (vrmViewerRef.value?.playMotion(act.motion, { expression: !expression })) {
+        if (expression)
+          vrmViewerRef.value.setExpression(expression, act.emotion?.intensity)
+        return
       }
     }
 
@@ -502,6 +519,19 @@ watch(speechMuted, (muted) => {
 })
 
 // Only a reply that speaks drives speech and expression. Background work and scene replies never speak here.
+/** Moves the mouth and paces the emotions of a reply when no voice says it. */
+const silentSpeech = useSilentSpeech()
+
+function hasVoice(sessionId: string) {
+  if (speechMuted.value)
+    return false
+  const [characterId] = chatSession.characterMembersOf(sessionId)
+  if (!cards.ready || !characterId || !cards.getCard(characterId))
+    return false
+  const { provider } = cards.getModules(characterId).speech
+  return !!provider && provider !== 'speech-noop'
+}
+
 function holdsVoice(context: { speaks?: boolean }) {
   return context.speaks ?? false
 }
@@ -509,6 +539,7 @@ function holdsVoice(context: { speaks?: boolean }) {
 chatHookCleanups.push(onBeforeMessageComposed(async (_message, context) => {
   if (!holdsVoice(context))
     return
+  silentSpeech.stop()
   voice.startResponse(context, { notice: context.message.role === 'user' && Boolean(context.message.notice) })
   if (context.sessionId === chatSession.activeSessionId)
     resetAssistantSpeechSurface('new-message')
@@ -520,6 +551,8 @@ chatHookCleanups.push(onBeforeSend(async (_message, context) => {
 }))
 
 chatHookCleanups.push(onTokenLiteral(async (literal, context) => {
+  if (holdsVoice(context) && !hasVoice(context.sessionId))
+    silentSpeech.say(literal)
   if (holdsVoice(context) && !speechMuted.value)
     await voice.getSpeech(context)?.write(literal)
 }))
@@ -527,8 +560,8 @@ chatHookCleanups.push(onTokenLiteral(async (literal, context) => {
 chatHookCleanups.push(onTokenSpecial(async (special, context) => {
   if (!holdsVoice(context))
     return
-  if (speechMuted.value)
-    await playSpecialToken(special, { turnId: context.turnId })
+  if (!hasVoice(context.sessionId))
+    silentSpeech.after(() => playSpecialOfSession(special, context.sessionId, context.turnId))
   else
     voice.getSpeech(context)?.special(special)
 }))
@@ -704,6 +737,8 @@ defineExpose({
         :audio-context="audioContext"
         :connect-speech="connectSpeech"
         :speech-active="nowSpeaking"
+        :silent-speech-active="silentSpeech.speaking.value"
+        :thinking="chatSending"
         @error="reportStageRenderError"
         @vrm-interact="onVRMInteract"
       />

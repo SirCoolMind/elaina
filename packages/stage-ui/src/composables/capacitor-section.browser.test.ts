@@ -2,10 +2,9 @@ import type { CustomerInfo, EntitlementInfo } from '@revenuecat/purchases-js'
 
 import en from '@proj-airi/i18n/locales/en'
 
-import { configureAnalyticsAdapter } from '@proj-airi/stage-ui/libs/product-signals'
 import { useAuthStore } from '@proj-airi/stage-ui/stores/auth'
 import { createPinia, disposePinia, setActivePinia } from 'pinia'
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from 'vitest-browser-vue'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
@@ -31,26 +30,6 @@ vi.mock('@revenuecat/purchases-js', async (importOriginal) => {
     },
   }
 })
-
-const capture = vi.fn((_name: string, _properties: object) => true)
-beforeAll(() => {
-  configureAnalyticsAdapter(async () => ({
-    capture,
-    getIdentityHeaders: () => null,
-    identify: () => {},
-    registerBuildInfo: () => {},
-    registerFeatureFlags: () => {},
-    resetIdentity: () => {},
-    setCaptureEnabled: () => true,
-  }))
-})
-
-/** The subscription funnel events, in order, with their plan and surface. */
-function funnel() {
-  return capture.mock.calls
-    .filter(([name]) => ['pricing_page_viewed', 'plan_selected', 'checkout_started'].includes(name))
-    .map(([name, properties]) => ({ name, ...properties as Record<string, unknown> }))
-}
 
 function customer(productId: string | null): CustomerInfo {
   const entitlement: EntitlementInfo = {
@@ -104,9 +83,6 @@ describe('capacitor quota display and purchase actions', () => {
   beforeEach(() => {
     pinia = createPinia()
     setActivePinia(pinia)
-    // A dev build sends no product events. Act as a release build.
-    vi.stubEnv('DEV', false)
-    capture.mockClear()
     sdk.getCustomerInfo.mockResolvedValue(customer('monthly'))
     sdk.getOfferings.mockResolvedValue({
       current: {
@@ -135,7 +111,6 @@ describe('capacitor quota display and purchase actions', () => {
     localStorage.clear()
     vi.restoreAllMocks()
     vi.clearAllMocks()
-    vi.unstubAllEnvs()
   })
 
   async function openPage() {
@@ -184,10 +159,6 @@ describe('capacitor quota display and purchase actions', () => {
     expect(requests).not.toContain('/api/v1/revenuecat/product-change')
     await expect.element(screen.getByRole('status')).toHaveTextContent('You are subscribed. Your Capacitor is full.')
     expect(screen.getByText('Callout', { exact: true }).elements()).toHaveLength(0)
-    expect(funnel()).toEqual([
-      expect.objectContaining({ name: 'pricing_page_viewed', entry_surface: 'settings_flux', plan_period: 'monthly' }),
-      expect.objectContaining({ name: 'plan_selected', entry_surface: 'settings_flux', plan_id: 'monthly', payment_channel: 'revenuecat' }),
-    ])
   })
 
   it('explains the Capacitor to a user without a subscription', async () => {

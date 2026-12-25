@@ -1,5 +1,5 @@
 import { useSettingsAnalytics } from '../../../stores/settings/analytics'
-import { enableAnalytics, getAnalytics, isAnalyticsAvailableInBuild } from '../index'
+import { getAnalytics, isAnalyticsAvailableInBuild } from '../index'
 import { mcpServerUpdatedEvent } from './mcp'
 import { updateCheckClickedEvent, updateInstallClickedEvent } from './update'
 
@@ -12,7 +12,6 @@ export type TrackButtonEvent
 function canCapture(): boolean {
   return isAnalyticsAvailableInBuild()
     && useSettingsAnalytics().analyticsEnabled
-    && enableAnalytics()
 }
 
 /** Sends a typed interaction event through the shared consent boundary. */

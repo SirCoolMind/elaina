@@ -313,7 +313,6 @@ The provider catalog gives the list. The choice belongs to the provider and mode
 **Model default** sends no choice. The model, or the thinking mode in the provider settings, decides. The option names that default level.
 `consciousnessStore.reasoningOf(provider, model)` resolves the choices once. The settings page and each request read this result.
 A model without its own choice uses the stored Thinking switch, mapped to the choices of the model. Off on a model that always thinks sends its lowest level.
-On OpenRouter, Off on a model that the live catalog marks as `mandatory` leaves the thinking to the provider.
 
 ## Message receipts
 
@@ -364,6 +363,9 @@ See `docs/ai/adr/2026-11-11-module-defaults-and-character-values.md`.
 
 Use `configureForAuthentication` for login and logout. It updates the global
 defaults and does not save them into a card.
+On the desktop app, a profile without a known chat provider then gets the local Antigravity CLI (`agy-cli`).
+A provider that the user selected, for example LM Studio, stays selected.
+If speech is on and has no provider, the profile also gets the local Kokoro voice. The voice **None** turns speech off.
 The module settings pages edit the global defaults. The character editor edits the values of one character.
 Settings pages must not save cards from watchers: authentication and remote snapshots also trigger them.
 The synchronization leader owns the card commands. Followers receive snapshots.

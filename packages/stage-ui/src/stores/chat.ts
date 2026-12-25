@@ -51,6 +51,7 @@ import {
   AIRI_CHAT_ROUND_ID_HEADER,
   AIRI_CHAT_SESSION_ID_HEADER,
 } from '../libs/product-signals/headers'
+import { AGY_PROVIDER_ID } from '../libs/providers/providers/agy-cli/constants'
 import { fitRequestSize } from '../libs/request-size-budget'
 import { getSpeechBusContext, voiceGenerationEnded } from '../services/speech/bus'
 import { projectApprovalHistory } from '../tools/approval-projection'
@@ -1035,6 +1036,9 @@ export const useChatStore = defineStore('chat', () => {
     // Analytics correlation goes only to the official provider. A resolved step can change the provider, so each request rebuilds it.
     function requestHeaders(providerId: string | undefined) {
       const headers = { ...options?.headers }
+      // The local CLI continues one conversation for each session. The header stays on this device.
+      if ((providerId ?? activeProvider.value) === AGY_PROVIDER_ID && options?.requestCorrelation)
+        headers[AIRI_CHAT_SESSION_ID_HEADER] = options.requestCorrelation.conversationId
       if (getProviderMode(providerId ?? activeProvider.value) === 'official' && options?.requestCorrelation) {
         headers[AIRI_CHAT_SESSION_ID_HEADER] = options.requestCorrelation.conversationId
         headers[AIRI_CHAT_ROUND_ID_HEADER] = options.requestCorrelation.turnId

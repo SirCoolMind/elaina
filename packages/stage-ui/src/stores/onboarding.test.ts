@@ -59,7 +59,7 @@ describe('onboarding store', () => {
 
   it('suppresses onboarding for an essential provider configured at startup', () => {
     const providerStore = useProviderConfigStore()
-    providerStore.configuredProviders.openai = true
+    providerStore.configuredProviders['openai-compatible'] = true
 
     const store = useOnboardingStore()
 
@@ -78,7 +78,7 @@ describe('onboarding store', () => {
 
     expect(store.needsOnboarding).toBe(true)
 
-    providerStore.configuredProviders.openai = true
+    providerStore.configuredProviders['openai-compatible'] = true
     await nextTick()
 
     expect(store.hasEssentialProviderConfigured).toBe(true)
@@ -88,12 +88,12 @@ describe('onboarding store', () => {
 
   // ROOT CAUSE:
   //
-  // An azure-openai apiKey without a baseUrl suppressed onboarding even without a validated provider (P2).
+  // An openai-compatible apiKey without a baseUrl suppressed onboarding even without a validated provider (P2).
   // Only validated provider status at startup can suppress onboarding.
   // https://github.com/moeru-ai/airi/pull/1900
   it('requires onboarding when startup credentials have no validated provider', () => {
     const providerStore = useProviderConfigStore()
-    vi.spyOn(providerStore, 'getProviderConfig').mockImplementation(providerId => providerId === 'azure-openai' ? { apiKey: 'sk-x', baseUrl: '' } : {})
+    vi.spyOn(providerStore, 'getProviderConfig').mockImplementation(providerId => providerId === 'openai-compatible' ? { apiKey: 'sk-x', baseUrl: '' } : {})
 
     const store = useOnboardingStore()
 
@@ -223,7 +223,7 @@ describe('onboarding permissions step', () => {
   })
 
   it('applies when a provider was configured at startup', () => {
-    useProviderConfigStore().configuredProviders.openai = true
+    useProviderConfigStore().configuredProviders['openai-compatible'] = true
     useDevicePermissionsStore().register([microphone])
 
     const store = useOnboardingStore()

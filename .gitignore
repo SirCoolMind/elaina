@@ -86,6 +86,8 @@ components.d.ts
 **/public/assets/js/*
 **/assets/live2d/models/*
 **/assets/vrm/models/*
+!**/assets/vrm/models/Victoria-Rubin/
+**/assets/vrm/models/Victoria-Rubin/*.vrm
 
 # Serving fonts locally
 **/public/assets/fonts/

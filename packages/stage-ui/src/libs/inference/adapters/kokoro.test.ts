@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 
 // Mock Worker globally since it's not available in Node
 class MockWorker {
@@ -168,6 +168,26 @@ describe('kokoro adapter - device loss resilience', () => {
       type: 'cancel',
       targetRequestId: expect.any(String),
     }))
+  })
+
+  // A download of the 330 MB model takes more than the timeout on a slow connection.
+  it('waits for a slow download while progress continues', async () => {
+    vi.useFakeTimers()
+    onTestFinished(() => void vi.useRealTimers())
+    const { createKokoroAdapter } = await import('./kokoro')
+    const loading = createKokoroAdapter().loadModel('fp32', 'webgpu')
+    const outcome = loading.then(() => 'loaded', error => String(error))
+    await vi.advanceTimersByTimeAsync(0)
+    const worker = MockWorker.instances.at(-1)!
+    const requestId = worker.postMessage.mock.calls.find(([message]) => message.type === 'load-model')?.[0].requestId
+
+    for (let step = 0; step < 4; step++) {
+      await vi.advanceTimersByTimeAsync(100_000)
+      worker.dispatch('message', { data: { type: 'progress', requestId, payload: { percent: step * 25 } } })
+    }
+    worker.dispatch('message', { data: { type: 'model-ready', requestId, device: 'webgpu', metadata: { voices: { af_heart: {} } } } })
+
+    await expect(outcome).resolves.toBe('loaded')
   })
 
   it('should not restart the worker when generation is aborted', async () => {

@@ -13,9 +13,9 @@ import type { PreloadTask } from './use-model-preload'
 
 import { detectWebGPU } from '@proj-airi/stage-shared/webgpu'
 
-import { loadKokoroModel } from '../libs/inference/kokoro-runtime'
+import { loadKokoroModel, synthesizeKokoroSpeech } from '../libs/inference/kokoro-runtime'
 import { useProviderConfigStore } from '../stores/providers/config'
-import { getDefaultKokoroModel, KOKORO_MODELS } from '../workers/kokoro/constants'
+import { DEFAULT_KOKORO_VOICE, getDefaultKokoroModel, KOKORO_MODELS } from '../workers/kokoro/constants'
 import { useModelPreload } from './use-model-preload'
 
 export interface UseInferencePreloadOptions {
@@ -28,22 +28,32 @@ export function useInferencePreload(options: UseInferencePreloadOptions = {}) {
 
   const preload = useModelPreload({ delayMs })
 
-  async function triggerPreload(): Promise<void> {
+  /**
+   * @param loadModels Pass `false` in a window that does not speak. Each window that loads a model keeps its own copy in GPU memory.
+   */
+  async function triggerPreload(loadModels = true): Promise<void> {
     // Ensure WebGPU capabilities are cached for downstream use
     const capabilities = await detectWebGPU()
+    if (!loadModels)
+      return
 
     const providerStore = useProviderConfigStore()
     const tasks: PreloadTask[] = []
 
     if (providerStore.configuredProviders['kokoro-local']) {
       const config = providerStore.getProviderConfig('kokoro-local')
-      const modelId = (config?.model as string) || getDefaultKokoroModel(capabilities.supported, capabilities.fp16Supported)
+      const modelId = (config?.model as string) || getDefaultKokoroModel(capabilities.supported)
       const modelDef = KOKORO_MODELS.find(m => m.id === modelId)
 
       if (modelDef) {
         tasks.push({
           modelId: `kokoro-${modelDef.id}`,
-          loader: signal => loadKokoroModel(modelDef.id, { signal }),
+          loader: async (signal) => {
+            await loadKokoroModel(modelDef.id, { signal })
+            // The first synthesis compiles the shaders for some seconds. Do it here, not on the first reply.
+            if (!signal.aborted)
+              await synthesizeKokoroSpeech(modelDef.id, 'Hello.', DEFAULT_KOKORO_VOICE)
+          },
         })
       }
     }

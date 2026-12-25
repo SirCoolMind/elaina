@@ -19,8 +19,8 @@ import { useVoiceprintStore } from './voiceprint'
 defineProfileSetting('onboarding', 'legacy-completed', { syncGroup: 'none' })
 defineProfileSetting('onboarding', 'legacy-skipped', { syncGroup: 'none' })
 
-const essentialProviderIds = ['openai', 'azure-openai', 'anthropic', 'google-generative-ai', 'openrouter-ai', 'ollama', 'deepseek', 'openai-compatible', 'official-provider'] as const
-const credentialBasedEssentialProviderIds = ['openai', 'azure-openai', 'anthropic', 'google-generative-ai', 'openrouter-ai', 'deepseek'] as const
+const essentialProviderIds = ['agy-cli', 'lm-studio', 'ollama', 'openai-compatible'] as const
+const credentialBasedEssentialProviderIds = ['openai-compatible'] as const
 
 /** A step and the version of it that the user saw. A higher version shows the step again. */
 export interface OnboardingStepVersion {

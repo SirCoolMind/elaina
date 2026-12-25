@@ -5,7 +5,7 @@ import type { AnalyticsSurface } from '../libs/product-signals/surface'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import { captureAnalyticsEvent, enableAnalytics, getAnalyticsPrivacyPolicyUrl, isAnalyticsAvailableInBuild } from '../libs/product-signals'
+import { captureAnalyticsEvent, getAnalyticsPrivacyPolicyUrl, isAnalyticsAvailableInBuild } from '../libs/product-signals'
 import { captureTrackButtonEvent } from '../libs/product-signals/events/interaction'
 import { analyticsSurface } from '../libs/product-signals/surface'
 import { useSettingsAnalytics } from '../stores/settings/analytics'
@@ -85,10 +85,7 @@ export function useAnalytics() {
   const isAnalyticsEnabled = computed(() => isAnalyticsAvailableInBuild() && settingsAnalytics.analyticsEnabled)
 
   function canCapture(): boolean {
-    if (!isAnalyticsEnabled.value)
-      return false
-
-    return enableAnalytics()
+    return isAnalyticsEnabled.value
   }
 
   /**

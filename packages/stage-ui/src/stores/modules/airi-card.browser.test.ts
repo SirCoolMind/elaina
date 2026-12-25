@@ -102,7 +102,9 @@ describe('airi card Live2D control synchronization', () => {
     const followerStore = useAiriCardStore()
     await vi.waitFor(() => expect(followerContext.runtime.getLeaderId()).toBe(leaderContext.runtime.participantId))
     const cardId = leaderStore.activeCardId
-    await vi.waitFor(() => expect(followerStore.cards.has(cardId)).toBe(true))
+    await leaderStore.setActiveCardDefaultAvatarModel('preset-live2d-1')
+    const avatarModelId = leaderStore.selectedAvatarModelId!
+    await vi.waitFor(() => expect(followerStore.selectedAvatarModelId).toBe(avatarModelId))
 
     let leaderActions = 0
     let followerActions = 0
@@ -119,7 +121,7 @@ describe('airi card Live2D control synchronization', () => {
       disabledExpressions: ['sad'],
       disabledMotions: ['idle.motion3.json'],
     }
-    await followerStore.updateLive2DControlPolicy(cardId, 'default-live2d-avatar-model', policy)
+    await followerStore.updateLive2DControlPolicy(cardId, avatarModelId, policy)
 
     await vi.waitFor(() => {
       expect(followerStore.selectedAvatarModel?.type).toBe('live2d')
@@ -206,8 +208,8 @@ describe('pr #2458 migrates the global Stage model of v0.12.0-beta.5 and earlier
 
     const { cardStore, stageModelStore } = await launch()
 
-    expect(defaultDisplayModelId(cardStore.activeCard)).toBe('preset-live2d-1')
-    expect(stageModelStore.stageModelSelected).toBe('preset-live2d-1')
+    expect(defaultDisplayModelId(cardStore.activeCard)).toBe('preset-vrm-3')
+    expect(stageModelStore.stageModelSelected).toBe('preset-vrm-3')
     expect(readCachedCharactersMap<AiriCard>()).toEqual(storedCards)
   })
 

@@ -8,9 +8,9 @@ import { computedAsync } from '@vueuse/core'
 import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { AGY_PROVIDER_ID } from '../../../../libs/providers/providers/agy-cli'
 import { useProviderConfigStore } from '../../../../stores/providers/config'
 import { useProviderStore } from '../../../../stores/providers/provider'
-import { ProviderAccountIdInput } from '../../../scenarios/providers'
 
 interface Props {
   selectedProviderId: string
@@ -20,13 +20,16 @@ interface Props {
 }
 
 const props = defineProps<Props>()
+
+/** Providers that run on this computer and accept a request without an API key. */
+const KEYLESS_PROVIDER_IDS = new Set([AGY_PROVIDER_ID, 'lm-studio', 'ollama'])
+
 const { t } = useI18n()
 const providersStore = useProviderStore()
 const providerConfigStore = useProviderConfigStore()
 
 const apiKey = ref('')
 const baseUrl = ref('')
-const accountId = ref('')
 const enableChatCheck = ref(true)
 const customFieldValues = ref<Record<string, string>>({})
 
@@ -48,11 +51,9 @@ function initializeForm() {
   const savedConfig = providerConfigStore.getProviderConfig(provider.id)
   const savedBaseUrl = typeof savedConfig?.baseUrl === 'string' ? savedConfig.baseUrl : ''
   const savedApiKey = typeof savedConfig?.apiKey === 'string' ? savedConfig.apiKey : ''
-  const savedAccountId = typeof savedConfig?.accountId === 'string' ? savedConfig.accountId : ''
 
   baseUrl.value = savedBaseUrl || defaultBaseUrl
   apiKey.value = savedApiKey
-  accountId.value = savedAccountId
 
   // Initialize custom fields with their saved or default values
   const fields: Record<string, string> = {}
@@ -71,7 +72,7 @@ function initializeForm() {
 // Watch for provider changes
 watch(() => props.selectedProvider?.id, initializeForm)
 
-watch([apiKey, baseUrl, accountId, customFieldValues], () => {
+watch([apiKey, baseUrl, customFieldValues], () => {
   if (validation.value === 'failed' || validation.value === 'succeed') {
     validation.value = 'unchecked'
     validationError.value = undefined
@@ -85,7 +86,7 @@ const needsApiKey = computed(() => {
   // Providers with custom onboarding fields handle their own auth
   if (hasOnboardingFields.value)
     return false
-  return props.selectedProvider.id !== 'ollama' && props.selectedProvider.id !== 'player2'
+  return !KEYLESS_PROVIDER_IDS.has(props.selectedProvider.id)
 })
 
 const needsBaseUrl = computed(() => {
@@ -94,7 +95,7 @@ const needsBaseUrl = computed(() => {
   // Providers with custom onboarding fields handle their own endpoints
   if (hasOnboardingFields.value)
     return false
-  return props.selectedProvider.id !== 'cloudflare-workers-ai'
+  return props.selectedProvider.id !== AGY_PROVIDER_ID
 })
 
 const showChatCheckOption = computedAsync(
@@ -150,8 +151,6 @@ async function validateConfiguration() {
         config.apiKey = apiKey.value.trim()
       if (needsBaseUrl.value)
         config.baseUrl = baseUrl.value.trim()
-      if (props.selectedProvider.id === 'cloudflare-workers-ai')
-        config.accountId = accountId.value.trim()
     }
 
     // Validate using provider's validator
@@ -176,7 +175,6 @@ async function handleNext() {
     await props.onNext({
       apiKey: apiKey.value,
       baseUrl: baseUrl.value,
-      accountId: accountId.value,
       customFields: hasOnboardingFields.value ? { ...customFieldValues.value } : undefined,
     })
   }
@@ -191,33 +189,8 @@ async function handleContinueAnyway() {
   await props.onNext({
     apiKey: apiKey.value,
     baseUrl: baseUrl.value,
-    accountId: accountId.value,
     customFields: hasOnboardingFields.value ? { ...customFieldValues.value } : undefined,
   })
-}
-
-// Placeholder helpers
-function getApiKeyPlaceholder(providerId: string): string {
-  const placeholders: Record<string, string> = {
-    'openai': 'sk-...',
-    'azure-openai': 'Azure OpenAI API Key',
-    'anthropic': 'sk-ant-...',
-    'google-generative-ai': 'AI...',
-    'openrouter-ai': 'sk-or-...',
-    'deepseek': 'sk-...',
-    'demonroute': 'dr-...',
-    'xai': 'xai-...',
-    'together-ai': 'togetherapi-...',
-    'mistral-ai': 'mis-...',
-    'moonshot-ai': 'ms-...',
-    'modelscope': 'ms-...',
-    'fireworks-ai': 'fw-...',
-    'featherless-ai': 'fw-...',
-    'nvidia': 'nvapi-...',
-    'novita-ai': 'nvt-...',
-  }
-
-  return placeholders[providerId] || 'API Key'
 }
 
 function getBaseUrlPlaceholder(_providerId: string): string {
@@ -281,7 +254,7 @@ initializeForm()
             <div v-if="needsApiKey">
               <FieldInput
                 v-model="apiKey"
-                :placeholder="getApiKeyPlaceholder(props.selectedProvider.id)"
+                placeholder="API Key"
                 type="password"
                 :label="t('settings.dialogs.onboarding.apiKey')"
                 :description="t('settings.dialogs.onboarding.apiKeyDescription')"
@@ -298,11 +271,6 @@ initializeForm()
                 :label="t('settings.dialogs.onboarding.baseUrl')"
                 :description="t('settings.dialogs.onboarding.baseUrlDescription')"
               />
-            </div>
-
-            <!-- Account ID for Cloudflare -->
-            <div v-if="props.selectedProvider.id === 'cloudflare-workers-ai'">
-              <ProviderAccountIdInput v-model="accountId" />
             </div>
           </template>
         </div>

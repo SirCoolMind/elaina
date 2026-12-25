@@ -6,7 +6,6 @@ export type OnboardingStepPrevHandler = () => Promise<void> | void
 export interface ProviderConfigData {
   apiKey: string
   baseUrl: string
-  accountId: string
   customFields?: Record<string, string>
 }
 

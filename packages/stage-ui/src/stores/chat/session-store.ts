@@ -34,6 +34,7 @@ import { downloadCloudMessageAttachments, imageAttachmentRefsOf, uploadCloudAtta
 import { cloudImageThumbnails } from '../../libs/chat-sync/image-thumbnail'
 import { ACCOUNT_SYNC_FLAG } from '../../libs/feature-flags'
 import { captureAnalyticsEvent } from '../../libs/product-signals'
+import { forgetAgySessions } from '../../libs/providers/providers/agy-cli/client'
 import { SERVER_URL } from '../../libs/server'
 import { taskContextOwner } from '../../libs/task-context-storage'
 import { useAuthStore } from '../auth'
@@ -42,6 +43,7 @@ import { useFeatureFlagsStore } from '../feature-flags'
 import { useAiriCardStore } from '../modules/airi-card'
 import { useProfilesStore } from '../profiles'
 import { useSyncPreferencesStore } from '../sync-preferences'
+import { sessionsToArchive } from './session-archive'
 import { staysLocal, staysOnDevice } from './session-locality'
 import { characterMembersOfMeta } from './session-members'
 import { mergeLoadedSessionMessages } from './session-message-merge'
@@ -821,6 +823,9 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     if (options?.selectInWindow ?? options?.setActive !== false)
       activeSessionId.value = sessionId
 
+    if (opensByDefault(meta) && !meta.recipeId)
+      await archiveOldSessions(characterId)
+
     // Fire-and-forget cloud reconcile so the freshly-minted session gets a
     // `cloudChatId` (POST /api/v1/chats) before the user types into it.
     // Reentrant: `reconcileCloudSessions` itself guards on `cloudReconcileTask`
@@ -985,7 +990,8 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     const archivedAt = Date.now()
     await updateSessionMetas(sessionIds, meta => archived
       ? { ...meta, archivedAt, pinnedAt: undefined }
-      : { ...meta, archivedAt: undefined })
+      // A restore counts as a use, so the automatic archive does not take the conversation again.
+      : { ...meta, archivedAt: undefined, updatedAt: archivedAt })
 
     const opened: Record<string, string> = {}
     const characterIds = new Set(sessionIds
@@ -1015,6 +1021,16 @@ export const useChatSessionStore = defineStore('chat-session', () => {
         opened[characterId] = openedSessionId
     }
     return opened
+  }
+
+  /** Moves the conversations of a character that are no longer recent to its archive. See `sessionsToArchive`. */
+  async function archiveOldSessions(characterId: string) {
+    const metas = Object.values(sessionMetas.value).filter(meta => meta.characterId === characterId)
+    const open = new Set([activeSessionId.value, getCharacterIndex(characterId)?.activeSessionId ?? ''])
+    const sessionIds = sessionsToArchive(metas, open, Date.now())
+    // The synchronized leader owns the change, whichever window starts it.
+    if (sessionIds.length > 0)
+      await useChatSessionStore(pinia).setSessionsArchived(sessionIds, true)
   }
 
   async function syncPendingSessionTitle(sessionId: string): Promise<boolean> {
@@ -1147,6 +1163,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     if (removed.length === 0)
       return
 
+    forgetAgySessions(removed.map(owner => owner.sessionId))
     for (const owner of removed) {
       const { sessionId } = owner
       await enqueuePersist(() => chatSessionsRepo.deleteSession(sessionId, owner))
@@ -2337,6 +2354,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       seedWindowCharacterFromSession(activeSessionId.value)
 
       ready.value = true
+      await archiveOldSessions(getCurrentCharacterId())
     })()
 
     try {

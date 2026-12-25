@@ -16,11 +16,9 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./agy": "./src/agy/index.ts",
     "./auth": "./src/auth/index.ts",
     "./analytics/app-origins": "./src/analytics/app-origins.ts",
-    "./analytics/posthog": "./src/analytics/posthog.ts",
-    "./analytics/sentry": "./src/analytics/sentry.ts",
-    "./analytics/sentry-vite": "./src/analytics/sentry-vite.ts",
     "./beat-sync": "./src/beat-sync/index.ts",
     "./chat-request": "./src/chat-request.ts",
     "./computer-use": "./src/computer-use.ts",
@@ -54,7 +52,6 @@
     "gpuu": "catalog:",
     "ofetch": "catalog:",
     "pinia": "catalog:",
-    "posthog-js": "catalog:",
     "valibot": "catalog:",
     "vue": "catalog:"
   },
@@ -63,7 +60,6 @@
     "@moeru/eventa": "catalog:",
     "@nekopaw/tempora": "catalog:",
     "@proj-airi/electron-screen-capture": "workspace:^",
-    "@sentry/bundler-plugins": "catalog:",
     "@types/audioworklet": "catalog:"
   }
 }

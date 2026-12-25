@@ -1,3 +1,5 @@
+import type { VrmBodyMotionName } from '@proj-airi/stage-ui-three/body-motions'
+
 export enum Emotion {
   Happy = 'happy',
   Sad = 'sad',
@@ -45,6 +47,19 @@ export const EMOTION_VRMExpressionName_value = {
   [Emotion.Neutral]: 'neutral',
   [Emotion.Curious]: 'think',
 } satisfies Record<Emotion, string | undefined>
+
+/** The body motions of a VRM model for each emotion. The stage plays one of them at random. */
+export const EMOTION_VRMBodyMotion_value = {
+  [Emotion.Happy]: ['happy', 'giggle', 'excited'],
+  [Emotion.Sad]: ['sad'],
+  [Emotion.Angry]: ['angry', 'furious'],
+  [Emotion.Think]: ['think'],
+  [Emotion.Surprise]: ['surprised'],
+  [Emotion.Awkward]: ['awkward'],
+  [Emotion.Question]: ['question'],
+  [Emotion.Neutral]: [],
+  [Emotion.Curious]: ['curious'],
+} satisfies Record<Emotion, VrmBodyMotionName[]>
 
 export const EMOTION_SpineAnimationName_value = {
   [Emotion.Happy]: 'celebrate',

@@ -4,10 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAuthStore } from '../stores/auth'
 import { authedFetch } from './auth-fetch'
 
-vi.mock('./product-signals', () => ({
-  getAnalyticsIdentityHeaders: () => null,
-}))
-
 describe('authedFetch Request inputs', () => {
   let pinia: ReturnType<typeof createPinia>
 

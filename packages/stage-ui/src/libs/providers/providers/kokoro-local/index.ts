@@ -25,7 +25,7 @@ export const providerKokoroLocal = defineProvider({
   createProviderConfig: () => {
     const capabilities = getWebGpuState()
     return z.object({
-      model: z.string().default(getDefaultKokoroModel(capabilities.supported, capabilities.fp16Supported)),
+      model: z.string().default(getDefaultKokoroModel(capabilities.supported)),
       voiceId: z.string().default(''),
     })
   },

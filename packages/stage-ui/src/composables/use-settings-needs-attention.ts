@@ -500,7 +500,6 @@ export function useSettingsNeedsAttention() {
       modules.speech,
       providerConfigStore.getProviderConfig(provider) ?? {},
       () => runtime?.modelStatus === 'loading' ? undefined : (runtime?.defaultModel ?? null),
-      speechStore.voiceCatalogStatus[provider]?.loading ?? false,
     )
     return {
       id,

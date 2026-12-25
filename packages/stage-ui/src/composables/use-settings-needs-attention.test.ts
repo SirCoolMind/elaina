@@ -139,10 +139,10 @@ describe('useSettingsNeedsAttention', () => {
   it('waits for the check of an added provider of the right kind', async () => {
     const cards = useAiriCardStore()
     await cards.initialize()
-    const characterId = await cards.addCard(cardWithSpeech('minimax-speech'), 'import')
+    const characterId = await cards.addCard(cardWithSpeech('index-tts-vllm'), 'import')
     await waitForProviderRegistry()
-    await useProviderStore().initializeProvider('minimax-speech')
-    useProviderConfigStore().markProviderAdded('minimax-speech')
+    await useProviderStore().initializeProvider('index-tts-vllm')
+    useProviderConfigStore().markProviderAdded('index-tts-vllm')
 
     const { items, moduleSelections } = useSettingsNeedsAttention()
 

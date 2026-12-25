@@ -182,11 +182,11 @@ describe('airi-card store', () => {
 
     await cardStore.initialize()
 
-    consciousnessStore.activeProvider = 'official-provider'
+    consciousnessStore.activeProvider = 'openai-compatible'
     consciousnessStore.activeModel = 'auto'
-    speechStore.activeSpeechProvider = 'official-provider-speech'
+    speechStore.activeSpeechProvider = 'openai-compatible-audio-speech'
     speechStore.activeSpeechModel = 'auto'
-    visionStore.activeProvider = 'vision-official-provider'
+    visionStore.activeProvider = 'vision-openai-compatible'
     visionStore.activeModel = 'auto'
 
     await cardStore.activateCard(cardStore.activeCardId)
@@ -204,11 +204,11 @@ describe('airi-card store', () => {
       provider: '',
       model: '',
     })
-    expect(consciousnessStore.activeProvider).toBe('official-provider')
+    expect(consciousnessStore.activeProvider).toBe('openai-compatible')
     expect(consciousnessStore.activeModel).toBe('auto')
-    expect(speechStore.activeSpeechProvider).toBe('official-provider-speech')
+    expect(speechStore.activeSpeechProvider).toBe('openai-compatible-audio-speech')
     expect(speechStore.activeSpeechModel).toBe('auto')
-    expect(visionStore.activeProvider).toBe('vision-official-provider')
+    expect(visionStore.activeProvider).toBe('vision-openai-compatible')
     expect(visionStore.activeModel).toBe('auto')
   })
 
@@ -261,20 +261,20 @@ describe('airi-card store', () => {
     const cardStore = useAiriCardStore()
     await cardStore.initialize()
 
-    consciousnessStore.activeProvider = 'official-provider'
+    consciousnessStore.activeProvider = 'openai-compatible'
     consciousnessStore.activeModel = 'auto'
-    speechStore.activeSpeechProvider = 'official-provider-speech'
+    speechStore.activeSpeechProvider = 'openai-compatible-audio-speech'
     speechStore.activeSpeechModel = 'auto'
-    visionStore.activeProvider = 'vision-official-provider'
+    visionStore.activeProvider = 'vision-openai-compatible'
     visionStore.activeModel = 'auto'
 
     await cardStore.initialize()
 
-    expect(consciousnessStore.activeProvider).toBe('official-provider')
+    expect(consciousnessStore.activeProvider).toBe('openai-compatible')
     expect(consciousnessStore.activeModel).toBe('auto')
-    expect(speechStore.activeSpeechProvider).toBe('official-provider-speech')
+    expect(speechStore.activeSpeechProvider).toBe('openai-compatible-audio-speech')
     expect(speechStore.activeSpeechModel).toBe('auto')
-    expect(visionStore.activeProvider).toBe('vision-official-provider')
+    expect(visionStore.activeProvider).toBe('vision-openai-compatible')
     expect(visionStore.activeModel).toBe('auto')
   })
 
@@ -491,10 +491,10 @@ describe('airi-card store', () => {
       expect(stageModelStore.stageModelSelected).toBe('preset-vrm-1')
     })
 
-    it('keeps the built-in reference when the built-in card used the bundled preset', async () => {
+    it('moves the built-in card with the old bundled preset to the 3D starter model', async () => {
       const { cardStore } = await restartWithLegacyCards([['default', 'preset-live2d-1']])
 
-      expect(cardStore.cards.get('default')!.extensions.airi.defaultAvatarModelId).toBe('default-live2d-avatar-model')
+      expect(cardStore.cards.get('default')!.extensions.airi.defaultAvatarModelId).toBe('default-vrm-avatar-model')
     })
 
     it('leaves a card without a model when this device does not store its model', async () => {
@@ -558,11 +558,12 @@ describe('airi-card store', () => {
   it('selects an available model after deleting the built-in default', async () => {
     const cardStore = useAiriCardStore()
     await cardStore.initialize()
-    expect(cardStore.selectedAvatarModel?.displayModelId).toBe('preset-live2d-1')
+    expect(cardStore.selectedAvatarModel?.displayModelId).toBe('preset-vrm-3')
+    expect(cardStore.systemPrompt).toContain('"greet": wave a hand')
 
-    await cardStore.removeDeletedAvatarModels(['preset-live2d-1'], ['preset-live2d-2', 'preset-vrm-1'])
+    await cardStore.removeDeletedAvatarModels(['preset-vrm-3'], ['preset-live2d-2', 'preset-vrm-1'])
 
-    expect(cardStore.activeCard?.extensions.airi.avatarModels.some(model => model.displayModelId === 'preset-live2d-1')).toBe(false)
+    expect(cardStore.activeCard?.extensions.airi.avatarModels.some(model => model.displayModelId === 'preset-vrm-3')).toBe(false)
     expect(cardStore.selectedAvatarModel?.displayModelId).toBe('preset-live2d-2')
     expect(useSettingsStageModel(testPinia).stageModelSelected).toBe('preset-live2d-2')
   })
@@ -738,8 +739,9 @@ describe('airi-card store', () => {
     const cardStore = useAiriCardStore()
     await cardStore.initialize()
 
+    await cardStore.setActiveCardDefaultAvatarModel('preset-live2d-1')
     const avatarModelId = cardStore.selectedAvatarModelId
-    expect(avatarModelId).toBe('default-live2d-avatar-model')
+    expect(cardStore.selectedAvatarModel?.type).toBe('live2d')
 
     await expect(cardStore.updateLive2DControlPolicy(cardStore.activeCardId, avatarModelId!, {
       disabledExpressions: ['05_Angry'],
@@ -966,6 +968,7 @@ describe('airi-card store', () => {
   it('adds only enabled Live2D controls to the ACT prompt', async () => {
     const cardStore = useAiriCardStore()
     await cardStore.initialize()
+    await cardStore.setActiveCardDefaultAvatarModel('preset-live2d-1')
 
     cardStore.activeLive2DModelControls = {
       expressions: [
@@ -1437,9 +1440,9 @@ describe('airi-card store', () => {
 
         cardStore.applySynchronizedCards({ ...noChanges, upserts: { default: { '/systemPrompt': 'Be kind' } } })
 
-        expect(cardStore.cards.get('default')?.extensions.airi.defaultAvatarModelId).toBe('default-live2d-avatar-model')
+        expect(cardStore.cards.get('default')?.extensions.airi.defaultAvatarModelId).toBe('default-vrm-avatar-model')
         expect(cardStore.cards.get('default')?.extensions.airi.avatarModels).toEqual([
-          expect.objectContaining({ id: 'default-live2d-avatar-model', displayModelId: 'preset-live2d-1' }),
+          expect.objectContaining({ id: 'default-vrm-avatar-model', displayModelId: 'preset-vrm-3' }),
         ])
       })
 

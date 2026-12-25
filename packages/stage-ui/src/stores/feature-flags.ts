@@ -12,7 +12,6 @@ import { computed, onScopeDispose, shallowRef, watch } from 'vue'
 import { useCloudFetch } from '../composables/cloud'
 import { useBuildInfo } from '../composables/use-build-info'
 import { buildFeatureFlagsPath, collectActiveFeatureFlagKeys, featureFlagPreferencesSchema, featureFlagResponseSchema, featureFlagVariantPreferencesSchema, offeredFeatureFlags, resolveFeatureFlag, resolveFeatureFlagClientVersion, resolveFeatureVariant } from '../libs/feature-flags'
-import { registerAnalyticsFeatureFlags } from '../libs/product-signals/client'
 import { useAuthStore } from './auth'
 
 // The settings that this module reads and writes.
@@ -107,8 +106,14 @@ export const useFeatureFlagsStore = defineStore('feature-flags', () => {
     request = new AbortController()
     policies.value = []
     policiesResolved.value = false
-    loading.value = true
     error.value = undefined
+    // Without an account, the app does not contact the Cloud. Every Cloud flag stays off, announcements included.
+    if (!auth.hasCredentials) {
+      loading.value = false
+      policiesResolved.value = true
+      return
+    }
+    loading.value = true
     try {
       const clientVersion = client === 'web'
         ? undefined
@@ -143,10 +148,6 @@ export const useFeatureFlagsStore = defineStore('feature-flags', () => {
     policiesResolved.value = false
     error.value = undefined
   }, { flush: 'sync' })
-
-  watch([policiesResolved, activeFeatureFlags], ([resolved, keys]) => {
-    registerAnalyticsFeatureFlags(resolved ? keys : null)
-  }, { immediate: true, flush: 'sync' })
 
   watch([() => auth.sessionVersion, () => auth.user?.id, () => auth.hasCredentials], () => {
     void refresh()
