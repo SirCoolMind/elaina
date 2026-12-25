@@ -68,6 +68,10 @@ const props = withDefaults(defineProps<{
   connectSpeech?: (node: AudioNode) => () => void
   /** Whether speech is currently audible. Required when `connectSpeech` is set. */
   speechActive?: boolean
+  /** Whether she says a reply that has no voice. Her mouth and hands move without audio. */
+  silentSpeechActive?: boolean
+  /** Whether she waits for the answer of the model. */
+  thinking?: boolean
   cursorPosition?: { x: number, y: number }
   /**
    * Scene painted behind the model, inside this canvas rather than under it, so one
@@ -994,6 +998,9 @@ defineExpose({
   setExpression: (expression: string, intensity = 1) => {
     modelRef.value?.setExpression(expression, intensity)
   },
+  /** Plays a body motion by its name or by a free text cue. Returns whether a motion matched. */
+  playMotion: (cue: string, options?: { expression?: boolean, intensity?: number }) =>
+    modelRef.value?.playMotion(cue, options) ?? false,
   // NOTICE: External runtime hooks are intentionally separate from internal VRM model hooks.
   // This public frame hook is reserved for live pose/tracking input and is forwarded to VRMModel
   // without exposing the internal model/material lifecycle hook pipeline.
@@ -1089,6 +1096,8 @@ defineExpose({
         :audio-context="props.audioContext"
         :connect-speech="props.connectSpeech"
         :speech-active="props.speechActive"
+        :silent-speech-active="props.silentSpeechActive"
+        :thinking="props.thinking"
         :cursor-position="props.cursorPosition"
         :last-committed-model-id="lastCommittedModelId"
         :model-id="requestedModelIdentity?.modelId ?? props.modelId"

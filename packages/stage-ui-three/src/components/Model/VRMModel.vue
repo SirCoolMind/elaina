@@ -18,6 +18,7 @@ import type {
   WebGLRenderer,
 } from 'three'
 
+import type { MotionDefinition } from '../../composables/vrm/body-motion/motions'
 import type {
   VrmDisposeHookContext,
   VrmFrameHookContext,
@@ -74,6 +75,7 @@ import {
   useBlink,
   useIdleEyeSaccades,
 } from '../../composables/vrm/animation'
+import { findVrmBodyMotion, SilentMouth, VRM_BODY_MOTIONS, VrmBodyMotion } from '../../composables/vrm/body-motion'
 import { loadVrm } from '../../composables/vrm/core'
 import { useVRMEmote } from '../../composables/vrm/expression'
 import { createVrmInteractionColliders } from '../../composables/vrm/interaction'
@@ -116,6 +118,10 @@ const props = withDefaults(defineProps<{
   connectSpeech?: (node: AudioNode) => () => void
   /** Whether speech is currently audible. Required when `connectSpeech` is set. */
   speechActive?: boolean
+  /** Whether she says a reply that has no voice. Her mouth and hands move without audio. */
+  silentSpeechActive?: boolean
+  /** Whether she waits for the answer of the model. */
+  thinking?: boolean
   cursorPosition?: { x: number, y: number }
   /** The stable identity of the last model that completed scene binding. */
   lastCommittedModelId?: string
@@ -215,6 +221,9 @@ const idleEyeSaccades = useIdleEyeSaccades()
 // deep-unwraps nested refs/computed (e.g. isEmoteActive) and breaks reads
 // like vrmEmote.value.isEmoteActive.value in the render loop.
 const vrmEmote = shallowRef<ReturnType<typeof useVRMEmote>>()
+/** Body motion of the active model. shallowRef keeps its bones out of Vue proxies. */
+const bodyMotion = shallowRef<VrmBodyMotion>()
+const silentMouth = new SilentMouth()
 const vrmLipSync = useVRMLipSync(audioContext, connectSpeech, toRef(props, 'speechActive'))
 
 // For sky box update
@@ -307,10 +316,11 @@ function getManagedVrmScopeKey() {
 }
 
 function getActiveManagedVrmInstance() {
-  if (!modelSrc.value || !vrm.value || !vrmGroup.value || !vrmAnimationMixer.value || !vrmEmote.value)
+  if (!modelSrc.value || !vrm.value || !vrmGroup.value || !vrmAnimationMixer.value || !vrmEmote.value || !bodyMotion.value)
     return undefined
 
   return createManagedVrmInstance({
+    bodyMotion: bodyMotion.value,
     emote: vrmEmote.value,
     group: vrmGroup.value,
     interactionColliders: interactionColliders.value!,
@@ -322,6 +332,7 @@ function getActiveManagedVrmInstance() {
 function clearActiveManagedVrmRefs() {
   vrmAnimationMixer.value = undefined
   vrmEmote.value = undefined
+  bodyMotion.value = undefined
   vrm.value = undefined
   vrmGroup.value = undefined
   interactionColliders.value = undefined
@@ -344,6 +355,7 @@ function applyManagedVrmInstance(instance: ManagedVrmInstance) {
   vrmGroup.value = instance.group
   vrmAnimationMixer.value = instance.mixer
   vrmEmote.value = instance.emote
+  bodyMotion.value = instance.bodyMotion
   interactionColliders.value = instance.interactionColliders
 }
 
@@ -464,7 +476,12 @@ function bindManagedVrmInstanceRenderLoop() {
     const tracingEnabled = traceStart > 0
 
     const animationMixerMs = measureFrameStep(tracingEnabled, () => {
+      bodyMotion.value?.beforeAnimation()
       vrmAnimationMixer.value?.update(delta)
+      bodyMotion.value?.afterAnimation(delta, {
+        talking: Boolean(props.speechActive || props.silentSpeechActive),
+        thinking: Boolean(props.thinking),
+      })
     })
     const activeVrm = vrm.value
     const activeVrmGroup = vrmGroup.value
@@ -488,6 +505,10 @@ function bindManagedVrmInstanceRenderLoop() {
     })
     const lookAtMs = measureFrameStep(tracingEnabled, () => {
       activeVrm?.lookAt?.update?.(delta)
+      if (activeVrm?.lookAt && bodyMotion.value) {
+        const { yaw, pitch } = bodyMotion.value.eyeOffset
+        activeVrm.lookAt.applier.applyYawPitch(activeVrm.lookAt.yaw + yaw, activeVrm.lookAt.pitch + pitch)
+      }
     })
     const isEmoteActive = vrmEmote.value?.isEmoteActive?.value ?? false
 
@@ -505,7 +526,9 @@ function bindManagedVrmInstanceRenderLoop() {
     // hand the emote a stale value from the previous frame, letting it
     // overwrite the mouth morph lip sync just wrote on the first frame of an
     // utterance.
-    const isLipSyncActive = vrmLipSync.isLipSyncActive?.value ?? false
+    const isVoiced = vrmLipSync.isLipSyncActive?.value ?? false
+    const isSilentMouthActive = !isVoiced && silentMouth.update(activeVrm?.expressionManager, Boolean(props.silentSpeechActive), delta)
+    const isLipSyncActive = isVoiced || isSilentMouthActive
     const emoteMs = measureFrameStep(tracingEnabled, () => {
       // Runs after lip sync: while speech is active the emote yields viseme
       // mouth morphs (skipVisemes), and once lip sync falls silent the emote
@@ -513,6 +536,9 @@ function bindManagedVrmInstanceRenderLoop() {
       // state machine keeps advancing either way, so emotion transitions and
       // the reset timeout stay in sync during long utterances.
       vrmEmote.value?.update(delta, { skipVisemes: isLipSyncActive })
+      const eyelids = bodyMotion.value?.eyelids ?? 0
+      if (isEmoteActive && eyelids > 0.01)
+        activeVrm?.expressionManager?.setValue('blink', eyelids)
     })
     const expressionMs = measureFrameStep(tracingEnabled, () => {
       activeVrm?.expressionManager?.update()
@@ -913,7 +939,12 @@ async function loadModel() {
 
     const nextInteractionColliders = createVrmInteractionColliders(_vrm)
 
+    const nextBodyMotion = new VrmBodyMotion(_vrm)
+    nextBodyMotion.play('greet')
+    nextVrmEmote.setEmotionWithResetAfter('happy', 2600)
+
     commitManagedVrmInstance(createManagedVrmInstance({
+      bodyMotion: nextBodyMotion,
       emote: nextVrmEmote,
       group: _vrmGroup,
       interactionColliders: nextInteractionColliders,
@@ -1110,6 +1141,20 @@ defineExpose({
   getInteractionColliders: () => interactionColliders.value?.colliders ?? [],
   setExpression(expression: string, intensity = 1) {
     vrmEmote.value?.setEmotionWithResetAfter(expression, 3000, intensity)
+  },
+  /**
+   * Plays a body motion by its name or by a free text cue, for example `waves her hand`.
+   * `expression: false` keeps the current face. Returns whether a motion matched.
+   */
+  playMotion(cue: string, options?: { expression?: boolean, intensity?: number }) {
+    const name = findVrmBodyMotion(cue)
+    if (!name || !bodyMotion.value)
+      return false
+    bodyMotion.value.play(name)
+    const { expression, duration = 3 }: MotionDefinition = VRM_BODY_MOTIONS[name]
+    if (expression && options?.expression !== false)
+      vrmEmote.value?.setEmotionWithResetAfter(expression, duration * 1000, options?.intensity)
+    return true
   },
   // NOTICE: This runtime frame hook is intentionally separate from internal VRM model hooks.
   // External callers use it for live pose/tracking input; internal hooks remain reserved for

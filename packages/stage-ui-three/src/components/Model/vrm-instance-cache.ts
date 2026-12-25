@@ -1,6 +1,7 @@
 import type { VRM } from '@pixiv/three-vrm'
 import type { AnimationMixer, Group } from 'three'
 
+import type { VrmBodyMotion } from '../../composables/vrm/body-motion'
 import type { useVRMEmote } from '../../composables/vrm/expression'
 import type { VrmInteractionColliderSet } from '../../composables/vrm/interaction'
 
@@ -8,6 +9,7 @@ import { getStageThreeRuntimeTraceContext, isStageThreeRuntimeTraceEnabled } fro
 import { stageThreeTraceVrmCacheEvent } from '../../trace/eventa'
 
 export interface ManagedVrmInstance {
+  bodyMotion: VrmBodyMotion
   emote: ReturnType<typeof useVRMEmote>
   group: Group
   interactionColliders: VrmInteractionColliderSet

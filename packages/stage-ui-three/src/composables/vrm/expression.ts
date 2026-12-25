@@ -67,7 +67,7 @@ export function useVRMEmote(vrm: VRMCore) {
     }],
     ['angry', {
       expression: [
-        { name: 'angry', value: 0.7 },
+        { name: 'angry', value: 1 },
         { name: 'ee', value: 0.3 },
       ],
       blendDuration: 0.3,
