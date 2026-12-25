@@ -96,7 +96,7 @@ function latestOwnerText(request: FixtureRequest) {
 
 async function mountChat(options: { sessionId?: string, inheritModel?: boolean, respond?: (request: FixtureRequest, signal?: AbortSignal | null) => Promise<unknown> } = {}) {
   const modules = {
-    consciousness: { provider: 'openai', model: 'fixture-model' },
+    consciousness: { provider: 'openai-compatible', model: 'fixture-model' },
     vision: { provider: '', model: '' },
     speech: { provider: '', model: '', voice_id: '' },
   }
@@ -130,7 +130,7 @@ async function mountChat(options: { sessionId?: string, inheritModel?: boolean, 
       return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } })
     },
   }) }) }
-  consciousness.activeProvider = 'openai'
+  consciousness.activeProvider = 'openai-compatible'
   consciousness.activeModel = 'fixture-model'
   vi.spyOn(consciousness, 'getModelsForProvider').mockResolvedValue([])
   const providerSpy = vi.spyOn(consciousness, 'getChatProviderInstance').mockResolvedValue(provider)
@@ -247,16 +247,16 @@ it('scopes Auto review to the requesting turn and rejects obsolete task bindings
       throw new Error('Review turn did not start')
     })])
     const { messages, binding } = await chat.getAutoReviewContext(sessionId, turnId)
-    expect(binding).toMatchObject({ providerId: 'openai', model: 'fixture-model' })
+    expect(binding).toMatchObject({ providerId: 'openai-compatible', model: 'fixture-model' })
     expect(binding).toBeDefined()
     const check = binding!.guard.assertProvider
-    await expect(check({ providerId: 'openai', request: provider.generation('fixture-model') })).resolves.toBeUndefined()
-    await expect(check({ providerId: 'openai', request: provider.generation('different-fixture-model') })).rejects.toThrow(/provider route changed/)
+    await expect(check({ providerId: 'openai-compatible', request: provider.generation('fixture-model') })).resolves.toBeUndefined()
+    await expect(check({ providerId: 'openai-compatible', request: provider.generation('different-fixture-model') })).rejects.toThrow(/provider route changed/)
     const request = provider.generation('fixture-model')
     if (request.protocol !== 'chat-completions')
       throw new Error('The fixture requires a local Chat Completions route')
     await expect(check({
-      providerId: 'openai',
+      providerId: 'openai-compatible',
       request: { ...request, config: { ...request.config, headers: { 'x-fixture-change': 'different' } } },
     })).rejects.toThrow(/provider route changed/)
     expect(JSON.stringify(messages)).toContain('current owner text')
@@ -948,7 +948,7 @@ it('sends the exact attached image only for its owning task and refuses an exist
   const execute = registerNoteReader(pinia, async () => receipt)
   const consciousness = useConsciousnessStore(pinia)
   vi.mocked(consciousness.getModelsForProvider).mockResolvedValue([
-    { id: 'fixture-model', name: 'Fixture visual model', provider: 'openai', inputModalities: ['text', 'image'] },
+    { id: 'fixture-model', name: 'Fixture visual model', provider: 'openai-compatible', inputModalities: ['text', 'image'] },
   ])
   const { a, b } = await openNamedLanes(chat)
   await chat.selectTaskContext(a)
@@ -1011,7 +1011,7 @@ it('uses a completed voice transcript as task text, even for a native-audio mode
   const { chat, sessionId, sessions, pinia, requests, providerSpy } = await mountChat()
   const consciousness = useConsciousnessStore(pinia)
   vi.mocked(consciousness.getModelsForProvider).mockResolvedValue([
-    { id: 'fixture-model', name: 'Fixture audio model', provider: 'openai', inputModalities: ['text', 'audio'] },
+    { id: 'fixture-model', name: 'Fixture audio model', provider: 'openai-compatible', inputModalities: ['text', 'audio'] },
   ])
   const { a, b } = await openNamedLanes(chat)
   await chat.selectTaskContext(a)

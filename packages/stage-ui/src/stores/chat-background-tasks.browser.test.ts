@@ -42,7 +42,7 @@ const provider: GenerationProvider = {
 async function setupChat(reply: (prompt: string, options?: LlmStreamOptions) => Promise<string>, contextWindow = -1) {
   // A send reads the provider and model of the session character. The card store reads them from storage when it starts.
   const modules = {
-    consciousness: { provider: 'openai', model: 'test-model' },
+    consciousness: { provider: 'openai-compatible', model: 'test-model' },
     vision: { provider: '', model: '' },
     speech: { provider: '', model: '', voice_id: '' },
   }
@@ -61,7 +61,7 @@ async function setupChat(reply: (prompt: string, options?: LlmStreamOptions) => 
   // Sessions persist in IndexedDB across tests, so each test talks in a conversation of its own.
   await sessions.createSession(sessions.sessionMetas[sessions.activeSessionId]?.characterId ?? 'default')
   const consciousness = useConsciousnessStore(pinia)
-  consciousness.activeProvider = 'openai'
+  consciousness.activeProvider = 'openai-compatible'
   consciousness.activeModel = 'test-model'
   vi.spyOn(consciousness, 'getChatProviderInstance').mockResolvedValue(provider)
   const prompts: string[] = []

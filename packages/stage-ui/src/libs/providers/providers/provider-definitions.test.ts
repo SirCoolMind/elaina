@@ -66,6 +66,8 @@ describe('provider definitions', () => {
       'browser-local-audio-transcription',
       'openai-compatible-audio-speech',
       'openai-compatible-audio-transcription',
+      'elevenlabs',
+      'elevenlabs-transcription',
       'browser-web-speech-api',
       'index-tts-vllm',
       'player2-speech',

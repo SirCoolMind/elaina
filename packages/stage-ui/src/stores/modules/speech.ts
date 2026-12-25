@@ -1,4 +1,4 @@
-import type { SpeechOutput, TurnRef } from '@proj-airi/core-agent'
+import type { SpeechOutput } from '@proj-airi/core-agent'
 import type { SpeechProvider } from '@proj-airi/provider-inference'
 import type { SpeechModelOptions } from '@xsai/audio'
 import type {} from 'pinia-plugin-synced'
@@ -10,7 +10,7 @@ import { errorMessageFrom } from '@moeru/std'
 import { decodePcm16, detectEncodedAudio, ENCODED_AUDIO_HEADER_BYTES, readHead } from '@proj-airi/audio/encoding'
 import { defineProfileSetting, useProfileSetting } from '@proj-airi/stage-shared/storage'
 import { refManualReset } from '@vueuse/core'
-import { generateSpeech, streamSpeech as streamSpeechResponse } from '@xsai/audio'
+import { generateSpeech, streamSpeech } from '@xsai/audio'
 import { XSAIError } from '@xsai/shared'
 import { isEqual } from 'es-toolkit'
 import { defineStore, getActivePinia, storeToRefs } from 'pinia'
@@ -19,8 +19,6 @@ import { toXml } from 'xast-util-to-xml'
 import { x } from 'xastscript'
 
 import { injectKeyPiniaSynced } from '../../libs/pinia/synced-context'
-import { getDefinedProvider } from '../../libs/providers/providers'
-import { streamSpeech } from '../../libs/speech/streaming-pipeline'
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
 
@@ -41,8 +39,8 @@ export function toSignedPercent(value: number): string {
   return '0%'
 }
 
-/** The OpenAI speech API returns `pcm` audio as mono 16-bit samples at 24 kHz. */
-const OPENAI_PCM_SAMPLE_RATE = 24000
+/** The OpenAI speech API and the ElevenLabs provider return `pcm` audio as mono 16-bit samples at 24 kHz. */
+const PCM_SAMPLE_RATE = 24000
 
 /** A field that a speech selection needs before it can speak. */
 export type MissingSpeechField = 'model' | 'voice'
@@ -50,47 +48,32 @@ export type MissingSpeechField = 'model' | 'voice'
 /**
  * Resolves the model and the voice that a speech selection speaks with.
  * The provider config can supply them, for example for an OpenAI-compatible provider.
- * A streaming provider needs a model with a resource path. Without one, it uses `defaultModel`, the default model of the provider.
  */
-function resolveSpeechSelection(selection: AiriExtension['modules']['speech'], config: Record<string, unknown>, defaultModel: () => string | null | undefined) {
+function resolveSpeechSelection(selection: AiriExtension['modules']['speech'], config: Record<string, unknown>) {
   const model = selection.model || (typeof config.model === 'string' ? config.model : '')
   const voiceId = selection.voice_id || (typeof config.voice === 'string' ? config.voice : '')
-  const streaming = getDefinedProvider(selection.provider)?.capabilities?.speech?.transport === 'bidirectional-ws'
-  const streamingModel = streaming ? (model.includes('/') ? model : defaultModel()) : undefined
-  return { model, voiceId, streaming, streamingModel }
-}
-
-/** The empty fields of a speech selection. */
-export interface SpeechFieldStatus {
-  /** Fields that the speech lacks. Without them, `createOutput` of the speech store cannot speak, so the replies stay text only. */
-  missing: MissingSpeechField[]
-  /** Empty fields that a catalog fills after it loads. Until then, it is unknown if the speech can speak. */
-  pending: MissingSpeechField[]
+  return { model, voiceId }
 }
 
 /**
- * Tells which fields a speech selection lacks before it can speak. Both lists are empty when speech is off, or when it can speak.
- * A streaming provider uses the default model of its model catalog. While that catalog loads, an empty model is pending, not missing.
- * A catalog that failed, that came back empty, or that nobody requested fills nothing, so its empty fields are missing.
+ * Tells which fields a speech selection lacks before it can speak. The list is empty when speech is off, or when it can speak.
  *
  * @param selection The speech selection of a character.
  * @param config The config of the selected provider.
- * @param defaultModel Gives the default model of the selected provider. It gives `null` when there is none, and `undefined` while the model catalog loads.
  */
-export function speechFieldStatus(
+export function missingSpeechFields(
   selection: AiriExtension['modules']['speech'],
   config: Record<string, unknown>,
-  defaultModel: () => string | null | undefined,
-): SpeechFieldStatus {
-  const status: SpeechFieldStatus = { missing: [], pending: [] }
+): MissingSpeechField[] {
+  const missing: MissingSpeechField[] = []
   if (!selection.provider || selection.provider === 'speech-noop')
-    return status
-  const { model, voiceId, streaming, streamingModel } = resolveSpeechSelection(selection, config, defaultModel)
-  if (streaming ? !streamingModel?.includes('/') : !model)
-    status[streaming && streamingModel === undefined ? 'pending' : 'missing'].push('model')
+    return missing
+  const { model, voiceId } = resolveSpeechSelection(selection, config)
+  if (!model)
+    missing.push('model')
   if (!voiceId)
-    status.missing.push('voice')
-  return status
+    missing.push('voice')
+  return missing
 }
 
 /** One key for a set of speech fields, for the strings that name them. It is `undefined` for no fields. */
@@ -253,12 +236,12 @@ export const useSpeechStore = defineStore('speech', () => {
   })
 
   const supportsSSML = computed(() => {
-    // Currently only ElevenLabs and some other providers support SSML
+    // Only some providers support SSML
     // only part voices are support SSML in cosyvoice-v2 which is provided by alibaba
     if (activeSpeechProvider.value === 'alibaba-cloud-model-studio' && activeSpeechModel.value === 'cosyvoice-v2') {
       return true
     }
-    return ['elevenlabs', 'microsoft-speech', 'azure-speech'].includes(activeSpeechProvider.value)
+    return ['microsoft-speech', 'azure-speech'].includes(activeSpeechProvider.value)
   })
 
   // Only leader loads own these counters. Older responses for a provider cannot
@@ -657,7 +640,7 @@ export const useSpeechStore = defineStore('speech', () => {
   }
 
   /** Captures one response's provider, voice, model, and settings before any asynchronous work. */
-  function createOutput(turn: TurnRef, selection: AiriExtension['modules']['speech'], output: Pick<SpeechOutput, 'playback' | 'onPlaybackStart' | 'onPlaybackEnd' | 'onSpecial'>, audioContext: AudioContext): SpeechOutput {
+  function createOutput(selection: AiriExtension['modules']['speech'], output: Pick<SpeechOutput, 'playback' | 'onPlaybackStart' | 'onPlaybackEnd' | 'onSpecial'>): SpeechOutput {
     if (!enabled.value)
       return { ...output, synthesize: async () => null }
     const synthesisSignal = synthesis.signal
@@ -671,30 +654,15 @@ export const useSpeechStore = defineStore('speech', () => {
       : characterVoices.get(characterVoicesKey(providerId, selection.model || undefined))?.find(voice => voice.id === selection.voice_id)
     const selectedVoice = characterVoice ?? availableVoices.value[providerId]?.find(voice => voice.id === selection.voice_id)
     const voice = selectedVoice ? structuredClone(toRaw(selectedVoice)) : undefined
-    const { model, voiceId, streaming, streamingModel } = resolveSpeechSelection(selection, config, () => providersStore.getDefaultModelForProvider(providerId))
+    const { model, voiceId } = resolveSpeechSelection(selection, config)
     const useSSML = ssmlEnabled.value
-    const streamPcm = providerId === 'openai-compatible-audio-speech' && config.streamPcm === true
+    const streamPcm = providerId === 'elevenlabs' || (providerId === 'openai-compatible-audio-speech' && config.streamPcm === true)
     let pcmRejected = false
-    const canUseSSML = ['elevenlabs', 'microsoft-speech', 'azure-speech'].includes(providerId) || (providerId === 'alibaba-cloud-model-studio' && model === 'cosyvoice-v2')
+    const canUseSSML = ['microsoft-speech', 'azure-speech'].includes(providerId) || (providerId === 'alibaba-cloud-model-studio' && model === 'cosyvoice-v2')
     const pitchValue = pitch.value
     const language = voice?.languages[0]?.code
-    const voiceType = 'custom_configured' as const
     if (!providerId || providerId === 'speech-noop')
       return { ...output, synthesize: async () => null }
-    if (streaming) {
-      if (!streamingModel?.includes('/') || !voiceId)
-        throw new Error('Streaming speech requires a model and voice')
-      const resource = streamingModel.split('/', 2)[1]
-      return { ...output, language, stream: async (text, signal) => streamSpeech({
-        audioContext,
-        model: streamingModel,
-        voice: voiceId,
-        turnId: turn.turnId,
-        ttsVoiceType: voiceType,
-        bufferEntireSession: resource.startsWith('seed-tts-2.0') || resource.startsWith('seed-icl-2.0'),
-        extraBody: { api_resource_id: resource, audio: { sample_rate: 24000, bit_rate: 64000 } },
-      }, text, AbortSignal.any([signal, synthesisSignal])) }
-    }
     if (!model || !voiceId)
       throw new Error('Speech requires a model and voice')
     const provider = providersStore.getProviderInstance<SpeechProvider>(providerId)
@@ -710,7 +678,7 @@ export const useSpeechStore = defineStore('speech', () => {
       if (streamPcm && !pcmRejected) {
         try {
           // Playback of this segment starts at its first bytes, not after its complete file arrives.
-          const response = await streamSpeechResponse(model$, {
+          const response = await streamSpeech(model$, {
             ...speechOptions,
             providerOptions: { ...providerOptions, speech: { ...providerOptions?.speech, outputFormat: 'pcm' } },
           })
@@ -719,7 +687,7 @@ export const useSpeechStore = defineStore('speech', () => {
           // Some servers ignore `pcm` and send their default format without a media type. Played as samples, an MP3 file is loud noise.
           const format = detectEncodedAudio(head)
           if (!format)
-            return decodePcm16(bytes, { sampleRate: OPENAI_PCM_SAMPLE_RATE })
+            return decodePcm16(bytes, { sampleRate: PCM_SAMPLE_RATE })
           console.warn(`[Speech] The server ignored the pcm format and sent ${format}. Speech plays after each complete file.`)
           pcmRejected = true
           return new Blob([await new Response(bytes).arrayBuffer()])

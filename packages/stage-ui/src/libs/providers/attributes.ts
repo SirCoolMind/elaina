@@ -26,6 +26,11 @@ const freeLocal = {
   deployment: 'local',
 } satisfies ProviderAttributes
 
+const paidCloud = {
+  pricing: 'paid',
+  deployment: 'cloud',
+} satisfies ProviderAttributes
+
 const providerAttributesById = {
   'agy-cli': { deployment: 'local', beginnerRecommended: true },
   'aivis-speech': freeLocal,
@@ -35,6 +40,8 @@ const providerAttributesById = {
   'browser-local-audio-speech': freeLocal,
   'browser-local-audio-transcription': freeLocal,
   'browser-web-speech-api': freeLocal,
+  'elevenlabs': paidCloud,
+  'elevenlabs-transcription': paidCloud,
   'index-tts-vllm': freeLocal,
   'kokoro-local': freeLocal,
   'lm-studio': freeLocal,

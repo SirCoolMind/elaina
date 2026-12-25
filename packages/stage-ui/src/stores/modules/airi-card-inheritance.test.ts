@@ -332,7 +332,7 @@ describe('card inheritance with real module stores', () => {
     await cards.initialize()
     const id = await cards.addCard(card(), 'import')
     await cards.activateCard(id)
-    await cards.configureForAuthentication(false)
+    await cards.applyLocalDefaults()
     expect(useConsciousnessStore().activeProvider).toBe('agy-cli')
     expect(cards.activeCard?.extensions.airi.modules.consciousness).toEqual({ provider: '', model: '' })
     expect(cards.activeCard?.extensions.airi.modules.speech.provider).toBe('')
@@ -348,7 +348,7 @@ describe('card inheritance with real module stores', () => {
     uploaded.extensions.airi.modules.speech.voice_id = 'card-voice'
     const id = await cards.addCard(uploaded, 'import')
     await cards.activateCard(id)
-    await cards.configureForAuthentication(false)
+    await cards.applyLocalDefaults()
     expect(cards.getModules(id).consciousness).toEqual({ provider: 'agy-cli', model: 'card-model' })
     expect(cards.getModules(id).speech.voice_id).toBe('card-voice')
     expect(cards.activeCard?.extensions.airi.modules.consciousness.provider).toBe('')

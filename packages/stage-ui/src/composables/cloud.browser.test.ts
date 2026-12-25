@@ -10,23 +10,21 @@ describe('cloud request boundary', () => {
   beforeEach(() => {
     pinia = createPinia()
     setActivePinia(pinia)
-    vi.stubEnv('VITE_CLOUD_URL', 'https://cloud.example.test')
   })
 
   afterEach(() => {
     disposePinia(pinia)
     vi.restoreAllMocks()
-    vi.unstubAllEnvs()
   })
 
-  it('uses the configured Cloud origin, current bearer, and caller cancellation', async () => {
+  it('uses the Cloud origin, current bearer, and caller cancellation', async () => {
     const network = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ flags: [] }))
     useAuthStore().token = 'test-access-token'
     const controller = new AbortController()
     await useCloudFetch()('/v1/feature-flags', { signal: controller.signal })
     expect(network).toHaveBeenCalledTimes(1)
     const [url, init] = network.mock.calls[0]!
-    expect(String(url)).toBe('https://cloud.example.test/v1/feature-flags')
+    expect(String(url)).toBe('https://cloud.invalid/v1/feature-flags')
     expect(new Headers(init?.headers).get('Authorization')).toBe('Bearer test-access-token')
     expect(init?.credentials).toBe('omit')
     // The response timeout combines its own signal with the caller's. Cancelling the caller still cancels the request.
@@ -35,11 +33,11 @@ describe('cloud request boundary', () => {
     expect(init?.signal?.aborted).toBe(true)
   })
 
-  it('supports anonymous requests and does not invent a bearer', async () => {
-    const network = vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ flags: [] }))
+  it('sends nothing without an account', async () => {
+    const network = vi.spyOn(globalThis, 'fetch')
     useAuthStore().token = null
-    await useCloudFetch()('/v1/feature-flags')
-    expect(new Headers(network.mock.calls[0]![1]?.headers).has('Authorization')).toBe(false)
+    await expect(useCloudFetch()('/v1/feature-flags')).rejects.toThrow('no account server')
+    expect(network).not.toHaveBeenCalled()
   })
 
   it('rejects off-origin URLs before sending account credentials', () => {

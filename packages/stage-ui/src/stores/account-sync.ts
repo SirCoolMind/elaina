@@ -71,7 +71,7 @@ export type AccountSyncState = 'off' | 'idle' | 'syncing' | 'failed'
 export const useAccountSyncStore = defineStore('account-sync', () => {
   const pinia = getActivePinia()
   const auth = useAuthStore()
-  const { token: authToken, authMode, isAuthenticated } = storeToRefs(auth)
+  const { token: authToken, isAuthenticated } = storeToRefs(auth)
   const featureFlags = useFeatureFlagsStore()
   const syncPreferences = useSyncPreferencesStore()
   const profilesStore = useProfilesStore()
@@ -230,7 +230,6 @@ export const useAccountSyncStore = defineStore('account-sync', () => {
     const client = createChatWsClient({
       serverUrl: SERVER_URL,
       getToken: () => authToken.value,
-      getAuthMode: () => authMode.value,
       isAuthenticated: () => isAuthenticated.value,
     })
     socket = client

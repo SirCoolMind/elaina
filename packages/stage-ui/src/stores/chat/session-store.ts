@@ -88,7 +88,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
   const pinia = getActivePinia()
   const authStore = useAuthStore()
   const profilesStore = useProfilesStore()
-  const { userId, token: authToken, authMode, isAuthenticated } = storeToRefs(authStore)
+  const { userId, token: authToken, isAuthenticated } = storeToRefs(authStore)
   const syncPreferences = useSyncPreferencesStore()
   /** Chats sync only while this switch is on. While it is off, the outbox and the tombstones keep the changes for a later sync. */
   const chatSyncEnabled = computed(() => syncPreferences.isEnabled('characters'))
@@ -1788,7 +1788,6 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       serverUrl: SERVER_URL,
       // Reactive read — see `createChatWsUrlRef` contract.
       getToken: () => authToken.value,
-      getAuthMode: () => authMode.value,
       isAuthenticated: () => isAuthenticated.value,
     })
 

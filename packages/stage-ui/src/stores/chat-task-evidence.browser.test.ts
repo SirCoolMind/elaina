@@ -38,7 +38,7 @@ const stage = defineComponent({
 
 async function mountEvidenceChat(existingId?: string) {
   const modules = {
-    consciousness: { provider: 'openai', model: 'evidence-test-model' },
+    consciousness: { provider: 'openai-compatible', model: 'evidence-test-model' },
     vision: { provider: '', model: '' },
     speech: { provider: '', model: '', voice_id: '' },
   }

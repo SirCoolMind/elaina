@@ -45,17 +45,16 @@ describe('user account request context', () => {
     auth.$patch({ user: { ...user }, session: { ...session } })
     await nextTick()
     expect(createUserAccountContext(auth)?.text).toContain('"Alice"')
-    await auth.clearAllAuthState()
+    auth.$patch({ user: null, session: null })
     expect(createUserAccountContext(auth)).toBeNull()
   })
 
-  it('includes the latest nickname and profile guidance without balance or private fields', async () => {
-    auth.$patch({ user: { ...user }, session: { ...session }, credits: 987654 })
+  it('includes the latest nickname and profile guidance without private fields', async () => {
+    auth.$patch({ user: { ...user }, session: { ...session } })
     await nextTick()
     const context = createUserAccountContext(auth)
     expect(context?.text).toContain('"Alice"')
     expect(context?.text).toContain('/settings/account')
-    expect(context?.text).not.toMatch(/flux|balance|987654/i)
     expect(context?.text).not.toContain(user.email)
     expect(context?.text).not.toContain(session.token)
 

@@ -164,7 +164,7 @@ const accountId = () => `account-${crypto.randomUUID()}`
 function signIn(auth: ReturnType<typeof useAuthStore>, id: string) {
   const user: User = { id, name: 'Alice', email: 'alice@example.com', emailVerified: true, createdAt: new Date(0), updatedAt: new Date(0) }
   const session: Session = { id: `session-${id}`, userId: id, token: 'test-token', expiresAt: new Date('2099-01-01'), createdAt: new Date(0), updatedAt: new Date(0) }
-  auth.$patch({ user, session })
+  auth.$patch({ user, session, token: session.token })
 }
 
 describe('card synchronization across windows', () => {
@@ -221,20 +221,15 @@ describe('card synchronization across windows', () => {
     return { leader, follower, onError }
   }
 
-  // `completeSignIn` replaces the token first. `userId` still names the previous account until the session request answers.
+  // A new owner replaces the token first. `userId` still names the previous owner until the session is verified.
   it('sends nothing while a new sign-in has no verified user', async () => {
     const { leader, onError } = await createWindows()
     signIn(leader.auth, accountId())
     await expect.poll(() => server.requests.list).toBeGreaterThan(0)
     await leader.cards.synchronizeCards()
-    vi.stubGlobal('fetch', vi.fn<typeof fetch>((input, init) => {
-      const url = input instanceof Request ? input.url : String(input)
-      return url.includes('/get-session') ? new Promise<Response>(() => {}) : server.fetchCards(input, init)
-    }))
     const pushesBefore = server.requests.push
 
-    // The session answer never arrives, so the runtime rejects this call during teardown.
-    void leader.auth.completeSignIn({ accessToken: 'token-b', refreshToken: 'refresh-b', idToken: 'id-b', clientId: 'client', expiresIn: 3600 }).catch(() => {})
+    leader.auth.$patch({ token: 'token-b', sessionVersion: leader.auth.sessionVersion + 1 })
     await expect.poll(() => leader.auth.isSessionVerified).toBe(false)
     const cardId = await leader.cards.addCard({ name: 'Luna', version: '1.0.0', description: 'Calm' }, 'scratch')
     await leader.cards.synchronizeCards()

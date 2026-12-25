@@ -13,7 +13,7 @@ import { providerSettingsRouteOf } from '../libs/providers/metadata'
 import { useAiriCardStore } from '../stores/modules/airi-card'
 import { useConsciousnessStore } from '../stores/modules/consciousness'
 import { startsInputOnSpeech, useHearingStore } from '../stores/modules/hearing'
-import { speechFieldsKeyOf, speechFieldStatus, useSpeechStore } from '../stores/modules/speech'
+import { missingSpeechFields, speechFieldsKeyOf, useSpeechStore } from '../stores/modules/speech'
 import { useVisionStore } from '../stores/modules/vision'
 import { useProviderConfigStore } from '../stores/providers/config'
 import { useProviderStore } from '../stores/providers/provider'
@@ -79,8 +79,6 @@ export interface CharacterSpeechState {
   providerUsable: boolean
   /** The fields that the speech lacks before it can speak. */
   missing: MissingSpeechField[]
-  /** The empty fields that a catalog fills after it loads. */
-  pending: MissingSpeechField[]
   /** The developer tools make the list treat this speech as one without a voice. */
   simulated: boolean
 }
@@ -495,20 +493,13 @@ export function useSettingsNeedsAttention() {
   /** The speech of every character, resolved as a reply resolves it. */
   const characterSpeech = computed(() => [...cardStore.characterModules].map(([id, modules]): CharacterSpeechState => {
     const { provider } = modules.speech
-    const runtime = providersStore.providerRuntimeState[provider]
-    const status = speechFieldStatus(
-      modules.speech,
-      providerConfigStore.getProviderConfig(provider) ?? {},
-      () => runtime?.modelStatus === 'loading' ? undefined : (runtime?.defaultModel ?? null),
-    )
     return {
       id,
       name: characterNameOf(id),
       provider,
       providerName: providerNameOf(provider),
       providerUsable: usable('speech', provider),
-      missing: status.missing,
-      pending: status.pending,
+      missing: missingSpeechFields(modules.speech, providerConfigStore.getProviderConfig(provider) ?? {}),
       simulated: simulatedSpeechIds.value.has(id),
     }
   }))

@@ -56,6 +56,7 @@ async function openWindow(runtime: SyncedPiniaRuntime) {
   const user: User = { id: 'owner-a', name: 'a', email: 'a@example.test', emailVerified: true, createdAt: new Date(0), updatedAt: new Date(0) }
   const session: Session = { id: 'session', token: 'token', userId: 'owner-a', expiresAt: new Date('2099-01-01'), createdAt: new Date(0), updatedAt: new Date(0) }
   const auth = useAuthStore(pinia)
+  auth.token = session.token
   auth.user = user
   auth.session = session
   useSyncPreferencesStore(pinia).setEnabled('characters', true)
@@ -133,7 +134,7 @@ describe('display model sync across windows', () => {
     await vi.waitFor(() => expect(cloud.accountSyncPending).toBe(0))
   })
 
-  // `completeSignIn` replaces the token first. `user` still names the previous account until the session request answers.
+  // A new owner replaces the token first. `user` still names the previous owner until the session is verified.
   it('aborts an upload and starts no other while a new sign-in has no verified user', async () => {
     const server = createFakeServer()
     server.holdReservation = new Promise(() => {})
@@ -142,8 +143,7 @@ describe('display model sync across windows', () => {
     const store = await openWindow(createSyncedPiniaPlugin({ namespace, leadership: 'leader-only' }))
     await vi.waitFor(() => expect(server.reservations).toBe(1))
 
-    // The session answer never arrives, so the runtime rejects this call during teardown.
-    void useAuthStore(pinias[0]).completeSignIn({ accessToken: 'token-b', refreshToken: 'refresh-b', idToken: 'id-b', clientId: 'client', expiresIn: 3600 }).catch(() => {})
+    useAuthStore(pinias[0]).$patch({ token: 'token-b', sessionVersion: 1 })
 
     await expect.poll(() => server.reservationSignal?.aborted).toBe(true)
     await store.refreshCloudModels()

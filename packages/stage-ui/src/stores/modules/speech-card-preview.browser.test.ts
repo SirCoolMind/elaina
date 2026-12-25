@@ -20,7 +20,7 @@ import { useSpeechStore } from './speech'
 it.each(['completed', 'unmounted', 'replaced'])('isolates card preview responses when %s', async (scenario) => {
   localStorage.clear()
   let voice = 'runtime'
-  const fetchVoices = vi.fn<typeof fetch>(async () => Response.json({ voices: [{ id: voice, name: voice, languages: [] }], data: [] }))
+  const fetchVoices = vi.fn<typeof fetch>(async () => Response.json({ voices: [{ voice_id: voice, name: voice }], data: [] }))
   vi.stubGlobal('fetch', fetchVoices)
   const deferred = Promise.withResolvers<Response>()
   const pinia = createPinia()
@@ -46,13 +46,12 @@ it.each(['completed', 'unmounted', 'replaced'])('isolates card preview responses
     await router.push('/')
     await router.isReady()
     const speech = useSpeechStore(pinia)
-    await useProviderConfigStore(pinia).ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await useProviderConfigStore(pinia).ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'key',
       baseUrl: 'https://voices.invalid/v1/',
-      region: 'eastasia',
     })
-    await speech.selectProviderModel('microsoft-speech', 'runtime-model')
-    await vi.waitFor(() => expect(speech.availableVoices['microsoft-speech']?.[0]?.id).toBe('runtime'))
+    await speech.selectProviderModel('elevenlabs', 'runtime-model')
+    await vi.waitFor(() => expect(speech.availableVoices.elevenlabs?.[0]?.id).toBe('runtime'))
     speech.activeSpeechVoiceId = 'runtime'
     await speech.ensureActiveSpeechVoice()
     const cards = useAiriCardStore(pinia)
@@ -62,7 +61,7 @@ it.each(['completed', 'unmounted', 'replaced'])('isolates card preview responses
         name: 'Preview',
         version: '1.0',
         description: '',
-        extensions: { airi: { modules: { speech: { provider: 'microsoft-speech', model, voice_id: '' } } } },
+        extensions: { airi: { modules: { speech: { provider: 'elevenlabs', model, voice_id: '' } } } },
       }, 'scratch')
     }
     cardId.value = await draft('preview-model')
@@ -78,7 +77,7 @@ it.each(['completed', 'unmounted', 'replaced'])('isolates card preview responses
       cardId.value = await draft('newer-model')
       await vi.waitFor(() => expect(fetchVoices.mock.calls.length).toBeGreaterThan(1))
     }
-    deferred.resolve(Response.json({ voices: [{ id: 'obsolete', name: 'Obsolete', languages: [] }] }))
+    deferred.resolve(Response.json({ voices: [{ voice_id: 'obsolete', name: 'Obsolete' }] }))
     await new Promise(resolve => setTimeout(resolve, 100))
     if (scenario !== 'unmounted') {
       const label = Array.from(document.querySelectorAll('label')).find(element => element.textContent?.trim() === i18n.global.t('settings.pages.card.speech.voice'))
@@ -90,7 +89,7 @@ it.each(['completed', 'unmounted', 'replaced'])('isolates card preview responses
     }
     expect(speech.activeSpeechModel).toBe('runtime-model')
     expect(speech.activeSpeechVoiceId).toBe('runtime')
-    expect(speech.availableVoices['microsoft-speech']?.[0]?.id).toBe('runtime')
+    expect(speech.availableVoices.elevenlabs?.[0]?.id).toBe('runtime')
   }
   finally {
     deferred.resolve(Response.json({ voices: [] }))

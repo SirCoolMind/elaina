@@ -2,7 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { reactive, ref } from 'vue'
 
-import { CLOUD_ANNOUNCEMENTS_FLAG, registerFeatureFlagClientVersionProvider } from '../libs/feature-flags'
+import { CHAT_MIGRATION_FLAG, registerFeatureFlagClientVersionProvider } from '../libs/feature-flags'
 import { useFeatureFlagsStore } from './feature-flags'
 
 const envState = vi.hoisted(() => ({
@@ -75,7 +75,7 @@ describe('useFeatureFlagsStore client version reporting', () => {
     cloudFetchMock.mockReset()
     cloudFetchMock.mockResolvedValue({
       ok: true,
-      json: async () => ({ flags: [{ key: CLOUD_ANNOUNCEMENTS_FLAG.key, mode: 'cloud-controlled', source: 'global' }] }),
+      json: async () => ({ flags: [{ key: CHAT_MIGRATION_FLAG.key, mode: 'cloud-controlled', source: 'global' }] }),
     })
   })
 
@@ -93,7 +93,7 @@ describe('useFeatureFlagsStore client version reporting', () => {
 
     expect(cloudFetchMock).not.toHaveBeenCalled()
     expect(store.loading).toBe(false)
-    expect(store.isEnabled(CLOUD_ANNOUNCEMENTS_FLAG.key)).toBe(false)
+    expect(store.isEnabled(CHAT_MIGRATION_FLAG.key)).toBe(false)
   })
 
   it('sends client=web without clientVersion on web builds', async () => {
@@ -105,7 +105,7 @@ describe('useFeatureFlagsStore client version reporting', () => {
       '/v1/feature-flags?client=web',
       expect.objectContaining({ signal: expect.any(AbortSignal) }),
     )
-    expect(store.isEnabled(CLOUD_ANNOUNCEMENTS_FLAG.key)).toBe(true)
+    expect(store.isEnabled(CHAT_MIGRATION_FLAG.key)).toBe(true)
   })
 
   it('waits for the registered desktop version provider before fetching', async () => {

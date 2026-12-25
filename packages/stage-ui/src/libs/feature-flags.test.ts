@@ -3,7 +3,7 @@ import type { FeatureFlag } from './feature-flags'
 import { parse } from 'valibot'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { buildFeatureFlagsPath, CHAT_MIGRATION_FLAG, CLOUD_ANNOUNCEMENTS_FLAG, collectActiveFeatureFlagKeys, CONVERSATION_COMPACT_FLAG, featureFlagResponseSchema, featureFlags, FULLSCREEN_WORKSPACE_FLAG, MEMORY_SYNC_FLAG, normalizeFeatureFlagClientVersion, offeredFeatureFlags, registerFeatureFlagClientVersionProvider, resolveFeatureFlag, resolveFeatureFlagClientVersion, resolveFeatureVariant } from './feature-flags'
+import { buildFeatureFlagsPath, CHAT_MIGRATION_FLAG, collectActiveFeatureFlagKeys, CONVERSATION_COMPACT_FLAG, featureFlagResponseSchema, featureFlags, FULLSCREEN_WORKSPACE_FLAG, MEMORY_SYNC_FLAG, normalizeFeatureFlagClientVersion, offeredFeatureFlags, registerFeatureFlagClientVersionProvider, resolveFeatureFlag, resolveFeatureFlagClientVersion, resolveFeatureVariant } from './feature-flags'
 
 const feature: FeatureFlag = { key: 'test-feature', titleKey: 'test.title', descriptionKey: 'test.description', defaultEnabled: false, availability: 'local' }
 
@@ -80,15 +80,6 @@ describe('feature flag decisions', () => {
     expect(resolveFeatureVariant(FULLSCREEN_WORKSPACE_FLAG, undefined)).toBe('single-window')
     expect(resolveFeatureVariant(FULLSCREEN_WORKSPACE_FLAG, 'removed-mode')).toBe('single-window')
     expect(resolveFeatureVariant(feature, 'multi-window')).toBeUndefined()
-  })
-
-  it('gates Cloud announcements off by default until Cloud grants rollout access', () => {
-    expect(featureFlags).toContain(CLOUD_ANNOUNCEMENTS_FLAG)
-    expect(offeredFeatureFlags(true)).toContain(CLOUD_ANNOUNCEMENTS_FLAG)
-    expect(offeredFeatureFlags(false)).toContain(CLOUD_ANNOUNCEMENTS_FLAG)
-    expect(resolveFeatureFlag(CLOUD_ANNOUNCEMENTS_FLAG, undefined, undefined, false)).toEqual({ enabled: false, source: 'default', selectable: false })
-    expect(resolveFeatureFlag(CLOUD_ANNOUNCEMENTS_FLAG, undefined, { key: CLOUD_ANNOUNCEMENTS_FLAG.key, mode: 'cloud-controlled', source: 'account' }, true)).toEqual({ enabled: true, source: 'account', selectable: false })
-    expect(resolveFeatureFlag(CLOUD_ANNOUNCEMENTS_FLAG, undefined, { key: CLOUD_ANNOUNCEMENTS_FLAG.key, mode: 'cloud-controlled', source: 'global' }, false)).toEqual({ enabled: true, source: 'global', selectable: false })
   })
 
   it('gates the import from another AI app off by default until Cloud grants rollout access', () => {

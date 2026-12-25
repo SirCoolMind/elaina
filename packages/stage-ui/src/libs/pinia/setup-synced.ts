@@ -4,7 +4,6 @@ import type { Plugin } from 'vue'
 
 import { createSyncedPiniaPlugin } from 'pinia-plugin-synced'
 
-import { getAuthSessionBackend } from '../auth-backend'
 import { deserializeFollowerSnapshot } from './replicated-chat-history'
 import { injectKeyPiniaSynced } from './synced-context'
 
@@ -59,13 +58,7 @@ export function setupSynced(options: Pick<SyncedOptions, 'leadership'> & { profi
   }
 
   return {
-    pinia(context) {
-      // When a platform backend (Electron main process or Web BFF) owns auth,
-      // skip Pinia tab-election synchronization for the auth store.
-      if (context.store.$id === 'auth' && getAuthSessionBackend())
-        return
-      return runtime.plugin(context)
-    },
+    pinia: runtime.plugin,
     vue,
   }
 }

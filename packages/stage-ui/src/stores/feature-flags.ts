@@ -107,7 +107,7 @@ export const useFeatureFlagsStore = defineStore('feature-flags', () => {
     policies.value = []
     policiesResolved.value = false
     error.value = undefined
-    // Without an account, the app does not contact the Cloud. Every Cloud flag stays off, announcements included.
+    // Without an account, the app does not contact the Cloud. Every Cloud flag stays off.
     if (!auth.hasCredentials) {
       loading.value = false
       policiesResolved.value = true

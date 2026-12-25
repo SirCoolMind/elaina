@@ -91,7 +91,6 @@ import { useChatStreamStore } from './chat/stream-store'
 import { assertTaskMediaInput, projectTaskMedia } from './chat/task-context-media'
 import { createTaskContexts, TaskContextBusyError } from './chat/task-contexts'
 import { TaskContextError } from './chat/task-errors'
-import { useCheckInStore } from './checkin'
 import { useContextObservabilityStore } from './devtools/context-observability'
 import { useFeatureFlagsStore } from './feature-flags'
 import { useMemoryStore } from './memory'
@@ -2174,13 +2173,8 @@ export const useChatStore = defineStore('chat', () => {
     if (!isChatSelectionReady(providerId, modelId))
       throw new ChatSetupError('No chat provider or model configured for this character')
 
-    // Credit daily check-in Flux before an official-provider turn so zero-balance accounts can send their first message.
-    if (getProviderMode(providerId) === 'official') {
-      if (scoped)
-        throw new TaskContextError('provider-private', 'Task working sets require a private stateless provider')
-      await useCheckInStore().claimBeforeOfficialChat()
-      signal.throwIfAborted()
-    }
+    if (scoped && getProviderMode(providerId) === 'official')
+      throw new TaskContextError('provider-private', 'Task working sets require a private stateless provider')
 
     const stickers = await stickersStore.selectCatalogForReply()
     signal.throwIfAborted()

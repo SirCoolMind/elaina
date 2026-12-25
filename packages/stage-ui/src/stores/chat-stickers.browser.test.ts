@@ -67,7 +67,7 @@ it('captures the direct ingest session, provider, and supplement before waiting 
   await sessions.initialize()
   const originalSession = sessions.activeSessionId
   const consciousness = useConsciousnessStore(pinia)
-  consciousness.activeProvider = 'openai'
+  consciousness.activeProvider = 'openai-compatible'
   const prompts = useLlmToolsetPromptsStore(pinia)
   prompts.registerToolsetPrompts('test', [{ id: 'original', content: 'Original supplement' }])
   const catalog = Promise.withResolvers<undefined>()
@@ -82,14 +82,14 @@ it('captures the direct ingest session, provider, and supplement before waiting 
   const pending = chat.ingest('Original request', { model: 'original-model', chatProvider: provider })
   const newSession = await sessions.createSession('test-character')
   try {
-    consciousness.activeProvider = 'deepseek'
+    consciousness.activeProvider = 'lm-studio'
     prompts.registerToolsetPrompts('test', [{ id: 'changed', content: 'Changed supplement' }])
     catalog.resolve(undefined)
     await pending
     expect(stream).toHaveBeenCalledTimes(1)
     expect(stream.mock.calls[0][0]).toBe('original-model')
     expect(stream.mock.calls[0][1]).toBe(provider)
-    expect(stream.mock.calls[0][3]?.providerId).toBe('openai')
+    expect(stream.mock.calls[0][3]?.providerId).toBe('openai-compatible')
     expect(JSON.stringify(stream.mock.calls[0][2])).toContain('Original supplement')
     expect(JSON.stringify(stream.mock.calls[0][2])).not.toContain('Changed supplement')
     expect(sessions.getSessionMessages(originalSession).some(message => message.role === 'assistant')).toBe(true)
@@ -144,14 +144,14 @@ it.each(['cancel', 'cleanup', 'delete', 'direct-delete'] as const)('cancels dire
 // A catalog read after provider startup can apply newer settings to an older
 // request. Preparing eligibility once keeps missed and selected requests stable.
 it('preserves sticker eligibility across provider startup and resamples only for a new send (PR #2714)', async () => {
-  storeDefaultCharacter('openai', 'test-model')
+  storeDefaultCharacter('openai-compatible', 'test-model')
   const pinia = setupChat()
   const chat = useChatStore(pinia)
   const sessions = useChatSessionStore(pinia)
   await sessions.initialize()
   const sessionId = sessions.activeSessionId
   const consciousness = useConsciousnessStore(pinia)
-  consciousness.activeProvider = 'openai'
+  consciousness.activeProvider = 'openai-compatible'
   consciousness.activeModel = 'test-model'
   const stickers = useStickersStore(pinia)
   stickers.enabled = true
@@ -189,14 +189,14 @@ it('preserves sticker eligibility across provider startup and resamples only for
 })
 
 it('freezes names, emotion tags, and image versions for active and queued replies while the library is edited', async () => {
-  storeDefaultCharacter('openai', 'test-model')
+  storeDefaultCharacter('openai-compatible', 'test-model')
   const pinia = setupChat()
   const chat = useChatStore(pinia)
   const sessions = useChatSessionStore(pinia)
   await sessions.initialize()
   const sessionId = sessions.activeSessionId
   const consciousness = useConsciousnessStore(pinia)
-  consciousness.activeProvider = 'openai'
+  consciousness.activeProvider = 'openai-compatible'
   consciousness.activeModel = 'test-model'
   const stickers = useStickersStore(pinia)
   const blob = await (await fetch(chatStickers[0].src)).blob()

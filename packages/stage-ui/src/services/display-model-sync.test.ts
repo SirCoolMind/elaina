@@ -2,6 +2,7 @@ import { createPinia, setActivePinia } from 'pinia'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { isPermanentTransferFailure } from '../libs/file-transfer/request-error'
+import { useAuthStore } from '../stores/auth'
 import { completeDisplayModelUpload, reserveDisplayModelUpload } from './display-model-sync'
 
 const reservation = { id: 'display-model-a', requestId: 'request', format: 'vrm' as const, name: 'a', originalFilename: 'a.vrm', byteSize: 1, sha256: 'a' }
@@ -13,6 +14,8 @@ function answerWith(status: number) {
 describe('display model request failures', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
+    // A request leaves the device only with the token of an account.
+    useAuthStore().token = 'token'
   })
 
   afterEach(() => {

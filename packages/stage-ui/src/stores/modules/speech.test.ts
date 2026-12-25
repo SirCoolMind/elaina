@@ -7,7 +7,7 @@ import { nextTick } from 'vue'
 
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
-import { speechFieldsKeyOf, speechFieldStatus, toSignedPercent, useSpeechStore } from './speech'
+import { missingSpeechFields, speechFieldsKeyOf, toSignedPercent, useSpeechStore } from './speech'
 
 const i18nState = vi.hoisted(() => ({
   locale: { value: 'en-US' },
@@ -356,7 +356,7 @@ describe('vOICEVOX provider defaults', () => {
     expect(loads).toHaveBeenLastCalledWith('index-tts-vllm', 'model-b', expect.anything())
     expect(speech.activeSpeechVoiceId).toBe('selected')
     expect(speech.availableVoices['index-tts-vllm']).toEqual(voices)
-    const output = speech.createOutput({ sessionId: 'session-1', turnId: 'turn-1' }, { provider: 'index-tts-vllm', model: 'model-b', voice_id: 'character' }, { playback: {} as never }, {} as AudioContext)
+    const output = speech.createOutput({ provider: 'index-tts-vllm', model: 'model-b', voice_id: 'character' }, { playback: {} as never })
     expect(output.language).toBe('ja-JP')
   })
 
@@ -374,7 +374,7 @@ describe('vOICEVOX provider defaults', () => {
     await speech.selectProviderModel('index-tts-vllm', 'model-b', 'voice')
     await vi.waitFor(() => expect(speech.availableVoices['index-tts-vllm']?.[0]?.languages[0]?.code).toBe('en-US'))
 
-    const output = speech.createOutput({ sessionId: 'session-1', turnId: 'turn-1' }, { provider: 'index-tts-vllm', model: 'model-b', voice_id: 'voice' }, { playback: {} as never }, {} as AudioContext)
+    const output = speech.createOutput({ provider: 'index-tts-vllm', model: 'model-b', voice_id: 'voice' }, { playback: {} as never })
     expect(output.language).toBe('en-US')
   })
 
@@ -549,10 +549,8 @@ describe('openAI-compatible PCM speech', () => {
     vi.spyOn(useProviderConfigStore(), 'getProviderConfig').mockReturnValue(config)
     vi.spyOn(providers, 'getProviderInstance').mockResolvedValue(createOpenAICompatibleProvider({ apiKey: 'key', baseURL: 'https://example.com/v1/', fetch: input => fetch(input as Request) }))
     const output = useSpeechStore().createOutput(
-      { sessionId: 'session-1', turnId: 'turn-1' },
       { provider: 'openai-compatible-audio-speech', model: 'tts-1', voice_id: 'alloy' },
       { playback: {} as never },
-      {} as AudioContext,
     )
     if (!('synthesize' in output))
       throw new Error('OpenAI-compatible speech must synthesize each segment')
@@ -647,24 +645,19 @@ describe('openAI-compatible PCM speech', () => {
   })
 })
 
-describe('speechFieldStatus', () => {
+describe('missingSpeechFields', () => {
   const withoutVoice = { provider: 'openai-compatible-audio-speech', model: 'auto', voice_id: '' }
 
   it('reports a missing voice', () => {
-    // A catalog that failed, came back empty, or was not requested picks no voice, so the reply stays text only.
-    expect(speechFieldStatus(withoutVoice, {}, () => null)).toEqual({ missing: ['voice'], pending: [] })
-  })
-
-  it('reports a missing voice of a provider that does not pick one, even while a catalog loads', () => {
-    expect(speechFieldStatus({ provider: 'voicevox', model: 'speech-02-hd', voice_id: '' }, {}, () => undefined)).toEqual({ missing: ['voice'], pending: [] })
+    expect(missingSpeechFields(withoutVoice, {})).toEqual(['voice'])
   })
 
   it('takes the model and the voice from the provider config', () => {
-    expect(speechFieldStatus({ provider: 'openai-compatible-audio-speech', model: '', voice_id: '' }, { model: 'tts-1', voice: 'alloy' }, () => null)).toEqual({ missing: [], pending: [] })
+    expect(missingSpeechFields({ provider: 'openai-compatible-audio-speech', model: '', voice_id: '' }, { model: 'tts-1', voice: 'alloy' })).toEqual([])
   })
 
   it('reports nothing when speech is off', () => {
-    expect(speechFieldStatus({ provider: 'speech-noop', model: '', voice_id: '' }, {}, () => null)).toEqual({ missing: [], pending: [] })
+    expect(missingSpeechFields({ provider: 'speech-noop', model: '', voice_id: '' }, {})).toEqual([])
   })
 })
 

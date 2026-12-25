@@ -10,7 +10,6 @@ import { computed, ref, watch } from 'vue'
 
 import { orderDeviceSetupPages } from '../libs/onboarding/device-setup-pages'
 import { isSherpawModelBundled } from '../libs/providers/providers/sherpaw/model-assets'
-import { useAuthStore } from './auth'
 import { useDevicePermissionsStore } from './device-permissions'
 import { useProviderConfigStore } from './providers/config'
 import { useVoiceprintStore } from './voiceprint'
@@ -122,9 +121,6 @@ const useOnboardingStateStore = defineStore('onboarding-state', () => {
   // Pinia owns live cross-window state. Persistence is command-driven so
   // storage events cannot become a second state propagation channel.
   const stepRecords = ref<Record<string, OnboardingStepRecord>>(readStepRecords())
-  // This counter is a transient cross-window command. The Electron onboarding
-  // renderer owns the actual BrowserWindow close side effect.
-  const closeRequestId = ref(0)
 
   async function recordSteps(steps: readonly OnboardingStepVersion[], outcome: OnboardingStepOutcome) {
     const at = Date.now()
@@ -135,23 +131,12 @@ const useOnboardingStateStore = defineStore('onboarding-state', () => {
     setProfileSettingValue(stepRecordsKey, stepRecords.value)
   }
 
-  /**
-   * Sign-in replaces provider setup, so its steps count as done. A later sign-out does not open them again.
-   * The close request ends provider setup in every window. A window with pending device steps goes on with them.
-   */
-  async function closeAfterAuthentication() {
-    await recordSteps(sharedOnboardingSteps.filter(step => step.scope === 'provider-setup'), 'done')
-    closeRequestId.value += 1
-  }
-
   async function resetSetupState() {
     stepRecords.value = {}
     softDeleteProfileSetting(stepRecordsKey)
   }
 
   return {
-    closeAfterAuthentication,
-    closeRequestId,
     recordSteps,
     resetSetupState,
     stepRecords,
@@ -159,7 +144,6 @@ const useOnboardingStateStore = defineStore('onboarding-state', () => {
 }, {
   synced: {
     actions: [
-      'closeAfterAuthentication',
       'recordSteps',
       'resetSetupState',
     ],
@@ -169,11 +153,9 @@ const useOnboardingStateStore = defineStore('onboarding-state', () => {
 
 export const useOnboardingStore = defineStore('onboarding', () => {
   const providerStore = useProviderConfigStore()
-  const authStore = useAuthStore()
   const onboardingStateStore = useOnboardingStateStore()
   const devicePermissionsStore = useDevicePermissionsStore()
   const voiceprintStore = useVoiceprintStore()
-  const closeRequestId = computed(() => onboardingStateStore.closeRequestId)
   const stepRecords = computed(() => onboardingStateStore.stepRecords)
 
   // This is renderer-local view state and never crosses the Pinia channel.
@@ -223,9 +205,7 @@ export const useOnboardingStore = defineStore('onboarding', () => {
   const deviceSetupPages = computed(() => orderDeviceSetupPages(devicePermissionsStore.permissions, deviceSetupFeatures))
 
   const needsProviderSetup = computed(() =>
-    !authStore.isAuthenticated
-    && !authStore.token
-    && !hadEssentialProviderConfiguredAtStartup,
+    !hadEssentialProviderConfiguredAtStartup,
   )
 
   /** True when the step concerns the user now. It does not read the records. See `OnboardingStepScope`. */
@@ -264,13 +244,6 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     return onboardingStateStore.recordSteps(steps, outcome)
   }
 
-  /** Ends provider setup after sign-in. The flow stays open when a device step is still pending, for example permissions. */
-  async function closeAfterAuthentication() {
-    await onboardingStateStore.closeAfterAuthentication()
-    if (pendingSharedSteps.value.length === 0)
-      showingSetup.value = false
-  }
-
   function resetSetupState() {
     showingSetup.value = false
     return onboardingStateStore.resetSetupState()
@@ -283,7 +256,6 @@ export const useOnboardingStore = defineStore('onboarding', () => {
 
   return {
     showingSetup,
-    closeRequestId,
     stepRecords,
     pendingSharedSteps,
     deviceSetupPages,
@@ -292,7 +264,6 @@ export const useOnboardingStore = defineStore('onboarding', () => {
     needsOnboarding,
 
     recordSteps,
-    closeAfterAuthentication,
     resetSetupState,
     forceShowSetup,
   }

@@ -184,8 +184,9 @@ function resolveSystemPrompt(
   if (!card)
     return ''
 
-  const { avatarModels, defaultAvatarModelId } = card.extensions.airi
-  const showsVrm = avatarModels.find(model => model.id === defaultAvatarModelId)?.type === 'vrm'
+  // A returning device can send a message before `initialize` adds the avatar models to a stored card.
+  const { avatarModels, defaultAvatarModelId }: Partial<AiriExtension> = card.extensions.airi
+  const showsVrm = avatarModels?.find(model => model.id === defaultAvatarModelId)?.type === 'vrm'
 
   // Position-sensitive CCv3 fields are deliberately excluded until provider
   // message assembly owns their ordering and role semantics.
@@ -260,8 +261,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   let initialized = false
   /** True after `initialize` applied the active card. Before that, no card owns the Stage. */
   const ready = shallowRef(false)
-
-  let pendingAuthenticationSetup: Promise<void> | undefined
 
   const activeCard = computed(() => cards.value.get(activeCardId.value))
   const activeAvatarModels = computed(() => activeCard.value?.extensions.airi.avatarModels ?? emptyAvatarModels)
@@ -345,42 +344,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   }
 
   /**
-   * Updates authenticated defaults without changing any card's stored overrides.
-   * The synchronization leader owns provider setup, persistence, and reapplication.
-   */
-  async function configureForAuthentication(authenticated: boolean) {
-    await queueAuthenticationDefaults(authenticated, () => {
-      // Voice discovery is owned by the speech action. It must not hold the
-      // authentication queue, card edits, or logout cleanup open on network IO.
-      void loadAuthenticatedSpeechVoices().catch((error) => {
-        console.error('Failed to refresh authenticated speech voices:', errorMessageFrom(error))
-      })
-    })
-  }
-
-  /** Runs authentication defaults in order with earlier auth events. `onAuthenticated` starts network work outside the queue. */
-  async function queueAuthenticationDefaults(authenticated: boolean, onAuthenticated?: () => void) {
-    const previous = pendingAuthenticationSetup
-    const operation = (async () => {
-      // A failed setup is reported to its caller. The next auth event must
-      // still run, for example to remove providers after a failed login.
-      if (previous)
-        await previous.catch(() => {})
-      await applyAuthenticationDefaults(authenticated)
-      if (authenticated)
-        onAuthenticated?.()
-    })()
-    pendingAuthenticationSetup = operation
-    try {
-      await operation
-    }
-    finally {
-      if (pendingAuthenticationSetup === operation)
-        pendingAuthenticationSetup = undefined
-    }
-  }
-
-  /**
    * Moves the defaults of an earlier version into the module stores, one time.
    *
    * Call it in the synchronization leader before any read or write of the defaults.
@@ -409,26 +372,17 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       await writeModuleDefaults(defaults.output)
   }
 
-  async function applyAuthenticationDefaults(authenticated: boolean) {
+  /**
+   * Prepares the defaults of a device: it removes the providers that an account set up, and it selects a local chat
+   * and a local voice when nothing is selected. It changes no stored value of a character.
+   *
+   * Call it in the synchronization leader, after `initialize`.
+   */
+  async function applyLocalDefaults() {
     await migrateLegacyModuleDefaults()
-    if (!authenticated)
-      await unconfigureAuthenticationProviders()
+    await unconfigureAuthenticationProviders()
     await selectLocalChatIfEmpty()
     await selectLocalVoiceIfEmpty()
-  }
-
-  /** Loads the effective auth-owned voice catalog after card setup finishes. */
-  async function loadAuthenticatedSpeechVoices(): Promise<void> {
-    const { speech } = useRuntimeModuleStores()
-    const provider = useProviderConfigStore(pinia).providers[speech.activeSpeechProvider]
-    if (provider?.configuredBy !== 'authentication')
-      return
-
-    speech.ensureActiveSpeechModel()
-    await speech.loadVoicesForProvider(
-      speech.activeSpeechProvider,
-      speech.activeSpeechModel || undefined,
-    )
   }
 
   /**
@@ -465,7 +419,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
    * a chat import uses it, because it removes the chats and memories of the card itself.
    */
   const removeCard = async (id: string, options?: { permanent?: boolean }) => {
-    await pendingAuthenticationSetup
     const card = toRaw(cards.value.get(id))
     if (!card)
       return false
@@ -493,7 +446,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   }
 
   const updateCard = async (id: string, updates: AiriCard | Card | ccv3.CharacterCardV3, displayModelId?: string) => {
-    await pendingAuthenticationSetup
     const existingCard = toRaw(cards.value.get(id))
     if (!existingCard)
       return false
@@ -622,7 +574,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   }
 
   async function setActiveCardDefaultAvatarModel(displayModelId: string | undefined) {
-    await pendingAuthenticationSetup
     // A model belongs to a character. Without one, a picked model would show and then be lost.
     if (!activeCard.value)
       return false
@@ -690,7 +641,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
 
   /** Clears matching selections from the defaults and from every card. */
   async function clearModuleProviders(modules: readonly CardProviderModule[], shouldClear: (providerId: string) => boolean) {
-    await pendingAuthenticationSetup
     await migrateLegacyModuleDefaults()
     const defaults = readModuleDefaults()
     for (const [id, storedCard] of cards.value) {
@@ -1291,7 +1241,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     if (!snapshot)
       return false
 
-    await pendingAuthenticationSetup
     if (!cards.value.has(id))
       return false
 
@@ -1452,8 +1401,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   async function initialize() {
     // Awaiting undefined would leave component setup before the first runtime
     // stores bind i18n. An existing auth operation already owns those stores.
-    if (pendingAuthenticationSetup)
-      await pendingAuthenticationSetup
     // This synchronized action executes in the leader. Each window calls it,
     // but only the first call migrates stored data and applies the active card.
     if (initialized)
@@ -1557,7 +1504,6 @@ export const useAiriCardStore = defineStore('airi-card', () => {
    * leader. Replicated state snapshots never invoke this command.
    */
   async function activateCard(id: string) {
-    await pendingAuthenticationSetup
     if (!cards.value.has(id))
       return false
 
@@ -1848,7 +1794,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     updateLive2DControlPolicy,
     initialize,
     activateCard,
-    configureForAuthentication,
+    applyLocalDefaults,
     clearProviderSelections,
     clearUnavailableProviderSelections,
 
@@ -1864,7 +1810,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       'activateCard',
       'addCard',
       'initialize',
-      'configureForAuthentication',
+      'applyLocalDefaults',
       'clearProviderSelections',
       'clearUnavailableProviderSelections',
       'removeCard',

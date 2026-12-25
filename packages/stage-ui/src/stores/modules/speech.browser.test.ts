@@ -11,7 +11,6 @@ import { createI18n } from 'vue-i18n'
 
 import { trackPendingActions } from '../../libs/pinia/pending-actions'
 import { injectKeyPiniaSynced } from '../../libs/pinia/synced-context'
-import { useAuthStore } from '../auth'
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
 import { useAiriCardStore } from './airi-card'
@@ -87,26 +86,19 @@ describe('speech synchronization', () => {
   // https://github.com/moeru-ai/airi/pull/2490#discussion_r3967949219
   // ROOT CAUSE: Catalog invalidation erased the voice that a selection command just applied.
   // The selection command must discard the old catalog before it sets the voice.
-  it.each(['microsoft-speech', 'official-provider-speech'])('preserves a selected voice while its new %s model catalog loads', async (provider) => {
+  it('preserves a selected voice while its new model catalog loads', async () => {
+    const provider = 'elevenlabs'
     const deferred = Promise.withResolvers<Response>()
     let pause = false
     stubCatalogFetch(vi.fn<typeof fetch>(async () => pause
       ? deferred.promise.then(response => response.clone())
-      : Response.json({ voices: [{ id: 'old', name: 'Old', languages: [] }], data: [] })))
+      : Response.json({ voices: [{ voice_id: 'old', name: 'Old' }], data: [] })))
     const namespace = `speech:${crypto.randomUUID()}`
     const leader = createSyncedContext(namespace, 'leader-only', true)
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
     const follower = createSyncedContext(namespace, 'follower-only', true)
     await vi.waitFor(() => expect(follower.runtime.getLeaderId()).toBe(leader.runtime.participantId))
-    if (provider === 'official-provider-speech') {
-      const now = new Date()
-      useAuthStore(leader.pinia).$patch({
-        token: 'access-token',
-        user: { id: 'owner', name: 'Owner', email: 'owner@example.com', emailVerified: true, createdAt: now, updatedAt: now },
-        session: { id: 'session', userId: 'owner', token: 'session-token', createdAt: now, updatedAt: now, expiresAt: new Date(now.getTime() + 60000) },
-      })
-    }
-    await useProviderConfigStore(leader.pinia).ensureProvider(provider, provider, { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/', region: 'eastasia' })
+    await useProviderConfigStore(leader.pinia).ensureProvider(provider, provider, { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/' })
     await useProviderStore(leader.pinia).forceProviderConfigured(provider)
     await leader.speechStore.selectProviderModel(provider, 'model-a', 'old')
     await vi.waitFor(() => expect(leader.speechStore.availableVoices[provider]?.[0]?.id).toBe('old'))
@@ -119,8 +111,7 @@ describe('speech synchronization', () => {
       await vi.waitFor(() => expect(leader.speechStore.availableVoices[provider]).toEqual([]))
       expect(leader.speechStore.activeSpeechVoiceId).toBe('saved')
       deferred.resolve(Response.json({
-        voices: [{ id: 'recommended', name: 'Recommended', languages: [] }, { id: 'saved', name: 'Saved', languages: [] }],
-        recommended: { en: 'recommended' },
+        voices: [{ voice_id: 'recommended', name: 'Recommended' }, { voice_id: 'saved', name: 'Saved' }],
       }))
       await vi.waitFor(() => expect(follower.speechStore.activeSpeechVoice?.id).toBe('saved'))
       expect(follower.speechStore.activeSpeechModel).toBe('model-b')
@@ -130,31 +121,6 @@ describe('speech synchronization', () => {
     }
   })
 
-  // https://github.com/moeru-ai/airi/pull/2490#discussion_r3967949224
-  // ROOT CAUSE: HTTP discovery returned only models, leaving the server default
-  // in the outgoing renderer instead of the replicated provider catalog.
-  it('replicates the HTTP speech default to the next leader', async () => {
-    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({
-      models: [{ id: 'first', name: 'First' }, { id: 'preferred', name: 'Preferred' }],
-      default: 'preferred',
-      voices: [],
-    })))
-    const namespace = `speech:${crypto.randomUUID()}`
-    const leader = createSyncedContext(namespace, 'leader-only')
-    await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    const survivor = createSyncedContext(namespace, 'follower-preferred')
-    const provider = 'official-provider-speech'
-    await useProviderStore(leader.pinia).fetchModelsForProvider(provider)
-    await vi.waitFor(() => expect(useProviderStore(survivor.pinia).getDefaultModelForProvider(provider)).toBe('preferred'))
-    const outgoing = syncedContexts.find(context => context.runtime === leader.runtime)!
-    outgoing.app.unmount()
-    disposePinia(outgoing.pinia)
-    outgoing.runtime.dispose()
-    syncedContexts.splice(syncedContexts.indexOf(outgoing), 1)
-    await vi.waitFor(() => expect(survivor.runtime.isLeader()).toBe(true), { timeout: 5000 })
-    await survivor.speechStore.selectProviderModel(provider, '')
-    expect(survivor.speechStore.activeSpeechModel).toBe('preferred')
-  })
   beforeEach(() => {
     localStorage.clear()
   })
@@ -198,18 +164,18 @@ describe('speech synchronization', () => {
     follower.speechStore.pitch = 15
     follower.speechStore.ssmlEnabled = true
     await vi.waitFor(() => expect(delayed.length).toBeGreaterThan(0))
-    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({ voices: [{ id: 'fresh', name: 'Fresh', languages: [] }] })))
-    await leader.speechStore.loadVoiceCatalog('microsoft-speech', 'model', {
-      definitionId: 'microsoft-speech',
-      config: { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/', region: 'eastasia' },
+    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({ voices: [{ voice_id: 'fresh', name: 'Fresh' }] })))
+    await leader.speechStore.loadVoiceCatalog('elevenlabs', 'model', {
+      definitionId: 'elevenlabs',
+      config: { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/' },
     })
-    await vi.waitFor(() => expect(follower.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('fresh'))
+    await vi.waitFor(() => expect(follower.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('fresh'))
     traffic.mockRestore()
     for (const deliver of delayed)
       deliver()
     await vi.waitFor(() => expect(leader.speechStore.pitch).toBe(15))
-    expect(leader.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('fresh')
-    expect(leader.speechStore.voiceCatalogIdentities['microsoft-speech']?.model).toBe('model')
+    expect(leader.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('fresh')
+    expect(leader.speechStore.voiceCatalogIdentities.elevenlabs?.model).toBe('model')
     expect(follower.speechStore.$state).not.toHaveProperty('availableVoices')
   })
 
@@ -220,22 +186,21 @@ describe('speech synchronization', () => {
     const namespace = `speech:${crypto.randomUUID()}`
     const leader = createSyncedContext(namespace, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    await useProviderConfigStore(leader.pinia).ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await useProviderConfigStore(leader.pinia).ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'key',
       baseUrl: 'https://voices.invalid/v1/',
-      region: 'eastasia',
     })
     const caller = createSyncedContext(namespace, 'follower-only')
     const other = createSyncedContext(namespace, 'follower-only')
-    await vi.waitFor(() => expect(useProviderConfigStore(other.pinia).configs['microsoft-speech']?.apiKey).toBe('key'))
+    await vi.waitFor(() => expect(useProviderConfigStore(other.pinia).configs.elevenlabs?.apiKey).toBe('key'))
     const { promise: response, resolve: finish } = Promise.withResolvers<Response>()
     const fetchCatalog = vi.fn<typeof fetch>(() => response)
     stubCatalogFetch(fetchCatalog)
-    const pending = other.speechStore.loadVoicesForProvider('microsoft-speech')
+    const pending = other.speechStore.loadVoicesForProvider('elevenlabs')
     try {
       await vi.waitFor(() => expect(fetchCatalog).toHaveBeenCalledOnce())
       await caller.speechStore.resetState()
-      await vi.waitFor(() => expect(other.speechStore.voiceCatalogStatus['microsoft-speech']).toBeUndefined(), { timeout: 400 })
+      await vi.waitFor(() => expect(other.speechStore.voiceCatalogStatus.elevenlabs).toBeUndefined(), { timeout: 400 })
       await expect(pending).resolves.toEqual([])
     }
     finally {
@@ -250,14 +215,13 @@ describe('speech synchronization', () => {
     const namespace = `speech:${crypto.randomUUID()}`
     const leader = createSyncedContext(namespace, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    await useProviderConfigStore(leader.pinia).ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await useProviderConfigStore(leader.pinia).ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'key',
       baseUrl: 'https://voices.invalid/v1/',
-      region: 'eastasia',
     })
     const follower = createSyncedContext(namespace, 'follower-only')
     await vi.waitFor(() => expect(follower.runtime.getLeaderId()).toBe(leader.runtime.participantId))
-    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs['microsoft-speech']?.apiKey).toBe('key'))
+    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs.elevenlabs?.apiKey).toBe('key'))
     await new Promise(resolve => setTimeout(resolve, 100))
     const fetchCatalog = vi.fn<typeof fetch>(async () => Response.json({ voices: [] }))
     stubCatalogFetch(fetchCatalog)
@@ -271,7 +235,7 @@ describe('speech synchronization', () => {
       }
       postMessage.call(this, message)
     })
-    const pending = follower.speechStore.loadVoicesForProvider('microsoft-speech')
+    const pending = follower.speechStore.loadVoicesForProvider('elevenlabs')
     await vi.waitFor(() => expect(delayed.length).toBeGreaterThan(0))
     await follower.speechStore.resetState()
     traffic.mockRestore()
@@ -281,7 +245,7 @@ describe('speech synchronization', () => {
     // Await the same channel's next action so the delayed request has run.
     await follower.speechStore.ensureActiveSpeechVoice()
     expect(fetchCatalog).not.toHaveBeenCalled()
-    expect(leader.speechStore.availableVoices['microsoft-speech']).toBeUndefined()
+    expect(leader.speechStore.availableVoices.elevenlabs).toBeUndefined()
   })
 
   // https://github.com/moeru-ai/airi/pull/2490#discussion_r3965793959
@@ -290,23 +254,22 @@ describe('speech synchronization', () => {
   it('clears the selected voice before loading a different configuration', async () => {
     const leader = createSyncedContext(`speech:${crypto.randomUUID()}`, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    await useProviderConfigStore(leader.pinia).ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await useProviderConfigStore(leader.pinia).ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'key',
       baseUrl: 'https://old.invalid/v1/',
-      region: 'eastasia',
     })
-    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({ voices: [{ id: 'old', name: 'Old', languages: [] }] })))
-    await leader.speechStore.selectProviderModel('microsoft-speech', 'model')
-    await vi.waitFor(() => expect(leader.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('old'))
+    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({ voices: [{ voice_id: 'old', name: 'Old' }] })))
+    await leader.speechStore.selectProviderModel('elevenlabs', 'model')
+    await vi.waitFor(() => expect(leader.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('old'))
     leader.speechStore.activeSpeechVoiceId = 'old'
     await leader.speechStore.ensureActiveSpeechVoice()
     expect(leader.speechStore.configured).toBe(true)
     const { promise: response, reject: fail } = Promise.withResolvers<Response>()
     const fetchCatalog = vi.fn<typeof fetch>(() => response)
     stubCatalogFetch(fetchCatalog)
-    const pending = leader.speechStore.loadVoiceCatalog('microsoft-speech', 'model', {
-      definitionId: 'microsoft-speech',
-      config: { apiKey: 'new-key', baseUrl: 'https://new.invalid/v1/', region: 'westus' },
+    const pending = leader.speechStore.loadVoiceCatalog('elevenlabs', 'model', {
+      definitionId: 'elevenlabs',
+      config: { apiKey: 'new-key', baseUrl: 'https://new.invalid/v1/' },
     })
     const rejection = expect(pending).rejects.toThrow('unavailable')
     try {
@@ -387,23 +350,22 @@ describe('speech synchronization', () => {
     const namespace = `speech:${crypto.randomUUID()}`
     const leader = createSyncedContext(namespace, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    await useProviderConfigStore(leader.pinia).ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await useProviderConfigStore(leader.pinia).ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'key',
       baseUrl: 'https://voices.invalid/v1/',
-      region: 'eastasia',
     })
     const follower = createSyncedContext(namespace, 'follower-only')
-    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs['microsoft-speech']?.apiKey).toBe('key'))
-    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({ voices: [{ id: 'fresh', name: 'Fresh', languages: [] }] })))
+    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs.elevenlabs?.apiKey).toBe('key'))
+    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({ voices: [{ voice_id: 'fresh', name: 'Fresh' }] })))
     const traffic = vi.spyOn(BroadcastChannel.prototype, 'postMessage')
-    await follower.speechStore.selectProviderModel('microsoft-speech', 'model-a')
+    await follower.speechStore.selectProviderModel('elevenlabs', 'model-a')
     expect(follower.speechStore.activeSpeechModel).toBe('model-a')
-    await vi.waitFor(() => expect(follower.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('fresh'))
+    await vi.waitFor(() => expect(follower.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('fresh'))
     expect(leader.speechStore.activeSpeechModel).toBe('model-a')
-    await follower.speechStore.selectProviderModel('microsoft-speech', 'model-b')
+    await follower.speechStore.selectProviderModel('elevenlabs', 'model-b')
     expect(follower.speechStore.activeSpeechModel).toBe('model-b')
-    await vi.waitFor(() => expect(follower.speechStore.voiceCatalogIdentities['microsoft-speech']?.model).toBe('model-b'))
-    expect(follower.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('fresh')
+    await vi.waitFor(() => expect(follower.speechStore.voiceCatalogIdentities.elevenlabs?.model).toBe('model-b'))
+    expect(follower.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('fresh')
     expect(traffic.mock.calls.filter(([message]) => JSON.stringify(message).includes('replaceState'))).toHaveLength(0)
   })
 
@@ -416,21 +378,20 @@ describe('speech synchronization', () => {
     const leader = createSyncedContext(namespace, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
     const leaderConfig = useProviderConfigStore(leader.pinia)
-    await leaderConfig.ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await leaderConfig.ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'old-key',
       baseUrl: 'https://old.invalid/v1/',
-      region: 'eastasia',
     })
     const follower = createSyncedContext(namespace, 'follower-only')
     const followerConfig = useProviderConfigStore(follower.pinia)
-    await vi.waitFor(() => expect(followerConfig.configs['microsoft-speech']?.apiKey).toBe('old-key'))
+    await vi.waitFor(() => expect(followerConfig.configs.elevenlabs?.apiKey).toBe('old-key'))
     const requests: string[] = []
     stubCatalogFetch(vi.fn<typeof fetch>(async (input) => {
       requests.push(String(input))
       return Response.json({ voices: [] })
     }))
-    followerConfig.configs['microsoft-speech'].baseUrl = 'https://new.invalid/v1/'
-    await follower.speechStore.loadVoicesForProvider('microsoft-speech')
+    followerConfig.configs.elevenlabs.baseUrl = 'https://new.invalid/v1/'
+    await follower.speechStore.loadVoicesForProvider('elevenlabs')
     expect(requests).toHaveLength(1)
     expect(requests[0]).toContain('https://new.invalid/')
   })
@@ -457,10 +418,9 @@ describe('speech synchronization', () => {
     const context = createSyncedContext(`speech:${crypto.randomUUID()}`, 'leader-only')
     await vi.waitFor(() => expect(context.runtime.isLeader()).toBe(true))
     const config = useProviderConfigStore(context.pinia)
-    await config.ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await config.ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'key',
       baseUrl: 'https://old.invalid/v1/',
-      region: 'eastasia',
     })
     const { promise: oldResponse, resolve: finishOld } = Promise.withResolvers<Response>()
     let requests = 0
@@ -468,64 +428,21 @@ describe('speech synchronization', () => {
       requests++
       if (requests === 1)
         return oldResponse
-      return Response.json({ voices: [{ id: 'new', name: 'New', languages: [] }] })
+      return Response.json({ voices: [{ voice_id: 'new', name: 'New' }] })
     }))
-    const oldLoad = context.speechStore.loadVoicesForProvider('microsoft-speech')
+    const oldLoad = context.speechStore.loadVoicesForProvider('elevenlabs')
     try {
       await vi.waitFor(() => expect(requests).toBe(1))
-      config.configs['microsoft-speech'].baseUrl = 'https://new.invalid/v1/'
-      await context.speechStore.loadVoicesForProvider('microsoft-speech')
-      finishOld(Response.json({ voices: [{ id: 'old', name: 'Old', languages: [] }] }))
+      config.configs.elevenlabs.baseUrl = 'https://new.invalid/v1/'
+      await context.speechStore.loadVoicesForProvider('elevenlabs')
+      finishOld(Response.json({ voices: [{ voice_id: 'old', name: 'Old' }] }))
       await oldLoad
-      expect(context.speechStore.availableVoices['microsoft-speech'][0]?.id).toBe('new')
+      expect(context.speechStore.availableVoices.elevenlabs[0]?.id).toBe('new')
     }
     finally {
       finishOld(Response.json({ voices: [] }))
       await oldLoad
     }
-  })
-  // https://github.com/moeru-ai/airi/pull/2490#discussion_r3960674493
-  // ROOT CAUSE: A remote catalog triggered local auto-pick state proposals.
-  it('routes automatic voice selection to the leader without follower proposals', async () => {
-    const namespace = `speech:${crypto.randomUUID()}`
-    const leader = createSyncedContext(namespace, 'leader-only')
-    await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    const follower = createSyncedContext(namespace, 'follower-only')
-    await new Promise(resolve => setTimeout(resolve, 100))
-    let selections = 0
-    leader.speechStore.$onAction(({ name }) => {
-      if (name === 'ensureActiveSpeechVoice')
-        selections++
-    })
-    // Complete provider initialization before delivering a replacement catalog.
-    leader.speechStore.activeSpeechProvider = 'official-provider-speech'
-    await new Promise(resolve => setTimeout(resolve, 100))
-    const traffic = vi.spyOn(BroadcastChannel.prototype, 'postMessage')
-    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({
-      flux: 0,
-      // The Flux response from #2813 also carries the Capacitor state. A missing field becomes `undefined` in the follower,
-      // and that change sends a `replaceState` proposal that this test forbids.
-      capacitorPercent: null,
-      capacitorRechargesAt: null,
-      fallbackToFlux: false,
-      voices: [
-        { id: 'fallback', name: 'Fallback', languages: [{ code: 'en-US', title: 'English' }] },
-        { id: 'voice', name: 'Voice', languages: [{ code: 'en-US', title: 'English' }] },
-      ],
-      recommended: { 'en-US': 'voice' },
-    })))
-    const now = new Date()
-    useAuthStore(leader.pinia).$patch({
-      token: 'access-token',
-      user: { id: 'owner', name: 'Owner', email: 'owner@example.com', emailVerified: true, createdAt: now, updatedAt: now },
-      session: { id: 'session', userId: 'owner', token: 'session-token', createdAt: now, updatedAt: now, expiresAt: new Date(now.getTime() + 60000) },
-    })
-    await vi.waitFor(() => expect(useAuthStore(follower.pinia).isAuthenticated).toBe(true))
-    await leader.speechStore.loadVoicesForProvider('official-provider-speech')
-    await vi.waitFor(() => expect(follower.speechStore.activeSpeechVoiceId).toBe('voice'))
-    await new Promise(resolve => setTimeout(resolve, 100))
-    expect(selections).toBeGreaterThan(0)
-    expect(traffic.mock.calls.filter(([message]) => JSON.stringify(message).includes('replaceState'))).toHaveLength(0)
   })
   // https://github.com/moeru-ai/airi/pull/2490#discussion_r3964170541
   // ROOT CAUSE: A replicated loading flag outlived the leader's request after tab closure.
@@ -534,7 +451,7 @@ describe('speech synchronization', () => {
     const leader = createSyncedContext(namespace, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
     const config = useProviderConfigStore(leader.pinia)
-    await config.ensureProvider('microsoft-speech', 'microsoft-speech', { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/', region: 'eastasia' })
+    await config.ensureProvider('elevenlabs', 'elevenlabs', { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/' })
     const { promise: oldResponse, resolve: finishOld } = Promise.withResolvers<Response>()
     let pause = false
     let catalogVersion = 'cached'
@@ -543,20 +460,20 @@ describe('speech synchronization', () => {
       requests++
       if (pause)
         return oldResponse
-      return Response.json({ voices: [{ id: catalogVersion, name: catalogVersion, languages: [] }] })
+      return Response.json({ voices: [{ voice_id: catalogVersion, name: catalogVersion }] })
     }))
     const survivor = createSyncedContext(namespace, 'follower-preferred')
     await vi.waitFor(() => expect(survivor.runtime.getLeaderId()).toBe(leader.runtime.participantId))
-    leader.speechStore.activeSpeechProvider = 'microsoft-speech'
-    await vi.waitFor(() => expect(survivor.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('cached'))
+    leader.speechStore.activeSpeechProvider = 'elevenlabs'
+    await vi.waitFor(() => expect(survivor.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('cached'))
     await vi.waitFor(() => expect(survivor.speechStore.isLoadingSpeechProviderVoices).toBe(false))
     pause = true
     const beforeRefresh = requests
-    const refresh = leader.speechStore.loadVoicesForProvider('microsoft-speech')
+    const refresh = leader.speechStore.loadVoicesForProvider('elevenlabs')
     try {
       await vi.waitFor(() => expect(requests).toBeGreaterThan(beforeRefresh))
       // Same-identity refreshes preserve the last successful catalog during IO.
-      expect(survivor.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('cached')
+      expect(survivor.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('cached')
       pause = false
       catalogVersion = 'recovered'
       // Dispose the outgoing renderer's store scopes as closing a tab would.
@@ -566,7 +483,7 @@ describe('speech synchronization', () => {
       outgoing.runtime.dispose()
       syncedContexts.splice(syncedContexts.indexOf(outgoing), 1)
       await vi.waitFor(() => expect(survivor.runtime.isLeader()).toBe(true), { timeout: 5000 })
-      await vi.waitFor(() => expect(survivor.speechStore.availableVoices['microsoft-speech']?.[0]?.id).toBe('recovered'), { timeout: 5000 })
+      await vi.waitFor(() => expect(survivor.speechStore.availableVoices.elevenlabs?.[0]?.id).toBe('recovered'), { timeout: 5000 })
       await vi.waitFor(() => expect(survivor.speechStore.isLoadingSpeechProviderVoices).toBe(false))
       expect(survivor.pinia.state.value.speech).not.toHaveProperty('voiceCatalogStatus')
     }
@@ -589,19 +506,19 @@ describe('speech synchronization', () => {
     const { promise: response, resolve: finish } = Promise.withResolvers<Response>()
     const fetchCatalog = vi.fn<typeof fetch>(() => response)
     stubCatalogFetch(fetchCatalog)
-    const pending = leader.speechStore.loadVoiceCatalog('microsoft-speech', undefined, {
-      definitionId: 'microsoft-speech',
-      config: { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/', region: 'eastasia' },
+    const pending = leader.speechStore.loadVoiceCatalog('elevenlabs', undefined, {
+      definitionId: 'elevenlabs',
+      config: { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/' },
     })
     try {
       await vi.waitFor(() => expect(fetchCatalog).toHaveBeenCalledOnce())
-      await vi.waitFor(() => expect(follower.speechStore.availableVoices['microsoft-speech']).toEqual([]))
+      await vi.waitFor(() => expect(follower.speechStore.availableVoices.elevenlabs).toEqual([]))
       const traffic = vi.spyOn(BroadcastChannel.prototype, 'postMessage')
       await follower.speechStore.resetState()
-      finish(Response.json({ voices: [{ id: 'stale', name: 'Stale', languages: [] }] }))
+      finish(Response.json({ voices: [{ voice_id: 'stale', name: 'Stale' }] }))
       await expect(pending).resolves.toEqual([])
-      expect(leader.speechStore.availableVoices['microsoft-speech']).toBeUndefined()
-      await vi.waitFor(() => expect(follower.speechStore.availableVoices['microsoft-speech']).toBeUndefined())
+      expect(leader.speechStore.availableVoices.elevenlabs).toBeUndefined()
+      await vi.waitFor(() => expect(follower.speechStore.availableVoices.elevenlabs).toBeUndefined())
       expect(traffic.mock.calls.filter(([message]) => JSON.stringify(message).includes('replaceState'))).toHaveLength(0)
     }
     finally {
@@ -618,27 +535,26 @@ describe('speech synchronization', () => {
     const namespace = `speech:${crypto.randomUUID()}`
     const leader = createSyncedContext(namespace, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    await useProviderConfigStore(leader.pinia).ensureProvider('microsoft-speech', 'microsoft-speech', {
+    await useProviderConfigStore(leader.pinia).ensureProvider('elevenlabs', 'elevenlabs', {
       apiKey: 'key',
       baseUrl: 'https://voices.invalid/v1/',
-      region: 'eastasia',
     })
     const follower = createSyncedContext(namespace, 'follower-only')
-    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs['microsoft-speech']?.apiKey).toBe('key'))
+    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs.elevenlabs?.apiKey).toBe('key'))
     const { promise: response, resolve: finish } = Promise.withResolvers<Response>()
     const fetchCatalog = vi.fn<typeof fetch>(() => response)
     stubCatalogFetch(fetchCatalog)
-    const first = follower.speechStore.loadVoicesForProvider('microsoft-speech')
-    const second = follower.speechStore.loadVoicesForProvider('microsoft-speech')
+    const first = follower.speechStore.loadVoicesForProvider('elevenlabs')
+    const second = follower.speechStore.loadVoicesForProvider('elevenlabs')
     try {
       await vi.waitFor(() => expect(fetchCatalog).toHaveBeenCalledOnce())
-      expect(follower.speechStore.voiceCatalogStatus['microsoft-speech']?.loading).toBe(true)
+      expect(follower.speechStore.voiceCatalogStatus.elevenlabs?.loading).toBe(true)
       await follower.speechStore.resetState()
-      expect(follower.speechStore.voiceCatalogStatus['microsoft-speech']).toBeUndefined()
+      expect(follower.speechStore.voiceCatalogStatus.elevenlabs).toBeUndefined()
       await expect(first).resolves.toEqual([])
       await expect(second).resolves.toEqual([])
       await follower.speechStore.resetState()
-      expect(follower.speechStore.voiceCatalogStatus['microsoft-speech']).toBeUndefined()
+      expect(follower.speechStore.voiceCatalogStatus.elevenlabs).toBeUndefined()
     }
     finally {
       finish(Response.json({ voices: [] }))
@@ -646,46 +562,20 @@ describe('speech synchronization', () => {
     }
   })
 
-  it('invalidates completed owned catalogs across renderers without follower proposals', async () => {
-    stubCatalogFetch(vi.fn<typeof fetch>(async () => Response.json({
-      flux: 0,
-      voices: [{ id: 'previous-owner', name: 'Previous owner', languages: [] }],
-    })))
-    const namespace = `speech:${crypto.randomUUID()}`
-    const leader = createSyncedContext(namespace, 'leader-only')
-    await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-    const follower = createSyncedContext(namespace, 'follower-only')
-    const auth = useAuthStore(leader.pinia)
-    const now = new Date()
-    auth.$patch({
-      token: 'access-token',
-      user: { id: 'owner', name: 'Owner', email: 'owner@example.com', emailVerified: true, createdAt: now, updatedAt: now },
-      session: { id: 'session', userId: 'owner', token: 'session-token', createdAt: now, updatedAt: now, expiresAt: new Date(now.getTime() + 60000) },
-    })
-    await vi.waitFor(() => expect(useAuthStore(follower.pinia).user?.id).toBe('owner'))
-    await leader.speechStore.loadVoicesForProvider('official-provider-speech', 'model-a')
-    await vi.waitFor(() => expect(follower.speechStore.availableVoices['official-provider-speech']?.[0]?.id).toBe('previous-owner'))
-    const traffic = vi.spyOn(BroadcastChannel.prototype, 'postMessage')
-    auth.$patch({ token: null, session: null, user: null })
-    await vi.waitFor(() => expect(follower.speechStore.availableVoices['official-provider-speech']).toEqual([]))
-    expect(leader.speechStore.availableVoices['official-provider-speech']).toEqual([])
-    expect(traffic.mock.calls.filter(([message]) => JSON.stringify(message).includes('replaceState'))).toHaveLength(0)
-  })
-
   it('reports a leader provider failure only in the requesting renderer', async () => {
     const namespace = `speech:${crypto.randomUUID()}`
     const leader = createSyncedContext(namespace, 'leader-only')
     await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
     const config = useProviderConfigStore(leader.pinia)
-    await config.ensureProvider('microsoft-speech', 'microsoft-speech', { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/', region: 'eastasia' })
+    await config.ensureProvider('elevenlabs', 'elevenlabs', { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/' })
     const follower = createSyncedContext(namespace, 'follower-only')
-    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs['microsoft-speech']?.apiKey).toBe('key'))
+    await vi.waitFor(() => expect(useProviderConfigStore(follower.pinia).configs.elevenlabs?.apiKey).toBe('key'))
     stubCatalogFetch(vi.fn<typeof fetch>(async () => {
       throw new Error('catalog unavailable')
     }))
-    await expect(follower.speechStore.loadVoicesForProvider('microsoft-speech')).resolves.toEqual([])
-    expect(follower.speechStore.voiceCatalogStatus['microsoft-speech']?.error).toContain('catalog unavailable')
-    expect(follower.speechStore.voiceCatalogStatus['microsoft-speech']?.loading).toBe(false)
-    expect(leader.speechStore.voiceCatalogStatus['microsoft-speech']).toBeUndefined()
+    await expect(follower.speechStore.loadVoicesForProvider('elevenlabs')).resolves.toEqual([])
+    expect(follower.speechStore.voiceCatalogStatus.elevenlabs?.error).toContain('catalog unavailable')
+    expect(follower.speechStore.voiceCatalogStatus.elevenlabs?.loading).toBe(false)
+    expect(leader.speechStore.voiceCatalogStatus.elevenlabs).toBeUndefined()
   })
 })
