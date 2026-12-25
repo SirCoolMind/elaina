@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { OAuthProvider } from '@proj-airi/stage-ui/libs/auth'
+import type { OAuthProvider } from '@proj-airi/stage-ui/components/auth/providers'
 
 import { defaultSignInProviders } from '@proj-airi/stage-ui/components/auth'
 import { SERVER_URL } from '@proj-airi/stage-ui/libs/server'

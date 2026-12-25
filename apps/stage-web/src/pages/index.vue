@@ -10,8 +10,6 @@ import { CharacterRail } from '@proj-airi/stage-ui/components'
 import { ViewControlSlider, WidgetStage } from '@proj-airi/stage-ui/components/scenes'
 import { useVoiceHoldKey } from '@proj-airi/stage-ui/composables/voice-hold'
 import { useVoiceListening, useVoicePushToTalk } from '@proj-airi/stage-ui/composables/voice-input-mode'
-import { CLOUD_ANNOUNCEMENTS_FLAG } from '@proj-airi/stage-ui/libs/feature-flags'
-import { useFeatureFlagsStore } from '@proj-airi/stage-ui/stores/feature-flags'
 import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useStartupResourcesStore } from '@proj-airi/stage-ui/stores/startup-resources'
 import { breakpointsTailwind, useBreakpoints, useMouse } from '@vueuse/core'
@@ -84,8 +82,6 @@ const cursorPosition = computed(() => ({
 }))
 
 const router = useRouter()
-const featureFlagsStore = useFeatureFlagsStore()
-const announcementsEnabled = computed(() => featureFlagsStore.isEnabled(CLOUD_ANNOUNCEMENTS_FLAG.key))
 /** The chat panel opens its list and the last chat of a picked character. See `useCharacterPick`. */
 const interactiveArea = useTemplateRef<InstanceType<typeof InteractiveArea>>('interactive-area')
 </script>
@@ -107,10 +103,7 @@ const interactiveArea = useTemplateRef<InstanceType<typeof InteractiveArea>>('in
     >
       <!-- header -->
       <div :class="['w-full gap-2 px-0 py-1 md:px-3 md:py-3']">
-        <Header
-          :class="['hidden md:flex']"
-          :announcements-client="!isMobile && announcementsEnabled ? 'web' : undefined"
-        />
+        <Header :class="['hidden md:flex']" />
       </div>
       <!-- page -->
       <div :class="['relative min-h-0 flex flex-1 flex-row <md:flex-col']">
@@ -160,7 +153,6 @@ const interactiveArea = useTemplateRef<InstanceType<typeof InteractiveArea>>('in
     <Teleport to="body">
       <MobileInteractiveArea
         v-if="isMobile"
-        :announcements-client="announcementsEnabled ? 'web' : undefined"
         @settings-open="handleSettingsOpen"
         @stage-viewport-change="stageViewport = $event"
       />

@@ -1,4 +1,4 @@
-import type { OAuthProvider } from '@proj-airi/stage-ui/libs/auth'
+import type { OAuthProvider } from '@proj-airi/stage-ui/components/auth/providers'
 
 import { getAuthClient } from './auth-client'
 import { extractAuthError } from './auth-fetch'

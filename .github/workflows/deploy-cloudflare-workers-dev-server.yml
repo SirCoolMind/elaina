@@ -52,8 +52,6 @@ jobs:
           S3_ENDPOINT: ${{ secrets.S3_ENDPOINT }}
           S3_REGION: ${{ secrets.S3_REGION }}
           WARP_DRIVE_PUBLIC_BASE: ${{ secrets.WARP_DRIVE_PUBLIC_BASE }}
-          VITE_AUTH_MODE: 'bff'
-          VITE_SERVER_URL: 'https://api-dev.airi.build'
 
       - name: Wrangler Upload
         id: wrangler-versions-upload

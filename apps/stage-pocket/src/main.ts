@@ -13,7 +13,6 @@ import { settingsSearchModules } from '@proj-airi/stage-pages/settings-search'
 import { isEnvTruthy } from '@proj-airi/stage-shared'
 import { bootstrapClientStorage, registerProfileReloadHandler } from '@proj-airi/stage-shared/storage'
 import { trackButtonPlugin } from '@proj-airi/stage-ui/directives/track-button'
-import { browserAuthorizationHandler, registerAuthorizationHandler } from '@proj-airi/stage-ui/libs/auth'
 import { registerFeatureFlagClientVersionProvider } from '@proj-airi/stage-ui/libs/feature-flags'
 import { setupSynced } from '@proj-airi/stage-ui/libs/pinia'
 import { settingsSearch } from '@proj-airi/stage-ui/libs/settings-search'
@@ -26,9 +25,7 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
-import { installDeepLinks } from './modules/deep-links'
 import { i18n } from './modules/i18n'
-import { WebAuthentication } from './modules/web-authentication'
 
 import '@proj-airi/font-cjkfonts-allseto/index.css'
 import '@proj-airi/font-xiaolai/index.css'
@@ -46,20 +43,6 @@ if (Capacitor.isNativePlatform()) {
       console.warn('Failed to hide the iOS keyboard accessory bar:', errorMessageFrom(error))
     })
   }
-
-  registerAuthorizationHandler(async ({ authorizationUrl, provider }) => {
-    const url = new URL(authorizationUrl)
-    if (provider)
-      url.searchParams.set('provider', provider)
-
-    return await WebAuthentication.authenticate({
-      callbackScheme: 'ai.moeru.airi-pocket',
-      url: url.toString(),
-    })
-  })
-}
-else {
-  registerAuthorizationHandler(browserAuthorizationHandler)
 }
 
 // The settings search lists only what these modules hold. Each module decides at runtime whether it is on.
@@ -89,8 +72,6 @@ router.afterEach(() => {
 window.addEventListener('unhandledrejection', (event) => {
   console.warn('Unhandled rejection:', event.reason)
 })
-
-installDeepLinks(router)
 
 async function bootstrap() {
   registerProfileReloadHandler(() => window.location.reload())

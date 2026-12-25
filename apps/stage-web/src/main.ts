@@ -11,9 +11,7 @@ import { isEnvTruthy } from '@proj-airi/stage-shared'
 import { bootstrapClientStorage, registerProfileReloadHandler } from '@proj-airi/stage-shared/storage'
 import { pushToTalkTriggerKey } from '@proj-airi/stage-ui/composables/push-to-talk-trigger'
 import { trackButtonPlugin } from '@proj-airi/stage-ui/directives/track-button'
-import { browserAuthorizationHandler, registerAuthorizationHandler, registerAuthSessionBackend } from '@proj-airi/stage-ui/libs/auth'
 import { piniaPluginTracing, setupSynced } from '@proj-airi/stage-ui/libs/pinia'
-import { IS_WEB_BFF_AUTH } from '@proj-airi/stage-ui/libs/server'
 import { settingsSearch } from '@proj-airi/stage-ui/libs/settings-search'
 import { useMediaQuery } from '@vueuse/core'
 import { MotionPlugin } from '@vueuse/motion'
@@ -25,7 +23,6 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
-import { createWebBffAuthBackend } from './libs/web-bff-auth-backend'
 import { i18n } from './modules/i18n'
 
 import '@proj-airi/font-cjkfonts-allseto/index.css'
@@ -35,12 +32,6 @@ import 'splitpanes/dist/splitpanes.css'
 import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
-
-const useWebBffAuth = IS_WEB_BFF_AUTH && !isEnvTruthy(import.meta.env.VITE_APP_TARGET_HUGGINGFACE_SPACE)
-if (useWebBffAuth)
-  registerAuthSessionBackend(createWebBffAuthBackend())
-else
-  registerAuthorizationHandler(browserAuthorizationHandler)
 
 // The settings search lists only what these modules hold. Each module decides at runtime whether it is on.
 for (const [name, source] of Object.entries({
