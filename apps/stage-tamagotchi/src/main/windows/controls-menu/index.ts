@@ -197,6 +197,11 @@ export function setupControlsMenuWindowManager(params: {
       menuZoom: window.webContents.getZoomFactor(),
       workAreaOf: rectangle => screen.getDisplayMatching(rectangle).workArea,
     })
+    // On Windows and Linux, all windows on top share one level, so the window that was raised last covers the menu and
+    // takes its clicks. An owned window always stays in front of its owner. On macOS the relative level does this, and
+    // a child window there also moves with its parent.
+    if (!isMacOS && window.getParentWindow() !== mainWindow)
+      window.setParentWindow(mainWindow)
     window.setBounds(placement.bounds)
     await windowPage.show({ ...request, anchor: placement.anchor })
 
@@ -206,6 +211,9 @@ export function setupControlsMenuWindowManager(params: {
     const next = Promise.withResolvers<ControlsMenuAction | undefined>()
     answer = next
     focusWindow(window)
+    // A window that shows without focus keeps its place in the order, below the main window. This does not take the focus.
+    if (!isMacOS)
+      window.moveTop()
     return next.promise
   }
 
