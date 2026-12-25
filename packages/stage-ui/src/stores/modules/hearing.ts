@@ -377,10 +377,10 @@ export const useHearingStore = defineStore('hearing-store', () => {
   const autoSendEnabled = useProfileSetting<boolean>('hearing.auto-send-enabled', false, persistenceOptions)
   const autoSendDelay = useProfileSetting<number>('hearing.auto-send-delay', 2000, persistenceOptions) // Default 2 seconds
   const confidenceThreshold = useProfileSetting<number>('hearing.confidence-threshold', CONFIDENCE_THRESHOLD_DISABLED, persistenceOptions)
-  // Rephrasing sends transcripts to a chat model. Voice input already sends them to that model, so it is on by default.
-  const rephraseEnabled = useProfileSetting<boolean>('hearing.rephrase-enabled', true, persistenceOptions)
-  // A chat model reads paused transcripts and ends finished messages before the silence limit.
-  const endJudgeEnabled = useProfileSetting<boolean>('hearing.end-judge-enabled', true, persistenceOptions)
+  // Rephrasing waits for the chat model before the message is sent. A slow model then delays every answer, so it is off by default.
+  const rephraseEnabled = useProfileSetting<boolean>('hearing.rephrase-enabled', false, persistenceOptions)
+  // A chat model reads paused transcripts and ends finished messages before the silence limit. It is off by default for the same reason.
+  const endJudgeEnabled = useProfileSetting<boolean>('hearing.end-judge-enabled', false, persistenceOptions)
   // Speaker recognition compares each voice input with the saved voiceprint and traces the score. It changes no input.
   const speakerRecognitionEnabled = useProfileSetting<boolean>('hearing.speaker-recognition-enabled', false, persistenceOptions)
   // An empty provider uses the chat model of the consciousness module.

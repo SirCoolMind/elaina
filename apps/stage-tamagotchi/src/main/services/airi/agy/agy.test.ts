@@ -1,6 +1,10 @@
 import type { AgyAskInput, AgyMessage } from '@proj-airi/stage-shared/agy'
 
-import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
+import type { AgyProcess, AgyProcessOptions } from './process'
+
+import process from 'node:process'
+
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -11,13 +15,32 @@ import { askArguments, parseModels, parseReply } from './cli'
 import { AgyHistory, newMessages } from './history'
 import { argumentLength, composeInstructions, composePrompt, MAX_PROMPT_LENGTH, signatureOf } from './prompt'
 
-const mocks = vi.hoisted(() => ({ ask: vi.fn() }))
+/** `ask` acts as the CLI for one-off requests and for the messages of an open process. */
+const mocks = vi.hoisted(() => ({ ask: vi.fn(), opened: [] as Array<{ closed: boolean }> }))
 
 vi.mock('electron', () => ({ app: { getPath: () => tmpdir() } }))
 vi.mock('./cli', async importOriginal => ({
   ...await importOriginal<typeof import('./cli')>(),
   ask: mocks.ask,
   locateAgy: async () => 'agy.exe',
+}))
+
+vi.mock('./process', async importOriginal => ({
+  ...await importOriginal<typeof import('./process')>(),
+  openAgyProcess: (path: string, options: AgyProcessOptions): AgyProcess => {
+    const state = { closed: false, conversationId: options.conversationId }
+    mocks.opened.push(state)
+    return {
+      get conversationId() { return state.conversationId },
+      get ended() { return state.closed },
+      ask: async (prompt, { signal, onText }) => {
+        const reply = await mocks.ask(path, { ...options, conversationId: state.conversationId, prompt, signal, onText })
+        state.conversationId = reply.conversationId
+        return reply
+      },
+      close: () => state.closed = true,
+    }
+  },
 }))
 
 const user = (text: string) => ({ role: 'user' as const, text })
@@ -97,9 +120,34 @@ describe('agy conversations', () => {
     directory = await mkdtemp(join(tmpdir(), 'airi-agy-'))
     service = new AgyService(directory)
     mocks.ask.mockReset()
+    mocks.opened.length = 0
     mocks.ask.mockResolvedValue({ text: 'hi', conversationId: 'c1' })
   })
-  afterEach(() => rm(directory, { recursive: true, force: true }))
+  afterEach(async () => {
+    await service.dispose()
+    await rm(directory, { recursive: true, force: true })
+  })
+
+  it('keeps the process open for the next message, and opens another one for a new model', async () => {
+    await service.ask(request({}))
+    const messages = [user('hello'), assistant('hi'), user('next')]
+    await service.ask(request({ messages }))
+    expect(mocks.opened).toHaveLength(1)
+    await service.ask(request({ model: 'm2', messages: [...messages, assistant('hi'), user('more')] }))
+    expect(mocks.opened.map(entry => entry.closed)).toEqual([true, false])
+    expect(mocks.ask.mock.calls[2][1]).toMatchObject({ conversationId: 'c1', model: 'm2' })
+  })
+
+  it('hands over the words while they arrive', async () => {
+    mocks.ask.mockImplementation(async (_path, { onText }: { onText: (text: string) => void }) => {
+      onText('Hel')
+      onText('lo.')
+      return { text: 'Hello.', conversationId: 'c1' }
+    })
+    const words: string[] = []
+    expect((await service.ask(request({}), text => words.push(text))).text).toBe('Hello.')
+    expect(words).toEqual(['Hel', 'lo.'])
+  })
 
   it('resumes with only the new message', async () => {
     await service.ask(request({}))
@@ -208,7 +256,9 @@ describe('agy conversations', () => {
       const second = await service.ask(request({ tools, messages: [user('hello'), assistant(''), result] }))
       expect(JSON.parse(second.text)).toEqual([{ type: 'text', text: 'Rain' }, { type: 'image', mimeType: 'image/jpeg', data: 'QUJD' }])
       expect(mocks.ask).toHaveBeenCalledTimes(1)
-      // The address stops with the turn, and the picture does not reach the disk.
+      // The address stops with the process, and the picture does not reach the disk.
+      expect((await post(url, 'tools/list')).status).toBe(200)
+      await service.dispose()
       expect((await post(url, 'tools/list')).status).toBe(404)
       expect(await readFile(join(directory, 'assistant_history.json'), 'utf8')).not.toContain('data:image')
     })
@@ -233,10 +283,63 @@ describe('agy conversations', () => {
       const { permissions } = JSON.parse(await readFile(settingsPath, 'utf8'))
       expect(permissions.allow).toEqual(['mcp(airi/*)'])
       expect(permissions.deny).toContain('command(*)')
+      await service.dispose()
       await expect(serverUrl(cwd)).rejects.toThrow()
 
       await service.ask(request({ sessionId: 's2' }))
       expect(JSON.parse(await readFile(mocks.ask.mock.calls[1][1].settingsPath, 'utf8')).permissions.deny).toContain('mcp(*)')
     })
+  })
+})
+
+describe('agy process', () => {
+  /** A stand-in for the CLI that answers each line, and fails for the word "fail". */
+  const script = `
+    const out = value => process.stdout.write(JSON.stringify(value) + '\\n')
+    out({ event: 'init' })
+    require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+      const text = JSON.parse(line).message.content
+      if (text === 'wait')
+        return
+      if (text === 'fail') {
+        out({ event: 'result', result: { status: 'ERROR', error: 'quota reached' } })
+        return process.exit(1)
+      }
+      out({ event: 'step_update', step_update: { step_type: 'user_input' } })
+      out({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: 'Où ' } })
+      out({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: text } })
+      out({ event: 'result', result: { status: 'SUCCESS', response: 'Où ' + text, conversation_id: 'c9' } })
+    })`
+  let directory: string
+  beforeEach(async () => {
+    directory = await mkdtemp(join(tmpdir(), 'airi-agy-'))
+    await writeFile(join(directory, 'cli.cjs'), script)
+  })
+  afterEach(() => rm(directory, { recursive: true, force: true, maxRetries: 5 }))
+
+  async function open() {
+    const { openAgyProcess } = await vi.importActual<typeof import('./process')>('./process')
+    // Node ignores the arguments of the CLI after the script.
+    return openAgyProcess(process.execPath, { cwd: directory, settingsPath: 'p.json' }, [join(directory, 'cli.cjs')])
+  }
+  const options = (onText = (_: string) => {}) => ({ signal: new AbortController().signal, onText })
+
+  it('answers several messages and streams each one', async () => {
+    const cli = await open()
+    const words: string[] = []
+    expect(await cli.ask('un', options(text => words.push(text)))).toMatchObject({ text: 'Où un', conversationId: 'c9' })
+    expect(await cli.ask('deux', options())).toMatchObject({ text: 'Où deux' })
+    expect(words).toEqual(['Où ', 'un'])
+    await expect(cli.ask('fail', options())).rejects.toThrow('quota reached')
+    expect(cli.ended).toBe(true)
+  })
+
+  it('ends when the user stops the answer', async () => {
+    const cli = await open()
+    const controller = new AbortController()
+    const reply = cli.ask('wait', { signal: controller.signal, onText: () => {} })
+    controller.abort(new Error('stopped'))
+    await expect(reply).rejects.toThrow('stopped')
+    await expect(cli.ask('un', options())).rejects.toThrow('closed')
   })
 })

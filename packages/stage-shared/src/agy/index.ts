@@ -46,6 +46,8 @@ export interface AgyAskResult {
   usage?: { inputTokens: number, outputTokens: number }
 }
 
+export type AgyAskChunk = { delta: string } | { result: AgyAskResult } | { error: string }
+
 export interface AgyModel {
   id: string
   name: string
@@ -63,7 +65,8 @@ export interface AgyStatus {
 export const agyGetStatus = defineInvokeEventa<AgyStatus>('eventa:invoke:electron:agy:get-status')
 /** Opens a visible terminal window where the user signs in to the CLI. */
 export const agyOpenLogin = defineInvokeEventa<void>('eventa:invoke:electron:agy:open-login')
-export const agyAsk = defineInvokeEventa<AgyAskResult, AgyAskInput>('eventa:invoke:electron:agy:ask')
+/** Streams the words while the model writes them. The last chunk has the result or the error. */
+export const agyAsk = defineInvokeEventa<AgyAskChunk, AgyAskInput>('eventa:invoke:electron:agy:ask')
 export const agyCancel = defineInvokeEventa<void, { requestId: string }>('eventa:invoke:electron:agy:cancel')
 /** Deletes the saved copies of chat sessions that the user deleted. */
 export const agyForgetSessions = defineInvokeEventa<void, { sessionIds: string[] }>('eventa:invoke:electron:agy:forget-sessions')

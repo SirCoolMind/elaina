@@ -1,4 +1,4 @@
-import { defineInvoke } from '@moeru/eventa'
+import { defineInvoke, defineStreamInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
 import { errorMessageFrom } from '@moeru/std'
 import { isElectronWindow, isStageTamagotchi } from '@proj-airi/stage-shared'
@@ -14,7 +14,7 @@ function connect() {
     throw new Error('Google Antigravity CLI needs the desktop app.')
   const { context } = createContext(window.electron.ipcRenderer)
   return {
-    ask: defineInvoke(context, agyAsk),
+    ask: defineStreamInvoke(context, agyAsk),
     cancel: defineInvoke(context, agyCancel),
     forgetSessions: defineInvoke(context, agyForgetSessions),
     getStatus: defineInvoke(context, agyGetStatus),

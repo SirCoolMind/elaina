@@ -24,22 +24,22 @@ async function fetchFromAgy(request: Request): Promise<Response> {
   request.signal.throwIfAborted()
   request.signal.addEventListener('abort', cancel, { once: true })
   try {
-    const result = await client.ask({
+    const chunks = client.ask({
       ...toAgyRequest(body),
       requestId,
       sessionId: request.headers.get(AIRI_CHAT_SESSION_ID_HEADER) ?? undefined,
       model: body.model === AGY_DEFAULT_MODEL ? undefined : body.model,
     })
+    // The signal still cancels the CLI while the body streams. After the end, a cancel finds no request.
+    const response = await toChatCompletionsResponse(body, chunks)
     request.signal.throwIfAborted()
-    return toChatCompletionsResponse(body, result)
+    return response
   }
   catch (error) {
+    request.signal.removeEventListener('abort', cancel)
     request.signal.throwIfAborted()
     // The CLI already ran, so a status that asks for a retry would only run it again.
     return Response.json({ error: { message: errorMessageFrom(error) ?? 'The agy CLI failed.' } }, { status: 400 })
-  }
-  finally {
-    request.signal.removeEventListener('abort', cancel)
   }
 }
 

@@ -1,3 +1,5 @@
+import type { AgyAskChunk } from '@proj-airi/stage-shared/agy'
+
 import type { WireRequest } from './chat-completions'
 
 import { describe, expect, it } from 'vitest'
@@ -17,7 +19,16 @@ const request: WireRequest = {
   tools: [{ function: { name: 'save', description: 'Save a fact.', parameters: { type: 'object', properties: { call_summary: { type: 'string' }, fact: { type: 'string' } }, required: ['call_summary', 'fact'] } } }, { function: { name: 'builtIn_drawCard' } }],
 }
 
+async function* stream(...chunks: AgyAskChunk[]) {
+  yield* chunks
+}
+
 describe('agy chat completions', () => {
+  it('sends a reply that came without a stream, and rejects an early error', async () => {
+    expect(await (await toChatCompletionsResponse(request, stream({ result: { text: 'Hello' } }))).text()).toContain('"content":"Hello"')
+    await expect(toChatCompletionsResponse(request, stream({ error: 'quota reached' }))).rejects.toThrow('quota reached')
+  })
+
   it('translates messages, tool calls, and tools', () => {
     expect(toAgyRequest(request)).toEqual({
       system: 'You are AIRI.',
@@ -31,17 +42,17 @@ describe('agy chat completions', () => {
   })
 
   it('streams words, then calls, then the finish reason', async () => {
-    const response = toChatCompletionsResponse(request, { text: 'Ok', calls: [{ id: 'agy_1', name: 'save', arguments: '{}' }] })
+    const response = await toChatCompletionsResponse(request, stream({ delta: 'O' }, { delta: 'k' }, { result: { text: 'Ok', calls: [{ id: 'agy_1', name: 'save', arguments: '{}' }] } }))
     const events = (await response.text()).trim().split('\n\n').map(line => line.replace('data: ', ''))
     expect(events.at(-1)).toBe('[DONE]')
     const chunks = events.slice(0, -1).map(event => JSON.parse(event))
-    expect(chunks[0].choices[0].delta.content).toBe('Ok')
-    expect(chunks[1].choices[0].delta.tool_calls[0].function.name).toBe('save')
-    expect(chunks[2].choices[0].finish_reason).toBe('tool_calls')
+    expect(chunks.slice(0, 2).map(chunk => chunk.choices[0].delta.content)).toEqual(['O', 'k'])
+    expect(chunks[2].choices[0].delta.tool_calls[0].function.name).toBe('save')
+    expect(chunks[3].choices[0].finish_reason).toBe('tool_calls')
   })
 
   it('answers a request without a stream with one JSON body', async () => {
-    const body = await toChatCompletionsResponse({ ...request, stream: false }, { text: 'Hello' }).json()
+    const body = await (await toChatCompletionsResponse({ ...request, stream: false }, stream({ delta: 'Hello' }, { result: { text: 'Hello' } }))).json()
     expect(body.choices[0].message.content).toBe('Hello')
   })
 })

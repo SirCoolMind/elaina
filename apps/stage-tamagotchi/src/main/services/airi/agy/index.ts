@@ -1,7 +1,9 @@
 import type { createContext } from '@moeru/eventa/adapters/electron/main'
-import type { AgyAskInput, AgyAskResult, AgyMessage, AgyStatus } from '@proj-airi/stage-shared/agy'
+import type { AgyAskChunk, AgyAskInput, AgyAskResult, AgyMessage, AgyStatus } from '@proj-airi/stage-shared/agy'
 
 import type { AgyReply } from './cli'
+import type { AgyProcess } from './process'
+import type { TurnTools } from './tool-server'
 
 import process from 'node:process'
 
@@ -10,19 +12,22 @@ import { mkdir, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { useLogg } from '@guiiai/logg'
-import { defineInvokeHandler } from '@moeru/eventa'
+import { defineInvokeHandler, defineStreamInvokeHandler, toStreamHandler } from '@moeru/eventa'
 import { errorMessageFrom } from '@moeru/std'
 import { agyAsk, agyCancel, agyForgetSessions, agyGetStatus, agyOpenLogin } from '@proj-airi/stage-shared/agy'
 import { app } from 'electron'
 
 import { ask, isMissingConversation, isSignedIn, listModels, locateAgy, openLogin } from './cli'
 import { AgyHistory, newMessages } from './history'
+import { openAgyProcess } from './process'
 import { composeInstructions, composePrompt } from './prompt'
 import { AgyToolServer } from './tool-server'
 import { AgyTurn } from './turn'
 
 /** The permissions of the tools that the CLI brings itself. The character must not reach files, commands, or the web with them. */
 const BUILT_IN_TOOLS = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)']
+/** A process without messages ends after this time, because it holds memory. */
+const IDLE_LIMIT_MS = 15 * 60_000
 const NOT_INSTALLED = 'The Antigravity CLI (agy.exe) is not installed.'
 
 function hashOf(text: string): string {
@@ -34,11 +39,24 @@ function trailingToolResults(messages: AgyMessage[]): AgyMessage[] {
   return messages.slice(messages.findLastIndex(message => message.role !== 'tool') + 1)
 }
 
+/** An open CLI process with the tools that it knows. */
+interface Host {
+  /** The session, the model, and the tools. A change of one needs a new process. */
+  key: string
+  process: AgyProcess
+  /** The turn that receives the tool calls. */
+  turn?: AgyTurn
+  close: () => Promise<void>
+}
+
+type OnText = (text: string) => void
+
 /**
  * Answers chat requests with the official Antigravity CLI of the user.
  *
  * The CLI owns the account. This service only starts the program and reads its output, and never reads credentials.
  * Each chat session continues one CLI conversation, so a turn sends only the messages that the CLI does not know.
+ * The process of the newest chat stays open, so the next answer starts sooner. A one-off request has its own process.
  * The CLI calls the tools of the app through MCP. Its own file, command, and web tools are off.
  */
 export class AgyService {
@@ -50,7 +68,11 @@ export class AgyService {
   private readonly open = new Set<AgyTurn>()
   /** The open turn of each session. A session runs one turn at a time, because its turns share one CLI conversation. */
   private readonly sessions = new Map<string, AgyTurn>()
+  /** What receives the words of each turn. Each request of a turn sets its own. */
+  private readonly readers = new Map<AgyTurn, OnText>()
   private readonly history: AgyHistory
+  private host: Host | undefined
+  private idle: NodeJS.Timeout | undefined
 
   constructor(private readonly dataDirectory: string) {
     this.history = new AgyHistory(join(dataDirectory, 'assistant_history.json'))
@@ -83,15 +105,29 @@ export class AgyService {
     this.running.get(requestId)?.cancel()
   }
 
+  /** Ends the open process. */
+  async dispose(): Promise<void> {
+    clearTimeout(this.idle)
+    const host = this.host
+    this.host = undefined
+    await host?.close()
+  }
+
   async forget(sessionIds: string[]): Promise<void> {
     await this.history.remove(sessionIds)
   }
 
-  async ask(input: AgyAskInput): Promise<AgyAskResult> {
+  async ask(input: AgyAskInput, onText: OnText = () => {}): Promise<AgyAskResult> {
     const results = trailingToolResults(input.messages)
     const paused = [...this.open].find(turn => results.some(result => turn.awaits(result.toolCallId)))
     const turn = paused ?? new AgyTurn()
     this.running.set(input.requestId, turn)
+    // The words of this request only. A turn with tools has one request before and one after each call.
+    let text = ''
+    this.readers.set(turn, (delta) => {
+      text += delta
+      onText(delta)
+    })
     try {
       if (paused)
         paused.resume(results)
@@ -99,13 +135,16 @@ export class AgyService {
         await this.start(turn, input)
       const step = await turn.next()
       if ('call' in step)
-        return { text: '', calls: [step.call] }
+        return { text, calls: [step.call] }
       turn.signal.throwIfAborted()
-      await this.remember(input, step.reply)
-      return { text: step.reply.text, model: step.reply.model ?? input.model, usage: step.reply.usage }
+      const reply = { ...step.reply, text: text.trim() || step.reply.text }
+      await this.remember(input, reply)
+      return { text: text || reply.text, model: step.reply.model ?? input.model, usage: step.reply.usage }
     }
     finally {
       this.running.delete(input.requestId)
+      if (turn.ended)
+        this.readers.delete(turn)
     }
   }
 
@@ -133,10 +172,15 @@ export class AgyService {
     }
     try {
       const path = await this.requirePath()
-      const workspace = await this.openWorkspace(turn, input)
+      if (sessionId) {
+        turn.start(signal => this.converse(path, sessionId, input, turn, signal), end)
+        return
+      }
+      const workspace = await this.openWorkspace(input, (tool, args) => turn.call(tool, args))
       release = workspace.close
       turn.signal.throwIfAborted()
-      turn.start(signal => this.run(path, input, { ...workspace.options, signal }), end)
+      const prompt = composePrompt({ instructions: composeInstructions(input.system, input.tools), messages: input.messages })
+      turn.start(signal => ask(path, { ...workspace.options, prompt, model: input.model, signal }), end)
     }
     catch (error) {
       await end()
@@ -145,10 +189,10 @@ export class AgyService {
   }
 
   /**
-   * Prepares the directory where the CLI runs. It is empty except for the tools and the permissions of this turn, so the
+   * Prepares the directory where the CLI runs. It is empty except for the tools and the permissions of this process, so the
    * files and the rules of other projects stay out of the conversation.
    */
-  private async openWorkspace(turn: AgyTurn, input: AgyAskInput) {
+  private async openWorkspace(input: AgyAskInput, call: TurnTools['call']) {
     const name = createHash('sha256').update(input.sessionId ?? randomUUID()).digest('hex').slice(0, 16)
     const cwd = join(this.dataDirectory, 'agy-workspace', name)
     const settingsPath = join(cwd, 'permissions.json')
@@ -156,37 +200,79 @@ export class AgyService {
     await mkdir(join(cwd, '.agents'), { recursive: true })
     const hasTools = input.tools.length > 0
     await writeFile(settingsPath, JSON.stringify({ permissions: { allow: hasTools ? ['mcp(airi/*)'] : [], deny: hasTools ? BUILT_IN_TOOLS : [...BUILT_IN_TOOLS, 'mcp(*)'] } }))
-    const server = hasTools ? await this.tools.open({ tools: input.tools, call: (tool, args) => turn.call(tool, args) }) : undefined
+    const server = hasTools ? await this.tools.open({ tools: input.tools, call }) : undefined
     if (server)
       await writeFile(mcpPath, JSON.stringify({ mcpServers: { airi: { serverUrl: server.url, timeoutSeconds: 3600 } } }))
     return {
       options: { cwd, settingsPath },
       close: async () => {
         server?.close()
-        // A later turn of the session writes its own files, and the CLI can hold the directory for a moment.
+        // The CLI can hold the directory for a moment.
         if (!input.sessionId)
           await rm(cwd, { recursive: true, force: true, maxRetries: 3 }).catch(() => {})
-        else if (!this.sessions.has(input.sessionId))
+        else
           await rm(mcpPath, { force: true }).catch(() => {})
       },
     }
   }
 
-  private async run(path: string, input: AgyAskInput, options: { cwd: string, settingsPath: string, signal: AbortSignal }): Promise<AgyReply> {
-    const instructions = composeInstructions(input.system, input.tools)
-    const thread = input.sessionId ? await this.history.get(input.sessionId) : undefined
-    const added = thread?.conversation_id ? newMessages(thread.messages, input.messages) : undefined
-    const startNew = () => ask(path, { ...options, prompt: composePrompt({ instructions, messages: input.messages }), model: input.model })
+  /** Returns the open process when it fits this request. Otherwise it ends that process and starts another one. */
+  private async openHost(path: string, input: AgyAskInput, conversationId: string | undefined, turn: AgyTurn): Promise<Host> {
+    const key = hashOf(JSON.stringify([input.sessionId, input.model, input.tools]))
+    const current = this.host
+    if (current && !current.process.ended && current.key === key && conversationId && current.process.conversationId === conversationId) {
+      clearTimeout(this.idle)
+      current.turn = turn
+      return current
+    }
+    await this.dispose()
+    const host: Partial<Host> = { key, turn }
+    const workspace = await this.openWorkspace(input, (tool, args) => {
+      if (!host.turn)
+        throw new Error('No message waits for this tool.')
+      return host.turn.call(tool, args)
+    })
+    const process = openAgyProcess(path, { ...workspace.options, model: input.model, conversationId })
+    this.host = Object.assign(host, {
+      process,
+      close: async () => {
+        process.close()
+        await workspace.close()
+      },
+    }) as Host
+    return this.host
+  }
 
+  private async converse(path: string, sessionId: string, input: AgyAskInput, turn: AgyTurn, signal: AbortSignal): Promise<AgyReply> {
+    const instructions = composeInstructions(input.system, input.tools)
+    const thread = await this.history.get(sessionId)
+    const added = thread?.conversation_id ? newMessages(thread.messages, input.messages) : undefined
     const startedAt = performance.now()
+    const send = async (conversationId: string | undefined, prompt: string) => {
+      const host = await this.openHost(path, input, conversationId, turn)
+      try {
+        const reply = await host.process.ask(prompt, { signal, onText: delta => this.readers.get(turn)?.(delta) })
+        return { ...reply, conversationId: reply.conversationId ?? host.process.conversationId }
+      }
+      finally {
+        if (host.turn === turn)
+          host.turn = undefined
+        if (this.host === host) {
+          clearTimeout(this.idle)
+          this.idle = setTimeout(() => void this.dispose(), IDLE_LIMIT_MS)
+          this.idle.unref()
+        }
+      }
+    }
+    const startNew = () => send(undefined, composePrompt({ instructions, messages: input.messages }))
+
     let reply: AgyReply
     if (thread?.conversation_id && added) {
-      const prompt = composePrompt({
-        instructions: thread.instructions_hash === hashOf(instructions) ? undefined : instructions,
-        messages: added,
-      })
       try {
-        reply = await ask(path, { ...options, prompt, conversationId: thread.conversation_id, model: input.model })
+        reply = await send(thread.conversation_id, composePrompt({
+          instructions: thread.instructions_hash === hashOf(instructions) ? undefined : instructions,
+          messages: added,
+        }))
       }
       catch (error) {
         if (!isMissingConversation(error))
@@ -199,6 +285,8 @@ export class AgyService {
     else {
       reply = await startNew()
     }
+    if (!reply.text)
+      throw new Error('The agy CLI returned an empty reply.')
     this.log.withFields({ resumed: reply.conversationId === thread?.conversation_id, seconds: Math.round((performance.now() - startedAt) / 1000) }).log('The CLI replied.')
     return reply
   }
@@ -225,7 +313,15 @@ export function setupAgy(context: ReturnType<typeof createContext>['context']) {
   const service = new AgyService(join(process.env.LOCALAPPDATA ?? app.getPath('userData'), 'airi'))
   defineInvokeHandler(context, agyGetStatus, () => service.status())
   defineInvokeHandler(context, agyOpenLogin, () => service.login())
-  defineInvokeHandler(context, agyAsk, input => service.ask(input))
+  defineStreamInvokeHandler(context, agyAsk, toStreamHandler<AgyAskInput, AgyAskChunk>(async ({ payload, emit }) => {
+    try {
+      emit({ result: await service.ask(payload, delta => emit({ delta })) })
+    }
+    catch (error) {
+      emit({ error: errorMessageFrom(error) ?? 'The agy CLI failed.' })
+    }
+  }))
+  app.once('before-quit', () => void service.dispose())
   defineInvokeHandler(context, agyCancel, ({ requestId }) => service.cancel(requestId))
   defineInvokeHandler(context, agyForgetSessions, ({ sessionIds }) => service.forget(sessionIds))
 }

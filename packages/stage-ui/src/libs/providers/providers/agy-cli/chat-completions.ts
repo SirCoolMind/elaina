@@ -1,4 +1,4 @@
-import type { AgyAskInput, AgyAskResult, AgyMessage, AgyTool } from '@proj-airi/stage-shared/agy'
+import type { AgyAskChunk, AgyAskInput, AgyAskResult, AgyMessage, AgyTool } from '@proj-airi/stage-shared/agy'
 
 interface WireToolCall {
   id: string
@@ -90,44 +90,91 @@ export function toAgyRequest(request: WireRequest): Pick<AgyAskInput, 'system' |
   return { system: system.join('\n\n'), messages, tools }
 }
 
-/** Builds the Chat Completions response of a CLI reply: server-sent events for a stream, else one JSON body. */
-export function toChatCompletionsResponse(request: WireRequest, result: AgyAskResult): Response {
-  const { text, calls = [] } = result
-  const toolCalls = calls.map((call, index) => ({
+/**
+ * Builds the Chat Completions response of a CLI reply: server-sent events for a stream, else one JSON body.
+ * It resolves with the first chunk, so an error before the first word rejects and does not start a stream.
+ */
+export async function toChatCompletionsResponse(request: WireRequest, chunks: AsyncIterable<AgyAskChunk>): Promise<Response> {
+  const base = { id: `agy-${crypto.randomUUID()}`, created: Math.floor(Date.now() / 1000), model: request.model }
+  const iterator = readChunks(chunks)
+  if (!request.stream) {
+    for await (const chunk of iterator) {
+      if ('delta' in chunk)
+        continue
+      const toolCalls = toWireCalls(chunk.result)
+      return Response.json({
+        ...base,
+        model: chunk.result.model ?? base.model,
+        object: 'chat.completion',
+        choices: [{ index: 0, finish_reason: toolCalls.length ? 'tool_calls' : 'stop', message: { role: 'assistant', content: chunk.result.text, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) } }],
+        usage: toWireUsage(chunk.result),
+      })
+    }
+    throw new Error('The agy CLI returned no reply.')
+  }
+
+  const encoder = new TextEncoder()
+  const first = await iterator.next()
+  async function* events() {
+    const event = (value: object) => `data: ${JSON.stringify({ ...base, object: 'chat.completion.chunk', ...value })}\n\n`
+    const choice = (delta: object, reason: string | null = null) => event({ choices: [{ index: 0, delta, finish_reason: reason }] })
+    let streamed = false
+    for (let step = first; !step.done; step = await iterator.next()) {
+      if ('delta' in step.value) {
+        yield choice(streamed ? { content: step.value.delta } : { role: 'assistant', content: step.value.delta })
+        streamed = true
+        continue
+      }
+      const { result } = step.value
+      const toolCalls = toWireCalls(result)
+      const usage = toWireUsage(result)
+      if (!streamed)
+        yield choice({ role: 'assistant', content: result.text })
+      for (const call of toolCalls)
+        yield choice({ tool_calls: [call] })
+      yield choice({}, toolCalls.length ? 'tool_calls' : 'stop')
+      if (usage)
+        yield event({ choices: [], usage })
+    }
+    yield 'data: [DONE]\n\n'
+  }
+  const source = events()
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const { done, value } = await source.next()
+      if (done)
+        controller.close()
+      else
+        controller.enqueue(encoder.encode(value))
+    },
+    async cancel() {
+      await source.return(undefined)
+    },
+  })
+  return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
+}
+
+async function* readChunks(chunks: AsyncIterable<AgyAskChunk>) {
+  for await (const chunk of chunks) {
+    if ('error' in chunk)
+      throw new Error(chunk.error)
+    yield chunk
+  }
+}
+
+function toWireCalls(result: AgyAskResult) {
+  return (result.calls ?? []).map((call, index) => ({
     index,
     id: call.id,
     type: 'function' as const,
     function: { name: call.name, arguments: call.arguments },
   }))
-  const id = `agy-${crypto.randomUUID()}`
-  const base = { id, created: Math.floor(Date.now() / 1000), model: result.model ?? request.model }
-  const finishReason = toolCalls.length ? 'tool_calls' : 'stop'
-  const usage = result.usage && {
-    prompt_tokens: result.usage.inputTokens,
-    completion_tokens: result.usage.outputTokens,
-    total_tokens: result.usage.inputTokens + result.usage.outputTokens,
-  }
+}
 
-  if (!request.stream) {
-    return Response.json({
-      ...base,
-      object: 'chat.completion',
-      choices: [{ index: 0, finish_reason: finishReason, message: { role: 'assistant', content: text, ...(toolCalls.length ? { tool_calls: toolCalls } : {}) } }],
-      usage,
-    })
+function toWireUsage({ usage }: AgyAskResult) {
+  return usage && {
+    prompt_tokens: usage.inputTokens,
+    completion_tokens: usage.outputTokens,
+    total_tokens: usage.inputTokens + usage.outputTokens,
   }
-
-  const chunk = (delta: object, reason: string | null = null) => ({
-    ...base,
-    object: 'chat.completion.chunk',
-    choices: [{ index: 0, delta, finish_reason: reason }],
-  })
-  const chunks = [
-    chunk({ role: 'assistant', content: text }),
-    ...toolCalls.map(call => chunk({ tool_calls: [call] })),
-    chunk({}, finishReason),
-    ...(usage ? [{ ...base, object: 'chat.completion.chunk', choices: [], usage }] : []),
-  ]
-  const body = `${chunks.map(entry => `data: ${JSON.stringify(entry)}\n\n`).join('')}data: [DONE]\n\n`
-  return new Response(body, { headers: { 'Content-Type': 'text/event-stream' } })
 }
