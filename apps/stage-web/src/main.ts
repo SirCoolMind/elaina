@@ -13,15 +13,8 @@ import { pushToTalkTriggerKey } from '@proj-airi/stage-ui/composables/push-to-ta
 import { trackButtonPlugin } from '@proj-airi/stage-ui/directives/track-button'
 import { browserAuthorizationHandler, registerAuthorizationHandler, registerAuthSessionBackend } from '@proj-airi/stage-ui/libs/auth'
 import { piniaPluginTracing, setupSynced } from '@proj-airi/stage-ui/libs/pinia'
-import {
-  captureErrorReport,
-  configureAnalyticsAdapter,
-  readCachedErrorReportingEnabled,
-  startErrorReporting,
-} from '@proj-airi/stage-ui/libs/product-signals'
 import { IS_WEB_BFF_AUTH } from '@proj-airi/stage-ui/libs/server'
 import { settingsSearch } from '@proj-airi/stage-ui/libs/settings-search'
-import { useSettingsAnalytics } from '@proj-airi/stage-ui/stores/settings/analytics'
 import { useMediaQuery } from '@vueuse/core'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
@@ -43,10 +36,6 @@ import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
 
-configureAnalyticsAdapter(async (options) => {
-  const { loadAnalyticsProviders } = await import('@proj-airi/stage-ui/libs/product-signals/providers')
-  return loadAnalyticsProviders(options)
-})
 const useWebBffAuth = IS_WEB_BFF_AUTH && !isEnvTruthy(import.meta.env.VITE_APP_TARGET_HUGGINGFACE_SPACE)
 if (useWebBffAuth)
   registerAuthSessionBackend(createWebBffAuthBackend())
@@ -86,25 +75,7 @@ async function bootstrap() {
   registerProfileReloadHandler(() => window.location.reload())
 
   const app = createApp(App)
-  let storageReady = false
-  startErrorReporting(
-    app,
-    () => storageReady ? useSettingsAnalytics(pinia).analyticsEnabled : readCachedErrorReportingEnabled(),
-    async (options) => {
-      const { createSentryAdapter } = await import('./modules/sentry')
-      return createSentryAdapter(options)
-    },
-  )
-
-  let profile: Awaited<ReturnType<typeof bootstrapClientStorage>>['profile']
-  try {
-    ({ profile } = await bootstrapClientStorage())
-    storageReady = true
-  }
-  catch (error) {
-    captureErrorReport(error, { phase: 'storage-bootstrap', surface: 'web' })
-    throw error
-  }
+  const { profile } = await bootstrapClientStorage()
 
   const synced = setupSynced({ profileId: profile.id })
   pinia.use(synced.pinia)

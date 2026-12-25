@@ -12,9 +12,6 @@ on:
         type: string
       version:
         type: string
-    secrets:
-      SENTRY_AUTH_TOKEN:
-        required: false
 
 permissions:
   contents: read
@@ -39,8 +36,6 @@ jobs:
             .cache/live2d
           key: desktop-models-${{ hashFiles('apps/stage-tamagotchi/electron.vite.config.ts', 'packages/provider-inference/**/models.ts', 'pnpm-lock.yaml') }}
       - name: Build launcher, main, preload and renderer
-        env:
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
         run: pnpm -F @proj-airi/stage-tamagotchi run build
 
       - name: Record the largest resources

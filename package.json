@@ -112,5 +112,12 @@
   },
   "nano-staged": {
     "*": "moeru-lint --fix"
+  },
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.12.1",
+      "onFail": "download"
+    }
   }
 }

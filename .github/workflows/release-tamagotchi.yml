@@ -123,8 +123,6 @@ jobs:
       bundle-id: ${{ needs.updates.outputs.bundle-release-id }}
       installer-id: ${{ needs.updates.outputs.installer-release-id }}
       version: ${{ needs.updates.outputs.version }}
-    secrets:
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
   # Each group gets its own runner. electron-builder writes package-type into the app it packages.
   linux-packages:
@@ -764,8 +762,6 @@ jobs:
     environment: Release
     env:
       # The same build as the installers of this run, so the channel serves the bundle that they ship.
-      # Uploads source maps to Sentry. The build skips the upload when the secret is absent.
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
       ERGOSPHERE_IT_RELEASE_ID: ${{ needs.updates.outputs.bundle-release-id }}
       ERGOSPHERE_IT_INSTALLER_RELEASE_ID: ${{ needs.updates.outputs.installer-release-id }}
       ERGOSPHERE_IT_VERSION: ${{ needs.updates.outputs.version }}

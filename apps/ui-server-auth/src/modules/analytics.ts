@@ -1,145 +1,23 @@
 /**
- * Provider-neutral analytics for the auth-only SPA (`apps/ui-server-auth`).
+ * Event hooks for the auth pages (`apps/ui-server-auth`).
  *
- * This surface captures anonymous auth-UI milestones such as form completion,
- * sign-in attempts, email verification, and password recovery. Canonical
- * registration facts come from the server as identified `signup_completed`
- * events; the auth SPA intentionally uses `signup_form_completed` so an event
- * emitted before {@link identifyAuthUser} cannot double-count a new user.
- *
- * Unlike the stage apps there is no in-app analytics consent toggle here
- * (the user isn't signed in yet, so there's no settings store to read).
- * Capture posture matches the docs site: the optional provider is enabled by
- * the application entry in configured builds and disclosed via the privacy
- * policy linked on the sign-in page.
+ * This fork contains no analytics provider, so each hook discards its event.
  */
 
 import type { OauthCallbackFailureStage } from '@proj-airi/stage-ui/composables/use-analytics'
-
-import { setErrorReportingUser } from '@proj-airi/stage-ui/libs/product-signals/error-reporting'
 
 /** Login/signup credential kinds shown on the sign-in page. */
 export type AuthMethod = 'email' | 'github' | 'google' | 'steam'
 
 interface CaptureOptions {
-  /**
-   * Set when navigation immediately follows capture. Adapters can select a
-   * transport that survives document unload.
-   */
+  /** Navigation immediately follows the event. */
   beforeNavigation?: boolean
 }
 
-/** Adapter contract installed by an optional analytics provider chunk. */
-export interface AnalyticsAdapter {
-  capture: (event: string, properties: Record<string, unknown>, options?: CaptureOptions) => void
-  identify: (userId: string) => void
-}
+/** Marks the signed-in user for later events. Nothing records it in this fork. */
+export function identifyAuthUser(_userId: string): void {}
 
-type PendingOperation
-  = | { kind: 'capture', event: string, properties: Record<string, unknown>, options?: CaptureOptions }
-    | { kind: 'identify', userId: string }
-
-type LoadState = 'idle' | 'loading' | 'ready' | 'unavailable'
-
-/**
- * Owns optional-adapter loading and guarantees that product-event calls never
- * make core auth UI wait for, or depend on, a provider SDK.
- */
-export class AnalyticsClient {
-  private adapter: AnalyticsAdapter | undefined
-  private loadPromise: Promise<boolean> | undefined
-  private loadState: LoadState = 'idle'
-  private readonly pendingOperations: PendingOperation[] = []
-
-  load(loader: () => Promise<AnalyticsAdapter>): Promise<boolean> {
-    if (this.loadPromise)
-      return this.loadPromise
-
-    this.loadState = 'loading'
-    this.loadPromise = Promise.resolve()
-      .then(loader)
-      .then((adapter) => {
-        this.adapter = adapter
-        this.loadState = 'ready'
-        this.flush()
-        return true
-      })
-      .catch(() => {
-        // Content blockers commonly reject the provider's module request. The
-        // provider is optional, so discard queued telemetry and stay no-op.
-        this.pendingOperations.length = 0
-        this.loadState = 'unavailable'
-        return false
-      })
-
-    return this.loadPromise
-  }
-
-  capture(event: string, properties: Record<string, unknown>, options?: CaptureOptions): void {
-    if (this.adapter) {
-      this.adapter.capture(event, properties, options)
-      return
-    }
-
-    if (this.loadState === 'loading')
-      this.enqueue({ kind: 'capture', event, properties, options })
-  }
-
-  identify(userId: string): void {
-    if (this.adapter) {
-      this.adapter.identify(userId)
-      return
-    }
-
-    if (this.loadState === 'loading')
-      this.enqueue({ kind: 'identify', userId })
-  }
-
-  private enqueue(operation: PendingOperation): void {
-    // A provider may remain slow indefinitely. Bound memory while preserving
-    // the newest auth funnel steps, which are the most useful after recovery.
-    if (this.pendingOperations.length === 100)
-      this.pendingOperations.shift()
-    this.pendingOperations.push(operation)
-  }
-
-  private flush(): void {
-    if (!this.adapter)
-      return
-
-    for (const operation of this.pendingOperations) {
-      if (operation.kind === 'identify')
-        this.adapter.identify(operation.userId)
-      else
-        this.adapter.capture(operation.event, operation.properties, operation.options)
-    }
-    this.pendingOperations.length = 0
-  }
-}
-
-const analytics = new AnalyticsClient()
-
-/**
- * Starts loading the optional provider adapter without exposing its SDK to
- * pages or to the application's static module graph.
- */
-export function loadAnalyticsAdapter(loader: () => Promise<AnalyticsAdapter>): Promise<boolean> {
-  return analytics.load(loader)
-}
-
-/**
- * Merge this browser's anonymous events with the Better Auth user person.
- * `userId` must be the Better Auth `user.id` — the same value the server
- * uses as `distinctId` (see `server/apps/api` product events forwarding).
- */
-export function identifyAuthUser(userId: string): void {
-  analytics.identify(userId)
-  setErrorReportingUser(userId)
-}
-
-function capture(event: string, properties: Record<string, unknown>, options?: CaptureOptions): void {
-  analytics.capture(event, properties, options)
-}
+function capture(_event: string, _properties: Record<string, unknown>, _options?: CaptureOptions): void {}
 
 /** Anonymous email-signup UI milestone; the server owns the registration fact. */
 export function trackSignupFormCompleted(properties: { source: AuthMethod, requires_verification: boolean }): void {

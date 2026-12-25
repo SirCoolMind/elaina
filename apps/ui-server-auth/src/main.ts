@@ -4,8 +4,7 @@ import type { Router, RouteRecordRaw } from 'vue-router'
 import NProgress from 'nprogress'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
-import { getAppDeployment, isEnvTruthy } from '@proj-airi/stage-shared'
-import { startErrorReporting } from '@proj-airi/stage-ui/libs/product-signals/error-reporting'
+import { isEnvTruthy } from '@proj-airi/stage-shared'
 import { MotionPlugin } from '@vueuse/motion'
 import { createPinia } from 'pinia'
 import { setupLayouts } from 'virtual:generated-layouts'
@@ -15,7 +14,6 @@ import { routes } from 'vue-router/auto-routes'
 
 import App from './App.vue'
 
-import { loadAnalyticsAdapter } from './modules/analytics'
 import { AUTH_UI_ROUTER_BASE_PATH } from './modules/auth-ui-base'
 import { i18n } from './modules/i18n'
 
@@ -24,14 +22,6 @@ import '@unocss/reset/tailwind.css'
 import 'vue-sonner/style.css'
 import './styles/main.css'
 import 'uno.css'
-
-// The sign-in pages of a self-hosted auth server stay out of AIRI analytics.
-if (getAppDeployment() === 'hosted') {
-  void loadAnalyticsAdapter(async () => {
-    const { loadAnalyticsProviders } = await import('./modules/analytics-adapters')
-    return loadAnalyticsProviders()
-  })
-}
 
 const pinia = createPinia()
 
@@ -54,11 +44,6 @@ router.afterEach(() => {
 })
 
 const app = createApp(App)
-// The sign-in pages have no settings. Reports follow their analytics posture: on in every build with analytics.
-startErrorReporting(app, () => true, async (options) => {
-  const { createSentryAdapter } = await import('./modules/sentry')
-  return createSentryAdapter(options)
-})
 
 app
   .use(MotionPlugin)

@@ -37,8 +37,6 @@ jobs:
     uses: ./.github/workflows/build-desktop-bundle.yml
     with:
       distribution: steam
-    secrets:
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
 
   build:
     needs: bundle

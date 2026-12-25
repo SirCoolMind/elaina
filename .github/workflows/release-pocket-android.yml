@@ -28,8 +28,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       PRODUCT_NAME: 'AIRI'
-      # Uploads source maps to Sentry. The build skips the upload when the secret is absent.
-      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
     steps:
       - uses: actions/checkout@v6
 

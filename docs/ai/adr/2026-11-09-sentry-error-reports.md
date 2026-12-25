@@ -1,6 +1,6 @@
 # Error reports on Sentry
 
-Status: proposed
+Status: rejected in this fork. This fork sends no error reports and no analytics, and the Sentry and PostHog code is removed.
 
 ## Context
 

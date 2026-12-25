@@ -14,11 +14,6 @@ minimumReleaseAgeExclude:
   # Remove this exception after 2026-11-07T08:45:06Z.
   - '@proj-airi/unplugin-fetch@0.2.6'
   # NOTICE:
-  # Install @sentry/electron 8.6.0 before the release-age delay ends.
-  # @sentry/bundler-plugins 11.28.0 breaks builds with @sentry/node 11.8.0 from @sentry/electron 8.3.0.
-  # Source: https://github.com/getsentry/sentry-javascript/issues/27653
-  # Remove this exception after 2026-12-24T12:44:45Z.
-  - '@sentry/electron@8.6.0'
   # Packages from the AIRI team must always be trusted
   - '@auv-js/*'
   - '@gd-kirie/*'
@@ -223,10 +218,6 @@ catalog:
   '@proj-airi/unplugin-live2d-sdk': ^0.1.7
   '@revenuecat/purchases-js': ^1.84.1
   '@rive-app/canvas-lite': ^2.61.0
-  '@sentry/browser': ^11.28.0
-  '@sentry/bundler-plugins': ^11.28.0
-  '@sentry/capacitor': 4.5.0
-  '@sentry/electron': 8.6.0
   '@sherpaw/asr': 0.3.0
   '@sherpaw/kws': 0.3.0
   '@sherpaw/speaker-diarization': 0.3.0
@@ -395,7 +386,6 @@ catalog:
   pixi-live2d-display: ^0.4.0
   playwright: ^1.66.1
   popmotion: ^11.0.5
-  posthog-js: ^1.467.2
   posthog-node: ^5.74.0
   postprocessing: ^6.39.6
   prismarine-block: ^1.23.0
@@ -512,7 +502,6 @@ allowBuilds:
   '@napi-rs/image': true
   '@openuidev/lang-core': false # Its postinstall only sends install telemetry.
   '@prisma/client': false
-  '@sentry/capacitor': false # Its postinstall only checks the versions of the other Sentry packages.
   better-sqlite3: false
   bufferutil: true
   canvas: true
@@ -523,7 +512,7 @@ allowBuilds:
   es5-ext: true
   esbuild: true
   ffmpeg-static: true
-  isolated-vm: true
+  isolated-vm: false # Only the Minecraft integration loads it, and its build needs Node 24. Set true to run that integration.
   less: true
   msw: true
   node-pty: true

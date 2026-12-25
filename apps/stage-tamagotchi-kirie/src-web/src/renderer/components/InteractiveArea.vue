@@ -30,7 +30,6 @@ import ChatViewportLayout from './chat-viewport-layout.vue'
 
 import { electronOpenSettings } from '../../shared/eventa'
 import { useHearingInputChannel } from '../composables/use-hearing-input-channel'
-import { useHostAuth } from '../host-context/auth'
 import { useToolSelectionStore, widgetToolReferences } from '../stores/tools'
 import { WEATHER_TOOL_NAME } from '../stores/tools/builtin/weather'
 import { weatherToolCallWidget } from './chat-tool-renderers/weather-tool-call-widget'
@@ -99,7 +98,6 @@ const { activeTurns, backgroundTasks } = storeToRefs(chatStore)
 const { windowCharacter, windowCharacterId } = storeToRefs(windowCharacterStore)
 const { activeChatReady: chatReady, activeChatArchived: chatArchived } = storeToRefs(chatStore)
 const openSettings = useHostEventaInvoke(electronOpenSettings)
-const { startLogin } = useHostAuth()
 
 /** Sends a message of the owner with the tools of this chat. The composer and the actions of a reply use it. */
 function sendToChat(payload: ChatSubmitPayload) {
@@ -444,7 +442,6 @@ defineExpose({
         v-if="!chatReady"
         :class="['mx-2 mb-1']"
         @configure="openSettings({ route: '/settings/providers' })"
-        @sign-in="startLogin()"
       />
       <ChatArchivedSessionCallout v-else-if="chatArchived" :class="['mx-2 mb-1']" />
       <div
