@@ -53,6 +53,9 @@ function ramp(seconds: number, from: number, to: number) {
 
 const handAtChest: ArmPose = { hand: [-0.06, -0.38, 0.46], elbow: [1, -0.7, -0.3], fingers: [-0.9, 0.42, 0.05], palm: [-0.25, -0.3, -1], shape: 'relaxed' }
 const handLowFront: ArmPose = { hand: [-0.04, -0.64, 0.54], elbow: [1, 0, -0.5], fingers: [-0.85, -0.5, 0.1], palm: [-0.2, 0, -1], shape: 'relaxed' }
+// Folded hands need space for wide sleeves, so the right hand stays in front of the left hand.
+const foldedAtChest = { left: { ...handAtChest, hand: [-0.04, -0.44, 0.44] }, right: { ...handAtChest, hand: [-0.02, -0.36, 0.64] } } satisfies MotionFrame
+const foldedLow = { left: { ...handLowFront, hand: [-0.04, -0.64, 0.5] }, right: { ...handLowFront, hand: [-0.02, -0.58, 0.68] } } satisfies MotionFrame
 const handOnHip: ArmPose = { hand: [0.12, -0.72, 0.06], elbow: [1, 0, -0.7], fingers: [-0.75, -0.5, 0.45], palm: [-0.5, -0.6, -0.4], shape: 'fist' }
 const handAtSide: ArmPose = { hand: [0.44, -0.84, 0.12], elbow: [0.5, 0, -1], fingers: [0.45, -0.85, 0.25], palm: [-1, 0, 0], shape: 'relaxed' }
 
@@ -85,7 +88,7 @@ export const VRM_BODY_MOTIONS = {
   sad: {
     duration: 4,
     expression: 'sad',
-    sample: t => ({ left: handLowFront, right: handLowFront, body: { spineX: 0.13, headX: 0.26, headZ: 0.1 + wave(t, 0.25) * 0.05, shoulders: -0.08, spineY: wave(t, 0.25) * 0.05, crouch: 0.05, eyeX: 35 } }),
+    sample: t => ({ ...foldedLow, body: { spineX: 0.13, headX: 0.26, headZ: 0.1 + wave(t, 0.25) * 0.05, shoulders: -0.08, spineY: wave(t, 0.25) * 0.05, crouch: 0.05, eyeX: 35 } }),
   },
   angry: {
     duration: 3.4,
@@ -209,7 +212,7 @@ export const THINK_POSES: readonly ((seconds: number) => MotionFrame)[] = [
 
 /** Small gestures for speech. The motion layer plays another one for each phrase. */
 export const TALK_GESTURES: readonly ((seconds: number) => MotionFrame)[] = [
-  t => ({ left: { ...handAtChest, hand: [-0.06, -0.36 + wave(t, 1.1) * 0.03, 0.46] }, right: { ...handAtChest, hand: [-0.06, -0.39 + wave(t, 1.1) * 0.03, 0.5] } }),
+  t => ({ left: { ...handAtChest, hand: [-0.04, -0.44 + wave(t, 1.1) * 0.03, 0.44] }, right: { ...handAtChest, hand: [-0.02, -0.36 + wave(t, 1.1) * 0.03, 0.64] } }),
   t => ({ right: { hand: [0.24, -0.24 + wave(t, 1.3) * 0.05, 0.48], elbow: [0.4, -1, -0.3], fingers: [0.45, 0.45, 0.8], palm: [-0.2, 0.9, 0.2], shape: 'open' }, left: handAtChest }),
   t => ({ left: { hand: [0.24, -0.24 + wave(t, 1.3) * 0.05, 0.48], elbow: [0.4, -1, -0.3], fingers: [0.45, 0.45, 0.8], palm: [-0.2, 0.9, 0.2], shape: 'open' }, right: handAtChest }),
   t => ({ right: { hand: [0.12, 0.02 + wave(t, 1.5) * 0.04, 0.46], elbow: [0.6, -1, -0.1], fingers: [-0.1, 1, 0.2], palm: [-0.4, 0, 1], shape: 'point' }, left: { ...handOnHip, shape: 'relaxed' } }),
@@ -222,8 +225,8 @@ export const TALK_GESTURES: readonly ((seconds: number) => MotionFrame)[] = [
 
 /** Quiet poses for the time between turns. */
 export const REST_POSES: readonly ((seconds: number) => MotionFrame)[] = [
-  () => ({ left: handLowFront, right: handLowFront }),
-  () => ({ left: handAtChest, right: { ...handAtChest, hand: [-0.06, -0.41, 0.5] } }),
+  () => foldedLow,
+  () => foldedAtChest,
   () => ({ left: handAtSide, right: handAtSide }),
 ]
 
