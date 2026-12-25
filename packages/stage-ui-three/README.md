@@ -52,6 +52,12 @@ The shared driver produces AEIOU weights. The VRM adapter maps these weights to 
 
 To add a motion, add an entry to `VRM_BODY_MOTIONS`. To let the character choose it, also add it to `vrm-act.ts` in `stage-ui`.
 
+## Performance
+
+- The scene draws 60 frames each second at most. The user can change this limit in the model settings.
+- `CanvasAlphaMask` answers if the cursor is over the character. It copies the alpha of the drawn frame and does not wait for the graphics card. Do not draw the scene again for a cursor test, because this stops the page for some milliseconds.
+- The effect composer does the antialiasing. Keep the antialiasing of the canvas off, because the mask cannot copy such a canvas.
+
 ## Scene Lifecycle
 
 `ThreeScene` coordinates two independent async readiness signals before the scene becomes interactive:

@@ -92,7 +92,9 @@ const { cameraDistance, cameraFOV, cameraPosition } = useThreeCamera()
 
 const modelRotationY = useModelScopedSetting('three', 'stage-ui-three.modelRotationY', 0)
 const trackingMode = useModelScopedSetting<TrackingMode>('three', 'stage-ui-three.trackingMode', 'none')
-const maxFps = useDeviceSetting('three.max-fps', 0)
+/** A display with a high refresh rate otherwise draws the character more than 100 times each second, and the app gets slow. */
+const DEFAULT_MAX_FPS = 60
+const maxFps = useDeviceSetting('three.max-fps', DEFAULT_MAX_FPS)
 
 export const useModelStore = defineStore('modelStore', () => {
   const { post, data } = useBroadcastChannel<BroadcastChannelEvents, BroadcastChannelEvents>({ name: 'airi-stores-stage-ui-three-vrm' })

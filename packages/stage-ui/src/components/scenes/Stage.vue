@@ -645,11 +645,8 @@ function canvasElement() {
     return mmdSceneRef.value?.canvasElement()
 }
 
-function readRenderTargetRegionAtClientPoint(clientX: number, clientY: number, radius: number) {
-  if (stageModelRenderer.value !== 'vrm')
-    return null
-
-  return vrmViewerRef.value?.readRenderTargetRegionAtClientPoint?.(clientX, clientY, radius) ?? null
+function isTransparentAt(clientX: number, clientY: number, radius: number, threshold: number) {
+  return vrmViewerRef.value?.isTransparentAt(clientX, clientY, radius, threshold) ?? true
 }
 
 async function captureCharacterFrame() {
@@ -684,7 +681,7 @@ defineExpose({
    * draws to, so what comes back is the whole picture.
    */
   captureFrame: captureCharacterFrame,
-  readRenderTargetRegionAtClientPoint,
+  isTransparentAt,
   setExpression: async (expression: string, intensity = 1) => {
     if (stageModelRenderer.value === 'vrm') {
       await vrmViewerRef.value?.setExpression(expression, intensity)

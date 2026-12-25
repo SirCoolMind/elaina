@@ -155,7 +155,7 @@ const isTransparent = computed(() => {
     return true
 
   // TresCanvas leaves preserveDrawingBuffer off, so VRM's canvas reads back empty and
-  // has to sample an offscreen render target. Every other renderer keeps its last frame
+  // its scene keeps a mask of the last frames. Every other renderer keeps its last frame
   // readable, and a renderer with no canvas samples nothing and stays visible.
   if (stageModelRenderer.value === 'vrm')
     return shouldUseThreeTransparencyHitTest.value ? isTransparentByThree.value : true

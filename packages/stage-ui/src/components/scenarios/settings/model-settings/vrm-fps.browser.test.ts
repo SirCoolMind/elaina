@@ -13,7 +13,7 @@ it('persists VRM frame limits without changing the model view', async () => {
   try {
     const model = useModelStore()
     const offset = { ...model.modelOffset }
-    expect(model.maxFps).toBe(0)
+    expect(model.maxFps).toBe(60)
 
     for (const limit of [30, 60, 0]) {
       model.maxFps = limit

@@ -40,13 +40,14 @@ import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, u
 import PresenceBubble from './presence-bubble.vue'
 
 // From stage-ui-three package
-import { useRenderTargetRegionAtClientPoint } from '../composables/render-target'
+import { CanvasAlphaMask } from '../composables/alpha-mask'
 import { getVrmInteractionTargetFromObjectName, isClickLikePointerGesture } from '../composables/vrm/interaction'
 // pinia store
 import { useModelStore } from '../stores/model-store'
 import {
   getStageThreeRuntimeTraceContext,
   isStageThreeRuntimeTraceEnabled,
+  stageThreeTraceHitTestReadEvent,
   stageThreeTraceRenderInfoEvent,
   stageThreeTraceThreeSceneComponentStateEvent,
   stageThreeTraceThreeSceneMutationLockEvent,
@@ -504,12 +505,12 @@ function applySceneBootstrap(value: SceneBootstrap) {
   lookAtTarget.value = { ...value.lookAtTarget }
 }
 
-const { readRenderTargetRegionAtClientPoint, disposeRenderTarget } = useRenderTargetRegionAtClientPoint({
-  getRenderer: () => tresContextRef.value?.renderer.instance as WebGLRenderer | undefined,
-  getScene: () => tresContextRef.value?.scene.value,
-  getCamera: () => camera.value,
-  getCanvas: () => tresContextRef.value?.renderer.instance.domElement,
-})
+/** Answers which pixels of the canvas show the character. */
+const alphaMask = shallowRef<CanvasAlphaMask>()
+
+function isTransparentAt(clientX: number, clientY: number, radius: number, threshold: number) {
+  return alphaMask.value?.isTransparentAt(clientX, clientY, radius, threshold) ?? true
+}
 
 /*
   * Pinia store definition
@@ -715,6 +716,8 @@ function onSkyBoxReady(EnvPayload: {
 // === Tres Canvas ===
 function onTresReady(context: TresContext) {
   tresContextRef.value = context
+  alphaMask.value?.dispose()
+  alphaMask.value = new CanvasAlphaMask(context.renderer.instance as WebGLRenderer)
   // The size memo below describes one renderer. A new context starts with none.
   rendererWidth = 0
   rendererHeight = 0
@@ -728,6 +731,8 @@ function onTresReady(context: TresContext) {
 }
 
 function onTresRender() {
+  const copyStart = performance.now()
+  alphaMask.value?.copy(copyStart)
   if (!isStageThreeRuntimeTraceEnabled())
     return
 
@@ -735,6 +740,13 @@ function onTresRender() {
   if (!renderer)
     return
 
+  stageThreeRuntimeTraceContext.emit(stageThreeTraceHitTestReadEvent, {
+    durationMs: performance.now() - copyStart,
+    radius: 0,
+    readHeight: renderer.domElement.height,
+    readWidth: renderer.domElement.width,
+    ts: copyStart,
+  })
   stageThreeRuntimeTraceContext.emit(stageThreeTraceRenderInfoEvent, {
     drawCalls: renderer.info.render.calls,
     geometries: renderer.info.memory.geometries,
@@ -819,10 +831,15 @@ onUnmounted(() => {
   resetSceneBindingTransactions()
   emitSceneTransactionTrace('reset', 'component-unmount')
   setScenePhaseWithTrace('pending', 'component:unmount')
-  disposeRenderTarget()
+  alphaMask.value?.dispose()
+  alphaMask.value = undefined
   backgroundTexture.value?.dispose()
   backgroundTexture.value = undefined
 })
+
+// The loop skips a frame that comes before `1000 / limit` ms. Frames of a 60 Hz display are not exactly 16.7 ms apart,
+// so an exact limit of 60 skips every second one there. The margin prevents this.
+const fpsLimit = computed(() => maxFps.value > 0 ? maxFps.value * 1.1 : Infinity)
 
 const effectProps = {
   saturation: 0.3,
@@ -1014,7 +1031,7 @@ defineExpose({
   camera: () => camera.value,
   renderer: () => tresContextRef.value?.renderer.instance,
   scene: () => modelRef.value?.scene,
-  readRenderTargetRegionAtClientPoint,
+  isTransparentAt,
   captureFrame: async () => {
     if (!tresContextRef.value)
       return null
@@ -1042,9 +1059,9 @@ defineExpose({
       :width="width"
       :height="height"
       :camera="camera"
-      :antialias="true"
+      :antialias="false"
       :dpr="renderScale"
-      :fps-limit="maxFps > 0 ? maxFps : Infinity"
+      :fps-limit="fpsLimit"
       :tone-mapping="ACESFilmicToneMapping"
       :tone-mapping-exposure="1"
       :clear-alpha="0"
