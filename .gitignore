@@ -88,6 +88,8 @@ components.d.ts
 **/assets/vrm/models/*
 !**/assets/vrm/models/Victoria-Rubin/
 **/assets/vrm/models/Victoria-Rubin/*.vrm
+!**/assets/vrm/models/Gene/
+**/assets/vrm/models/Gene/*.vrm
 
 # Serving fonts locally
 **/public/assets/fonts/

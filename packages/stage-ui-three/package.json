@@ -23,6 +23,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
+    "build:gene": "node scripts/gene-to-vrm/index.mjs",
     "test:run": "vitest run --config vitest.config.ts",
     "typecheck": "vue-tsc --noEmit"
   },
