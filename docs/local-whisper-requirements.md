@@ -1,0 +1,100 @@
+# Local Whisper Turbo for Elaina: requirements
+
+Elaina can listen through a speech-to-text server on this laptop. The server must follow the rules below.
+Elaina needs no code change. She already has a provider for servers that follow the OpenAI format.
+
+## Short version
+
+A program must run on the laptop and answer this request:
+
+```text
+POST http://127.0.0.1:8178/v1/audio/transcriptions
+```
+
+It receives one WAV recording and returns `{ "text": "what you said" }`.
+
+## What Elaina sends
+
+One request for each sentence that you speak, as `multipart/form-data`:
+
+| Field | Value |
+| --- | --- |
+| `file` | `recording.wav`: WAV, 16 kHz, mono |
+| `model` | The model name from the settings of Elaina |
+| `response_format` | `json`, or `verbose_json` when the confidence filter is on |
+| `timestamp_granularities[]` | `segment`, only together with `verbose_json` |
+| `language`, `prompt` | Optional. Elaina sends them only when they are set |
+
+She also sends the header `Authorization: Bearer <API key>`. A local server can ignore it.
+
+## What the server must do
+
+1. Listen on `127.0.0.1` with a fixed port. This document uses `8178`. Do not use `0.0.0.0`, because other devices can then reach it.
+2. Answer `POST /v1/audio/transcriptions`.
+3. Return JSON with a `text` string. For example: `{ "text": "Hello Elaina." }`
+4. For `verbose_json`, also return `segments`. Each segment needs `text`, `start`, `end`, and `avg_logprob`.
+5. Allow calls from the app (CORS). Without this, the server works in a terminal but not in Elaina.
+   - Answer `OPTIONS /v1/audio/transcriptions` with status 200 or 204.
+   - Send `Access-Control-Allow-Origin: *` with each answer.
+   - Send `Access-Control-Allow-Headers: content-type, authorization`.
+6. Keep the model loaded between requests. A load for each sentence makes every answer slow.
+7. Return an error status, for example 400 or 500, when it fails. Do not return an empty `text`.
+
+Elaina finds the start and the end of your speech herself. The server needs no streaming and no microphone access.
+
+With `Access-Control-Allow-Origin: *`, a website in your browser can also call the server while it runs. The server has no private data, so the risk is low.
+
+## Laptop requirements
+
+| Item | Need | This laptop |
+| --- | --- | --- |
+| Graphics card | NVIDIA with some free memory | RTX 4050, 6 GB |
+| Model | `large-v3-turbo-q5_0` (547 MiB) or `large-v3-turbo` (1.5 GiB) | Start with the small one |
+| Disk | About 2 GB for the program and the model | Enough |
+
+Her voice (Kokoro), her 3D body, and LM Studio use the same graphics memory. The small model leaves more room for them.
+Whisper Turbo understands English and Malay.
+
+## Recommended server: whisper.cpp
+
+`whisper-server` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) meets each rule above, when the address is set as below. It needs no Python and no Docker.
+
+1. Download the Windows x64 build with CUDA (`cublas`) from the [releases page](https://github.com/ggml-org/whisper.cpp/releases).
+2. Download `ggml-large-v3-turbo-q5_0.bin` from the [model page](https://huggingface.co/ggerganov/whisper.cpp).
+3. Start the server in the folder of the program:
+
+   ```powershell
+   .\whisper-server.exe -m .\ggml-large-v3-turbo-q5_0.bin -l auto --host 127.0.0.1 --port 8178 --inference-path /v1/audio/transcriptions
+   ```
+
+`-l auto` detects the language. The default is English only.
+
+[Speaches](https://github.com/speaches-ai/speaches) is another server in the OpenAI format. Set `ALLOW_ORIGINS='["*"]'` for it.
+
+## Test the server before you connect Elaina
+
+Use any 16 kHz WAV recording:
+
+```powershell
+curl.exe http://127.0.0.1:8178/v1/audio/transcriptions -F "file=@test.wav" -F "model=whisper" -F "response_format=json"
+```
+
+The answer must contain your words in `text`.
+
+## Connect Elaina
+
+1. Open **Settings → Providers** and select **OpenAI Compatible** in the transcription group.
+2. Set the API key to any text, for example `local`. The field cannot be empty.
+3. Set the base URL to `http://127.0.0.1:8178/v1/`. Keep the last `/`.
+4. Open **Settings → Modules → Hearing** and select **OpenAI Compatible**.
+5. Set the model to `whisper-large-v3-turbo`. whisper.cpp ignores the name, but the field cannot be empty.
+6. Turn on the microphone and select the input mode **Always on**.
+
+The server must run each time you want to talk to her.
+
+## Done when
+
+- [ ] The test command returns your words.
+- [ ] The test in the transcription provider page of Elaina returns your words.
+- [ ] You speak, and your words appear in her chat.
+- [ ] After the first sentence, the text appears in about 1 to 2 seconds. This is a goal, not a measured value.
