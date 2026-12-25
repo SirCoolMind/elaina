@@ -2,9 +2,11 @@
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { isElectronWindow } from '@proj-airi/stage-shared'
 import { defineDeviceSetting, useDeviceSetting } from '@proj-airi/stage-shared/storage'
-import { CharacterRail, ChatSessionsDrawer } from '@proj-airi/stage-ui/components'
+import { AgyStatusControl, CharacterRail, ChatSessionsDrawer } from '@proj-airi/stage-ui/components'
 import { useActiveChatName } from '@proj-airi/stage-ui/composables/use-active-chat-name'
 import { useCharacterPick } from '@proj-airi/stage-ui/composables/use-character-pick'
+import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
+import { storeToRefs } from 'pinia'
 import { computed, useTemplateRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -23,6 +25,7 @@ const { t } = useI18n()
 const activeChatName = useActiveChatName()
 /** A pick on the rail selects the character for this window only without moving other windows or the desktop stage. */
 const { selectCharacter } = useCharacterPick()
+const { activeProvider } = storeToRefs(useConsciousnessStore())
 const hasNativeControls = isElectronWindow(window) && window.platform === 'darwin'
 const interactiveArea = useTemplateRef<InstanceType<typeof InteractiveArea>>('interactive-area')
 const openSettings = useElectronEventaInvoke(electronOpenSettings)
@@ -57,6 +60,7 @@ useChatDraftHandover(interactiveArea)
         </button>
       </template>
       <template #actions>
+        <AgyStatusControl v-if="activeProvider === 'agy-cli'" compact />
         <ChatSpeechMuteButton />
         <ChatWindowStyleMenu />
       </template>

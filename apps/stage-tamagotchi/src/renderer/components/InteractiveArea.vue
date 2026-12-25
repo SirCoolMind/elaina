@@ -35,7 +35,7 @@ import ChatViewportLayout from './chat-viewport-layout.vue'
 import ContextInspector from './context-inspector.vue'
 import HostApprovalCards from './host-approval-cards.vue'
 
-import { electronAuthStartLogin, electronChatSessionShown, electronMcpGetRuntimeStatus, electronMcpListTools, electronOpenSettings } from '../../shared/eventa'
+import { electronChatSessionShown, electronMcpGetRuntimeStatus, electronMcpListTools, electronOpenSettings } from '../../shared/eventa'
 import { COMPUTER_USE_READ_IMAGE_TOOL_NAME, COMPUTER_USE_TOOL_NAME } from '../../shared/eventa/computer-use'
 import { useChatHistoryTurn } from '../composables/use-chat-history-turn'
 import { useHearingInputChannel } from '../composables/use-hearing-input-channel'
@@ -170,7 +170,6 @@ const noCharacter = computed(() => airiCardStore.ready && !windowCharacter.value
 const { activeChatReady: chatReady, activeChatArchived: chatArchived } = storeToRefs(chatStore)
 const { t } = useI18n()
 const openSettings = useElectronEventaInvoke(electronOpenSettings)
-const startLogin = useElectronEventaInvoke(electronAuthStartLogin)
 const tools = useLlmToolsStore()
 const desktopAvailable = computed(() => {
   const toolIds = tools.tools.map(tool => tool.id)
@@ -596,7 +595,6 @@ defineExpose({
         v-if="!chatReady && !noCharacter"
         :class="['mx-2 mb-1']"
         @configure="openSettings({ route: '/settings/providers' })"
-        @sign-in="startLogin()"
       />
       <ChatArchivedSessionCallout v-else-if="chatArchived" :class="['mx-2 mb-1']" />
       <!-- An action whose place in the history is out of view, for example in another session, asks here. -->

@@ -193,23 +193,6 @@ const RELEASE_NOTES_RETRY_MS = 10 * 60 * 1000
 const statusesWithChanges: ReadonlyArray<AutoUpdaterState['status']> = ['available', 'manual-install-required', 'downloading', 'downloaded']
 
 /**
- * Returns whether a store or a package manager updates this installation, so AIRI must not run its own updater.
- *
- * - Steam builds set `VITE_DISTRIBUTION=steam` at build time.
- * - The Flatpak bundle uses the same JavaScript build as the deb and rpm packages, so only the runtime can tell.
- *   Flatpak sets `FLATPAK_ID` in each sandbox. Flathub updates the app with `flatpak update`.
- * - The Nix package runs the app from the read-only Nix store, so the updater cannot replace it.
- *   The `nix/package.nix` launcher sets `AIRI_DISTRIBUTION=nix`. Nix updates the app with a new derivation.
- *
- * The launcher in `src/launcher/index.ts` turns the ergosphere-it updater off for the same installs.
- */
-export function isExternallyUpdatedInstall() {
-  return import.meta.env.VITE_DISTRIBUTION === 'steam'
-    || !!process.env.FLATPAK_ID
-    || process.env.AIRI_DISTRIBUTION === 'nix'
-}
-
-/**
  * Preserves the updater IPC contract when the storefront owns application updates.
  *
  * No method reaches the updater, while preference reads and subscriptions remain available to existing renderer

@@ -9,7 +9,6 @@ import { ToasterRoot } from '@proj-airi/stage-ui/components'
 import { updateModelAssetStatus, useInferencePreload } from '@proj-airi/stage-ui/composables'
 import { copyArrayBuffer } from '@proj-airi/stage-ui/libs/data-transfer'
 import { usePiniaSynced } from '@proj-airi/stage-ui/libs/pinia'
-import { connectAnalytics, initializeAnalytics } from '@proj-airi/stage-ui/libs/product-signals'
 import { isSherpawModelBundled, setSherpawModelAssetHost } from '@proj-airi/stage-ui/libs/providers/providers/sherpaw/model-assets'
 import { useAuthStore } from '@proj-airi/stage-ui/stores/auth'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
@@ -313,13 +312,6 @@ function createFullStageRuntime() {
 
   return {
     async initialize() {
-      // Only the synced-leader main window owns the app lifecycle (`app_loaded`, `character_switched`,
-      // and companion session duration). Secondary full-runtime windows (Settings, Widgets) only sync
-      // consent and identity so opening a sub-window never duplicates startup events.
-      if (windowContext.leadership === 'leader-only')
-        initializeAnalytics()
-      else
-        connectAnalytics()
       const profilesStore = useProfilesStore()
       await authStore.initialize()
       if (authStore.isAuthenticated && authStore.isSessionVerified) {
@@ -374,7 +366,8 @@ function createFullStageRuntime() {
         })
       }
 
-      inferencePreload.triggerPreload()
+      // Only the main window speaks.
+      void inferencePreload.triggerPreload(windowContext.leadership === 'leader-only')
     },
     dispose() {
       stopAuthenticatedSetup?.()
@@ -388,9 +381,6 @@ function createFullStageRuntime() {
 const fullStageRuntime = windowContext.stageRuntime === 'full'
   ? createFullStageRuntime()
   : null
-// A minimal window sends events too. They must follow the account and the consent of the app.
-if (!fullStageRuntime)
-  connectAnalytics()
 // A minimal chat window shows the live reply of the turn that the main window runs.
 // The full runtime starts the whole context bridge, which includes this view.
 const chatStreamView = !fullStageRuntime && (initialRoutePath === '/chat' || isFloatingChatWindow)

@@ -21,6 +21,30 @@ The root lint command runs Oxlint and ESLint. Their rule handoff is explicit, in
 Desktop builds download model artifacts. They need network access and space for downloads, unpacked assets, and output.
 Keep download caches and generated assets separate from frozen experiment evidence.
 
+## Chat brain
+
+The default chat provider is the official Google Antigravity CLI (`agy.exe`) of the user. The main process starts it with an argument array.
+It never reads tokens or cookies, and it calls no private endpoint. The code is in `src/main/services/airi/agy`.
+
+- **Settings → Providers → Antigravity CLI** shows the sign-in status. **Sign in** opens a PowerShell window with `agy login`.
+- Each chat continues one CLI conversation with `--resume`. An edited message starts a new conversation with the full history.
+- `%LOCALAPPDATA%\airi\assistant_history.json` keeps the conversation IDs. The app writes it only after a reply or a deletion.
+
+To use LM Studio, start its server with CORS on: `lms server start --cors`. While the server runs, every website in a browser can also reach it.
+Load the model with a context of at least 32,768 tokens. The character and its tools need about 20,000 tokens.
+Then select LM Studio in **Settings → Modules → Consciousness**.
+
+## Voice
+
+The default voice is Kokoro. It runs on the graphics card of the computer, and no text leaves the computer.
+The first start downloads the model from Hugging Face one time, about 330 MB. The voice starts after the download.
+To select another voice or None, open **Settings → Modules → Speech**.
+
+## Network
+
+This fork sends no analytics and no error reports. The upstream updater is off, because an upstream update replaces the fork.
+Without an AIRI account, the app does not contact the AIRI Cloud.
+
 ## Global Push to Talk
 
 Each chat window reports the session that its composer shows. A fullscreen panel withdraws its session when another surface covers it.

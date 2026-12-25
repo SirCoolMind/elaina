@@ -94,12 +94,6 @@ const menu = computed(() => [
     to: '/devtools/use-electron-relative-mouse',
   },
   {
-    title: t('settings.pages.system.sections.section.developer.sections.section.providers-transcription-realtime-aliyun-nls.title'),
-    description: t('settings.pages.system.sections.section.developer.sections.section.providers-transcription-realtime-aliyun-nls.description'),
-    icon: 'i-solar:sledgehammer-bold-duotone',
-    to: '/devtools/providers-transcription-realtime-aliyun-nls',
-  },
-  {
     title: t('tamagotchi.settings.devtools.pages.beat-sync.title'),
     description: t('tamagotchi.settings.devtools.pages.beat-sync.description'),
     icon: 'i-solar:chart-bold-duotone',

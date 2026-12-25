@@ -18,21 +18,17 @@ import messages from '@proj-airi/i18n/locales'
 
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { Format, LogLevel, setGlobalFormat, setGlobalHookPostLog, setGlobalLogLevel, useLogg } from '@guiiai/logg'
-import { defineInvokeHandler } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/main'
 import { hasSelectedScreenCaptureSource, initScreenCaptureForMain } from '@proj-airi/electron-screen-capture/main'
 import { onWindowClosed } from '@proj-airi/electron-vueuse/main'
 import { ExtensionHost } from '@proj-airi/plugin-sdk/plugin-host'
-import { getAppDeployment } from '@proj-airi/stage-shared'
 import { app, ipcMain, protocol, session } from 'electron'
 import { createLoggLogger, injeca } from 'injeca'
-import { isLinux } from 'std-env'
+import { isLinux, isWindows } from 'std-env'
 
 import devIcon from '../../resources/icon-dev.png?asset'
 
-import { electronErrorReportingSet } from '../shared/eventa'
 import { openDebugger, setupDebugger } from './app/debugger'
-import { ErrorReporting } from './app/error-reporting'
 import { nullFileLoggerHandle, setupFileLogger } from './app/file-logger'
 import { resolveIsWayland } from './app/ozone'
 import { installSingleInstanceGuard } from './app/single-instance'
@@ -45,6 +41,7 @@ import { createIOTraceRecordingConfig } from './configs/io-trace-recording'
 import { emitAppBeforeQuit, emitAppWindowAllClosed } from './libs/bootkit/lifecycle'
 import { getRendererRoot, setElectronMainDirname } from './libs/electron/location'
 import { createI18n } from './libs/i18n'
+import { setupAgy } from './services/airi/agy'
 import { setupAppleSpeechTranscriptionService } from './services/airi/apple-speech-transcription'
 import { setupAppleVisionService } from './services/airi/apple-vision'
 import { setupElectronAuthManager } from './services/airi/auth-manager'
@@ -66,7 +63,7 @@ import { deliverTerminalNotice } from './services/airi/mcp-servers/terminal-noti
 import { setupExtensionHost } from './services/airi/plugins'
 import { createBuiltInExtensionKits } from './services/airi/plugins/kits'
 import { setupArtistryBridge } from './services/airi/widgets/artistry-bridge'
-import { isExternallyUpdatedInstall, setupAutoUpdater } from './services/electron/auto-updater'
+import { setupAutoUpdater } from './services/electron/auto-updater'
 import { setupSherpawModelAssetsProtocol } from './services/electron/bundled-sherpaw-assets'
 import { setupGlobalShortcutService } from './services/electron/global-shortcut'
 import { setupPermissionHandlers } from './services/electron/media-permissions'
@@ -111,20 +108,9 @@ if (appUserDataPath) {
   app.setPath('userData', appUserDataPath)
 }
 
-// The config and the error reports start after the user data path is final, because both store files under it.
-// The SDK must start before the app is ready, so that it can start the Electron crash reporter.
+// The config starts after the user data path is final, because it stores files under it.
 const globalAppConfig = createGlobalAppConfig()
-const errorReporting = new ErrorReporting(globalAppConfig)
-// Error reports carry server errors, so a self-hosted deployment keeps them.
-if (!import.meta.env.DEV && getAppDeployment() !== 'self-hosted')
-  errorReporting.start()
 
-// NOTICE:
-// Register model schemes after error reporting starts. Each call to registerSchemesAsPrivileged
-// replaces secure, CORS and fetch privileges; Sentry's wrapper intercepts subsequent calls and
-// merges sentry-ipc so both custom schemes and error reports work.
-// Source: https://github.com/moeru-ai/airi/issues/3574
-// Removal condition: upstream Electron preserves privileged scheme registrations across multiple calls.
 protocol.registerSchemesAsPrivileged([{
   scheme: 'airi-model',
   privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true },
@@ -190,6 +176,14 @@ if (isLinux) {
 
   app.commandLine.appendSwitch('enable-features', enabledFeatures.join(','))
 }
+
+// NOTICE:
+// Chromium gives WebGPU the graphics card that shows the desktop, and it ignores `powerPreference`.
+// On a laptop with two cards, that is the integrated card, and the local voice is slower than its own playback.
+// Source: `navigator.gpu.requestAdapter({ powerPreference: 'high-performance' })` returns the integrated card.
+// Removal: when `requestAdapter` obeys `powerPreference` on Windows.
+if (isWindows)
+  app.commandLine.appendSwitch('force_high_performance_gpu')
 
 // Packaged builds use the bundle icon (`build/icon.icon` or `build/icon.icns`).
 // Dev runs use the Electron default icon, so replace it with a marked dev icon.
@@ -288,7 +282,6 @@ app.whenReady().then(async () => {
   setupSherpawModelAssetsProtocol(getRendererRoot)
   setupSherpawModelAssets(createContext(ipcMain).context)
   setupElectronAuthManager(createContext(ipcMain).context)
-  defineInvokeHandler(createContext(ipcMain).context, electronErrorReportingSet, enabled => errorReporting.setEnabled(Boolean(enabled)))
   setupPermissionHandlers(session.defaultSession, hasSelectedScreenCaptureSource)
 
   // Initialize file logger and register the hook
@@ -312,7 +305,8 @@ app.whenReady().then(async () => {
   const autoUpdater = injeca.provide('services:auto-updater', {
     dependsOn: { appConfig },
     build: ({ dependsOn }) => setupAutoUpdater({
-      enabled: !isExternallyUpdatedInstall(),
+      // The update feed belongs to upstream AIRI. An update from it replaces this fork, so the updater stays off.
+      enabled: false,
       getStoredUpdateLane: () => dependsOn.appConfig.get()?.updateChannel,
       setStoredUpdateLane: (lane) => {
         const currentConfig = dependsOn.appConfig.get()
@@ -629,6 +623,7 @@ app.whenReady().then(async () => {
     dependsOn: { mainWindow, tray, serverChannel, airiHttpServer, godotStageManager, pluginHost, mcpManager, approvalGrantHandlers, onboardingWindow: onboardingWindowManager, widgetsWindow: widgetsManager, spotlightWindow, artistryConfig },
     callback: async (deps) => {
       const { context } = createContext(ipcMain)
+      setupAgy(context)
       setupHomeAssistant(context)
       await setupArtistryBridge({
         widgetsManager: deps.widgetsWindow,
