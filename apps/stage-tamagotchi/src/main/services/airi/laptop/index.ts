@@ -1,7 +1,11 @@
 import type { createContext } from '@moeru/eventa/adapters/electron/main'
 
-import type { LaptopToolName, LaptopToolResult, PlannerItem } from '../../../../shared/eventa/laptop'
+import type { FixRequest, LaptopToolName, LaptopToolResult, PlannerItem } from '../../../../shared/eventa/laptop'
 import type { WidgetsWindowManager } from '../../../windows/widgets'
+
+import process from 'node:process'
+
+import { join, resolve } from 'node:path'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
@@ -9,10 +13,14 @@ import { format } from 'date-fns'
 import { app, BrowserWindow, dialog, powerMonitor, shell } from 'electron'
 import { parse } from 'valibot'
 
-import { laptopRunTool, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
+import { fixFinished, fixRequestsSchema, laptopRunTool, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
 import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
+import { openConsole, powershellQuote } from '../../../libs/open-console'
+import { runCommand } from '../../../libs/run-command'
+import { Fixer } from '../fixer'
+import { claudeEnvironment, isClaudeSignedIn, locateClaude, openClaudeLogin } from '../fixer/claude'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
@@ -22,6 +30,7 @@ import { readVitals } from './vitals'
 import { findProjectAddress, readProjectReadme, readWsl, switchInWsl } from './wsl'
 
 const REMINDER_CHECK_MS = 10_000
+const RESTART_DELAY_MS = 8_000
 
 /** Asks the user in a window of the operating system. The model cannot answer it. */
 async function confirm(message: string, detail: string, allow: string): Promise<boolean> {
@@ -48,6 +57,40 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     },
   })
   let screenAllowed = false
+  const fixes = createConfig('fix-requests', 'items.json', fixRequestsSchema, { default: { items: [] } })
+  fixes.setup()
+  let fixer: Fixer | undefined
+
+  /** The app can change itself only when it runs from its source code. An installed app has none. */
+  function useFixer(): Fixer {
+    if (app.isPackaged)
+      throw new Error('This app is an installed version without its source code, so Claude Code cannot change it.')
+    const appDirectory = app.getAppPath()
+    const root = resolve(appDirectory, '..', '..')
+    const env = claudeEnvironment(join(app.getPath('userData'), 'claude-code'))
+    return fixer ??= new Fixer({
+      run: runCommand,
+      root,
+      directory: join(root, '.claude', 'worktrees', 'elaina-fix'),
+      env,
+      locate: locateClaude,
+      isSignedIn: path => isClaudeSignedIn(path, env),
+      signIn: path => openClaudeLogin(path, env),
+      confirm,
+      read: () => fixes.get()?.items ?? [],
+      write: (items: FixRequest[]) => fixes.update({ items }),
+      finished: ({ id, title, state, summary }) => {
+        showNotification({ title: state === 'ready' ? 'A change is ready' : 'A change did not work', body: title })
+        broadcast(BrowserWindow.getAllWindows(), fixFinished, { id, title, state, summary })
+      },
+      update: async () => {
+        // Windows runs no script file by default. This option counts for this one process only.
+        await openConsole(`powershell.exe -NoProfile -ExecutionPolicy Bypass -File ${powershellQuote(join(appDirectory, 'scripts', 'update-app.ps1'))} -AppProcess ${process.pid}; exit`)
+        // The character can still say that the app closes.
+        setTimeout(() => app.quit(), RESTART_DELAY_MS)
+      },
+    })
+  }
 
   async function run(name: LaptopToolName, input: unknown): Promise<LaptopToolResult> {
     const json = (value: unknown) => ({ text: JSON.stringify(value) })
@@ -89,6 +132,12 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         const item = planner.apply(change, Date.now())
         return json({ done: change.action, id: item.id, text: item.text, due: item.dueAt === null ? undefined : format(item.dueAt, 'EEEE yyyy-MM-dd HH:mm') })
       }
+      case 'request_fix':
+        return { text: await useFixer().request(parse(laptopTools.request_fix.schema, input)) }
+      case 'fix_status':
+        return json(useFixer().status())
+      case 'finish_fix':
+        return { text: await useFixer().finish(parse(laptopTools.finish_fix.schema, input)) }
       case 'planner_show':
         await openPlannerWidget(params.widgetsManager)
         return { text: 'The window is open.' }
@@ -117,5 +166,8 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
 
   const timer = setInterval(remind, REMINDER_CHECK_MS)
   powerMonitor.on('resume', remind)
-  app.once('before-quit', () => clearInterval(timer))
+  app.once('before-quit', () => {
+    clearInterval(timer)
+    fixer?.dispose()
+  })
 }
