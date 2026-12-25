@@ -1,4 +1,3 @@
-import type { AuthorizationHandler } from '@proj-airi/stage-ui/libs/auth'
 import type { ChatSessionMeta } from '@proj-airi/stage-ui/types/chat-session'
 import type { Component } from 'vue'
 
@@ -7,7 +6,6 @@ import MobileInteractiveArea from '@proj-airi/stage-layouts/components/Layouts/M
 
 import { PiniaColada } from '@pinia/colada'
 import { useThreeViewControl } from '@proj-airi/stage-ui-three'
-import { browserAuthorizationHandler, registerAuthorizationHandler } from '@proj-airi/stage-ui/libs/auth'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
 import { useChatSessionStore } from '@proj-airi/stage-ui/stores/chat/session-store'
 import { useChatStreamStore } from '@proj-airi/stage-ui/stores/chat/stream-store'
@@ -398,25 +396,6 @@ describe('interactive area synchronized state', () => {
     const bubbleBounds = bubble.getBoundingClientRect()
     const inputBounds = input.getBoundingClientRect()
     expect(inputBounds.top - bubbleBounds.top).toBe(bubbleBounds.bottom - inputBounds.bottom)
-  })
-
-  it('closes mobile settings before requesting sign-in', async () => {
-    let openDialogAtSignIn = true
-    const authorize = vi.fn<AuthorizationHandler>(async () => {
-      openDialogAtSignIn = document.querySelector('[role="dialog"][data-state="open"]') !== null
-    })
-    registerAuthorizationHandler(authorize)
-    try {
-      const { screen } = await renderArea(MobileInteractiveArea)
-      await screen.getByTestId('mobile-settings-button').click()
-      await screen.getByRole('button', { name: 'stage.mobile-tools.sign-in stage.mobile-tools.account-description' }).click()
-      await expect.poll(() => authorize.mock.calls.length).toBe(1)
-      expect(openDialogAtSignIn).toBe(false)
-      await expect.element(screen.getByRole('dialog', { name: 'stage.mobile-tools.title' })).not.toBeInTheDocument()
-    }
-    finally {
-      registerAuthorizationHandler(browserAuthorizationHandler)
-    }
   })
 
   // Hearing details moved from the composer drawer into settings. The composer keeps only the voice input mode.
