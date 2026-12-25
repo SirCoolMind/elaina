@@ -55,6 +55,7 @@ import {
   stageThreeTraceThreeSceneSubtreeEvent,
   stageThreeTraceThreeSceneTransactionEvent,
 } from '../trace'
+import { resolveZoomLift } from '../utils/zoom-framing'
 import { OrbitControls } from './Controls'
 import { SkyBox } from './Environment'
 import { VRMModel } from './Model'
@@ -194,6 +195,7 @@ const {
 
   cameraPosition,
   cameraDistance,
+  cameraFOV,
 
   directionalLightPosition,
   directionalLightTarget,
@@ -841,6 +843,12 @@ onUnmounted(() => {
 // so an exact limit of 60 skips every second one there. The margin prevents this.
 const fpsLimit = computed(() => maxFps.value > 0 ? maxFps.value * 1.1 : Infinity)
 
+/** The place of the camera in the scene. The stored position does not contain the lift of the zoom. */
+const liftedCameraPosition = computed(() => ({
+  ...cameraPosition.value,
+  y: cameraPosition.value.y + resolveZoomLift(modelSize.value, cameraDistance.value, cameraFOV.value),
+}))
+
 const effectProps = {
   saturation: 0.3,
   hue: 0,
@@ -1128,7 +1136,7 @@ defineExpose({
         :model-rotation-y="modelRotationY"
         :tracking-mode="trackingMode"
         :eye-height="eyeHeight"
-        :camera-position="cameraPosition"
+        :camera-position="liftedCameraPosition"
         :camera="camera"
         :screen-bounding-box="getScreenBBox"
         @loading-progress="(val: number) => emit('loadModelProgress', val)"

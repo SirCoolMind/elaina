@@ -19,6 +19,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import { onMounted, onUnmounted, shallowRef, toRefs, watch } from 'vue'
 
 import { useThreeCamera } from '../../stores/camera'
+import { resolveClosestDistance, resolveZoomLift } from '../../utils/zoom-framing'
 
 /*
   * Props:
@@ -56,6 +57,8 @@ const controls = shallowRef<OrbitControls>()
 const camera = shallowRef<PerspectiveCamera | null>(null)
 const canvas = shallowRef<HTMLCanvasElement>()
 let disposeControlsChange: (() => void) | undefined
+/** How far the zoom moves the camera and its target up from the model origin. The stored camera position leaves it out. */
+let zoomLift = 0
 
 // NOTICE:
 // Keep orbit gestures active when a retained text selection spans the canvas.
@@ -77,7 +80,7 @@ interface OrbitDistanceBounds {
 
 const MIN_MODEL_DEPTH_FOR_DISTANCE_BOUNDS = 1e-6
 
-function resolveModelDistanceBounds(modelSize: Vec3): OrbitDistanceBounds | undefined {
+function resolveModelDistanceBounds(modelSize: Vec3, fov: number): OrbitDistanceBounds | undefined {
   const modelDepth = modelSize.z
 
   if (!Number.isFinite(modelDepth) || modelDepth <= MIN_MODEL_DEPTH_FOR_DISTANCE_BOUNDS)
@@ -85,8 +88,26 @@ function resolveModelDistanceBounds(modelSize: Vec3): OrbitDistanceBounds | unde
 
   return {
     maxDistance: modelDepth * 20,
-    minDistance: modelDepth,
+    minDistance: resolveClosestDistance(modelSize, fov),
   }
+}
+
+function updateZoomLift() {
+  if (!camera.value || !controls.value)
+    return
+  const nextLift = resolveZoomLift(modelSize.value, controls.value.getDistance(), camera.value.fov)
+  // Both points move together, so the direction and the distance of the camera stay the same.
+  controls.value.target.y += nextLift - zoomLift
+  camera.value.position.y += nextLift - zoomLift
+  zoomLift = nextLift
+}
+
+function updateDistanceBounds() {
+  const distanceBounds = resolveModelDistanceBounds(modelSize.value, cameraFOV.value)
+  if (!controls.value || !distanceBounds)
+    return
+  controls.value.minDistance = distanceBounds.minDistance
+  controls.value.maxDistance = distanceBounds.maxDistance
 }
 
 // Initialisation on onMounted
@@ -96,16 +117,10 @@ function registerInfoFlow() {
     * - Pinia store value updated => command take effect
   */
   // Get mode size => update min/max camera distance
-  watch(modelSize, (newSize) => {
-    if (!controls.value)
-      return
-    const distanceBounds = resolveModelDistanceBounds(newSize)
-    if (!distanceBounds)
-      return
-
-    controls.value.minDistance = distanceBounds.minDistance
-    controls.value.maxDistance = distanceBounds.maxDistance
-    controls.value.update()
+  watch(modelSize, () => {
+    updateDistanceBounds()
+    updateZoomLift()
+    controls.value?.update()
   }, { immediate: true, deep: true })
   // Get camera position => update position
   watch(cameraPosition, (newPosition) => {
@@ -113,9 +128,10 @@ function registerInfoFlow() {
       return
     camera.value.position.set(
       newPosition.x,
-      newPosition.y,
+      newPosition.y + zoomLift,
       newPosition.z,
     )
+    updateZoomLift()
     camera.value.updateProjectionMatrix()
     controls.value.update()
   }, { immediate: true, deep: true })
@@ -123,7 +139,8 @@ function registerInfoFlow() {
   watch(cameraTarget, (newTarget) => {
     if (!controls.value)
       return
-    controls.value.target.set(newTarget.x, newTarget.y, newTarget.z)
+    controls.value.target.set(newTarget.x, newTarget.y + zoomLift, newTarget.z)
+    updateZoomLift()
     controls.value.update()
   }, { immediate: true, deep: true })
   // Get fov => update camera fov
@@ -131,6 +148,8 @@ function registerInfoFlow() {
     if (!camera.value || !controls.value)
       return
     camera.value.fov = newFOV
+    updateDistanceBounds()
+    updateZoomLift()
     camera.value.updateProjectionMatrix()
     controls.value.update()
   }, { immediate: true })
@@ -147,6 +166,7 @@ function registerInfoFlow() {
       newPosition.y,
       newPosition.z,
     )
+    updateZoomLift()
     camera.value.updateProjectionMatrix()
     controls.value.update()
   })
@@ -163,6 +183,7 @@ function registerInfoFlow() {
   */
   // send camera update info
   const onChange = () => {
+    updateZoomLift()
     if (!controlEnable.value || !camera.value || !controls.value)
       return
 
@@ -171,7 +192,7 @@ function registerInfoFlow() {
       {
         newCameraPosition: {
           x: camera.value.position.x,
-          y: camera.value.position.y,
+          y: camera.value.position.y - zoomLift,
           z: camera.value.position.z,
         },
         newCameraDistance: controls.value.getDistance(),

@@ -52,6 +52,10 @@ The shared driver produces AEIOU weights. The VRM adapter maps these weights to 
 
 To add a motion, add an entry to `VRM_BODY_MOTIONS`. To let the character choose it, also add it to `vrm-act.ts` in `stage-ui`.
 
+## Zoom
+
+The camera orbits the model origin, which is at the chest. When the user zooms in, `resolveZoomLift` moves the camera and its target up together. The top of the hair stays in view, and the closest zoom shows the whole face. The stored camera position does not contain this lift.
+
 ## Performance
 
 - The scene draws 60 frames each second at most. The user can change this limit in the model settings.
