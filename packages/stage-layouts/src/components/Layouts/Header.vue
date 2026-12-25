@@ -1,30 +1,28 @@
 <script setup lang="ts">
-import type { AnnouncementClient } from '@proj-airi/stage-ui/composables/announcements'
+import { useI18n } from 'vue-i18n'
+import { RouterLink } from 'vue-router'
 
-import HeaderFlux from './header-flux.vue'
-import HeaderAvatar from './HeaderAvatar.vue'
 import HeaderLink from './HeaderLink.vue'
 
-const props = defineProps<{
-  /** Enables Cloud announcements inside the account dropdown menu when set by the host. */
-  announcementsClient?: AnnouncementClient
-  /** Optional SemVer client version forwarded to Cloud (`null` pauses until resolved). */
-  announcementsClientVersion?: string | null
-  /** Prevents announcements from auto-opening on non-stage pages such as settings. @default false */
-  suppressAnnouncementAutoOpen?: boolean
-}>()
+const { t } = useI18n()
 </script>
 
 <template>
   <header :class="['mb-1 w-full flex items-center justify-between gap-2']">
     <HeaderLink />
-    <div :class="['flex items-center gap-2']">
-      <HeaderFlux />
-      <HeaderAvatar
-        :announcements-client="props.announcementsClient"
-        :announcements-client-version="props.announcementsClientVersion"
-        :suppress-announcement-auto-open="props.suppressAnnouncementAutoOpen"
-      />
-    </div>
+    <RouterLink
+      to="/settings"
+      data-testid="header-settings"
+      :aria-label="t('settings.title')"
+      :title="t('settings.title')"
+      :class="[
+        'size-10 flex items-center justify-center rounded-full border-2 outline-none shadow-sm backdrop-blur-md',
+        'border-neutral-100/60 bg-neutral-50/70 text-neutral-500 dark:border-neutral-800/30 dark:bg-neutral-800/70 dark:text-neutral-300',
+        'hover:bg-neutral-100 focus-visible:ring-2 focus-visible:ring-primary-500 dark:hover:bg-neutral-800',
+        'transition-colors duration-200 ease-in-out',
+      ]"
+    >
+      <span :class="['i-solar:settings-minimalistic-bold-duotone size-5']" aria-hidden="true" />
+    </RouterLink>
   </header>
 </template>

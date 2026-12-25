@@ -14,12 +14,9 @@ import type { SettingsSearchModuleSource } from '@proj-airi/stage-ui/libs/settin
  * - An app that replaces a shared page with a different page puts its own module under the same name, such as `settings:data`.
  */
 export const settingsSearchModules: Readonly<Record<string, SettingsSearchModuleSource>> = {
-  'settings:account': () => import('./pages/settings/account/index.search'),
   'settings:airi-card': () => import('./pages/settings/airi-card/index.search'),
   'settings:connection': { routes: ['/settings/connection'] },
   'settings:data': () => import('./pages/settings/data/index.search'),
-  'settings:flux': { routes: ['/settings/flux'] },
-  'settings:usage': { routes: ['/settings/usage'] },
   'settings:memory': { routes: ['/settings/memory'] },
   'settings:model-library': { routes: ['/settings/model-library'] },
   'settings:models': () => import('./pages/settings/models/index.search'),

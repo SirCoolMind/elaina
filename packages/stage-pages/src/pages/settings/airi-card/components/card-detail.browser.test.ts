@@ -17,7 +17,7 @@ import 'virtual:uno.css'
 function signIn(auth: ReturnType<typeof useAuthStore>) {
   const user = { id: 'alice', name: 'Alice', email: 'alice@example.com', emailVerified: true, createdAt: new Date(0), updatedAt: new Date(0) }
   const session = { id: 'session-alice', userId: 'alice', token: 'test-token', expiresAt: new Date('2099-01-01'), createdAt: new Date(0), updatedAt: new Date(0) }
-  auth.$patch({ user, session })
+  auth.$patch({ user, session, token: session.token })
 }
 
 describe('card detail history', () => {

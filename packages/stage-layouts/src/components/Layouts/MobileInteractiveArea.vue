@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import type { ChatHistoryReplyPayload } from '@proj-airi/stage-ui/components/scenarios/chat'
-import type { AnnouncementClient } from '@proj-airi/stage-ui/composables/announcements'
 import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 
 import { useThreeViewControl } from '@proj-airi/stage-ui-three'
 import { CharacterRail, ChatBackgroundTasks, ChatHistory, Swipeable } from '@proj-airi/stage-ui/components'
 import { NoCharacterState } from '@proj-airi/stage-ui/components/scenarios/characters'
-import { ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerAddMenu, ChatComposerImages, ChatComposerNotices, ChatComposerVoiceInput, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSessionsDrawer, useChatImages, useStartVoiceCall, VoiceCallCapsule, VoicePresence } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerAddMenu, ChatComposerImages, ChatComposerVoiceInput, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSessionsDrawer, useChatImages, useStartVoiceCall, VoiceCallCapsule, VoicePresence } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { ModelPlacementPanel, ModelPlacementSurface } from '@proj-airi/stage-ui/components/scenarios/settings/model-settings'
 import { useAudioAnalyzer } from '@proj-airi/stage-ui/composables'
 import { useActiveChatName } from '@proj-airi/stage-ui/composables/use-active-chat-name'
@@ -41,13 +40,6 @@ import { publishStagePush } from '../../composables/use-stage-push'
 import { useChatToolCallRerun } from '../../composables/useChatToolCallRerun'
 import { useStopSpeakingButton } from '../../composables/useStopSpeakingButton'
 import { useStageChatComposerStore } from '../../stores/chat-composer'
-
-const props = defineProps<{
-  /** Enables Cloud announcements inside the mobile menu drawer when set by the host. */
-  announcementsClient?: AnnouncementClient
-  /** Optional SemVer client version forwarded to Cloud (`null` pauses until resolved). */
-  announcementsClientVersion?: string | null
-}>()
 
 const emit = defineEmits<{
   /** Reports the stable height and offset that keep the Stage in the same screen position. */
@@ -435,8 +427,6 @@ onUnmounted(() => {
         <MobileSettingsDrawer
           v-model:character-voice-enabled="characterVoiceEnabled"
           :view-controls-available="viewControlsAvailable"
-          :announcements-client="props.announcementsClient"
-          :announcements-client-version="props.announcementsClientVersion"
           @open-view-controls="openViewControls"
         />
       </div>
@@ -550,9 +540,6 @@ onUnmounted(() => {
       <!-- Speech and drafts show above the composer, also during a call. The call itself is the capsule at the top. -->
       <div :class="['flex justify-center px-3 pb-1 empty:hidden']">
         <VoicePresence />
-      </div>
-      <div :class="['px-3']">
-        <ChatComposerNotices />
       </div>
       <ChatProviderSetupCallout
         v-if="!chatReady && !noCharacter"

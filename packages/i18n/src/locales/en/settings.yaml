@@ -3227,7 +3227,6 @@ pages:
                 speech-missing-voice: No voice
                 speech-missing-model-voice: No speech model or voice
                 speech-provider-unusable: 'The speech module cannot use the provider now, so the list shows the provider instead'
-                speech-pending: Waiting for the catalog
                 items-title: Items in the list
                 items-empty: Nothing needs attention now.
                 selections-title: Module providers

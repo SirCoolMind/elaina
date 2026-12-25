@@ -140,8 +140,6 @@ function speechDetailsOf(speech: CharacterSpeechState) {
     status = t('settings.pages.system.sections.section.developer.sections.section.needs-attention.speech-provider-unusable')
   else if (missing)
     status = missingLabels.value[missing]
-  else if (speech.pending.length)
-    status = t('settings.pages.system.sections.section.developer.sections.section.needs-attention.speech-pending')
   return [speech.providerName ?? speech.provider, status].join(' · ')
 }
 
