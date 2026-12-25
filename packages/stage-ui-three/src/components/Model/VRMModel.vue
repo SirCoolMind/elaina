@@ -36,7 +36,6 @@ import { useLoop, useTresContext } from '@tresjs/core'
 import { until } from '@vueuse/core'
 import {
   AnimationMixer,
-  Box3,
   MathUtils,
   Mesh,
   MeshPhysicalMaterial,
@@ -93,6 +92,7 @@ import {
   stageThreeTraceVrmLoadStartEvent,
   stageThreeTraceVrmUpdateFrameEvent,
 } from '../../trace'
+import { measureModelBounds } from '../../utils/model-bounds'
 import {
   clearManagedVrmInstance,
   stashManagedVrmInstance,
@@ -652,34 +652,6 @@ function componentCleanUp(
 
 const defaultTookAt = computed(() => new Vector3(0, eyeHeight.value, -100))
 
-function computeBoundingBox(vrmScene: Object3D) {
-  const box = new Box3()
-  const childBox = new Box3()
-
-  vrmScene.updateMatrixWorld(true)
-
-  vrmScene.traverse((obj) => {
-    if (!obj.visible)
-      return
-
-    const mesh = obj as Mesh
-    if (!mesh.isMesh || !mesh.geometry)
-      return
-
-    if (mesh.name.startsWith('VRMC_springBone_collider'))
-      return
-
-    if (!mesh.geometry.boundingBox)
-      mesh.geometry.computeBoundingBox()
-
-    childBox.copy(mesh.geometry.boundingBox!)
-    childBox.applyMatrix4(mesh.matrixWorld)
-    box.union(childBox)
-  })
-
-  return box
-}
-
 function getEyePosition(activeVrm: VRM): number | null {
   const eye = activeVrm.humanoid?.getNormalizedBoneNode('head')
   if (!eye)
@@ -692,7 +664,7 @@ function getEyePosition(activeVrm: VRM): number | null {
 
 function buildSceneBootstrap(activeVrm: VRM, cacheHit: boolean): SceneBootstrap {
   const bootstrapRoot = activeVrm.scene.parent ?? activeVrm.scene
-  const box = computeBoundingBox(bootstrapRoot)
+  const box = measureModelBounds(bootstrapRoot)
   const modelSize = new Vector3()
   const modelCenter = new Vector3()
   box.getSize(modelSize)

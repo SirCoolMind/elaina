@@ -59,6 +59,12 @@ To add a motion, add an entry to `VRM_BODY_MOTIONS`. To let the character choose
 - `pmx.mjs` reads a PMX file, and `glb.mjs` writes a binary glTF file. Both work for other models.
 - `profile.mjs` contains the values for Gene: the bone names, the expressions, the springs, and the materials.
 
+## Fallback Springs
+
+Some converted game models have no spring bones, so their hair, skirt, and straps are stiff. `composables/vrm/fallback-springs.ts` adds springs to the loaded scene of such a model.
+
+It finds the loose parts by bone name. To support another rig, add its names to `PROFILES`. The model file does not change. A model with its own spring bones keeps them.
+
 ## Zoom
 
 The camera orbits the model origin, which is at the chest. When the user zooms in, `resolveZoomLift` moves the camera and its target up together. The top of the hair stays in view, and the closest zoom shows the whole face. The stored camera position does not contain this lift.

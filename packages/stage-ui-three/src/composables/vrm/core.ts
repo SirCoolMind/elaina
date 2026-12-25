@@ -1,10 +1,12 @@
 import type { VRM, VRMCore } from '@pixiv/three-vrm'
-import type { Mesh, Object3D, Scene } from 'three'
+import type { Object3D, Scene } from 'three'
 
 import { VRMUtils } from '@pixiv/three-vrm'
 import { VRMLookAtQuaternionProxy } from '@pixiv/three-vrm-animation'
-import { Box3, Group, Quaternion, Vector3 } from 'three'
+import { Group, Quaternion, Vector3 } from 'three'
 
+import { measureModelBounds } from '../../utils/model-bounds'
+import { addFallbackSprings } from './fallback-springs'
 import { useVRMLoader } from './loader'
 
 interface GLTFUserdata extends Record<string, any> {
@@ -35,6 +37,8 @@ export async function loadVrm(model: string, options?: {
   // calling these functions greatly improves the performance
   VRMUtils.removeUnnecessaryVertices(_vrm.scene)
   VRMUtils.combineSkeletons(_vrm.scene)
+
+  addFallbackSprings(_vrm)
 
   // Disable frustum culling
   _vrm.scene.traverse((object: Object3D) => {
@@ -71,42 +75,7 @@ export async function loadVrm(model: string, options?: {
   (_vrm as VRM).springBoneManager?.reset()
   _vrmGroup.updateMatrixWorld(true)
 
-  function computeBoundingBox(vrm: Object3D) {
-    const box = new Box3()
-    const childBox = new Box3()
-
-    vrm.updateMatrixWorld(true)
-
-    vrm.traverse((obj) => {
-      if (!obj.visible)
-        return
-      const mesh = obj as Mesh
-      if (!mesh.isMesh)
-        return
-      if (!mesh.geometry)
-        return
-      // This traverse mesh console print will be important for future debugging
-      // console.debug("mesh node: ", mesh)
-
-      // Selectively filter out VRM spring bone colliders
-      if (mesh.name.startsWith('VRMC_springBone_collider'))
-        return
-
-      const geometry = mesh.geometry
-      if (!geometry.boundingBox) {
-        geometry.computeBoundingBox()
-      }
-
-      childBox.copy(geometry.boundingBox!)
-      childBox.applyMatrix4(mesh.matrixWorld)
-
-      box.union(childBox)
-    })
-
-    return box
-  }
-
-  const box = computeBoundingBox(_vrm.scene)
+  const box = measureModelBounds(_vrm.scene)
   const modelSize = new Vector3()
   const modelCenter = new Vector3()
   box.getSize(modelSize)
