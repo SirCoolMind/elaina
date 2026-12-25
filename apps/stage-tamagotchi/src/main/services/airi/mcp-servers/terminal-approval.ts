@@ -312,7 +312,7 @@ export async function bindTerminalApproval(params: {
     content: [{
       type: 'text',
       text: [
-        'The Terminal command is awaiting approval in AIRI.',
+        'The Terminal command is awaiting approval in Elaina.',
         'This response confirms preparation only.',
         'Wait for the Host notice before repeating this operation or acting on its result.',
         'The notice arrives in a new turn of this conversation.',

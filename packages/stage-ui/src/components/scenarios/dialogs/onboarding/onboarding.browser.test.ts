@@ -406,7 +406,7 @@ it('passes the voiceprint page when the user skips the microphone, and shows wha
   await screen.getByRole('button', { name: 'Skip' }).click()
 
   await expect.element(screen.getByRole('heading', { name: 'Almost there' })).toBeInTheDocument()
-  await expect.element(screen.getByText('Needs Microphone first. AIRI cannot recognize your voice.')).toBeInTheDocument()
+  await expect.element(screen.getByText('Needs Microphone first. Elaina cannot recognize your voice.')).toBeInTheDocument()
   await expect.element(screen.getByRole('button', { name: 'Voiceprint, Needs Microphone' })).toBeInTheDocument()
 
   await screen.getByRole('button', { name: 'Set up Voiceprint' }).click()
@@ -437,7 +437,7 @@ it('shows the voiceprint page on a host without a microphone page, and Skip chan
   await expect.element(screen.getByRole('button', { name: 'Continue' })).toBeDisabled()
   await screen.getByRole('button', { name: 'Skip' }).click()
 
-  await expect.element(screen.getByText('Skipped. AIRI cannot recognize your voice.')).toBeInTheDocument()
+  await expect.element(screen.getByText('Skipped. Elaina cannot recognize your voice.')).toBeInTheDocument()
   await screen.getByRole('button', { name: 'Done' }).click()
 
   await vi.waitFor(() => expect(configured).toHaveBeenCalled())

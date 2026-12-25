@@ -281,7 +281,7 @@ describe('issue #3124 restores the active Character after a restart', () => {
   it('starts from the starter Character when nothing is stored', async () => {
     const cardStore = await launch()
 
-    expect(cardStore.activeCard?.name).toBe('Iru')
+    expect(cardStore.activeCard?.name).toBe('Elaina')
     expect(getProfileSettingValue(activeCardIdKey)).toBe(cardStore.activeCardId)
   })
 

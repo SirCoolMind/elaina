@@ -123,7 +123,7 @@ describe('permission shortcut page', () => {
     await expect.element(screen.getByRole('status')).toHaveTextContent('Listening')
     key('keyup', 'Space', {})
 
-    await expect.element(screen.getByRole('status')).toHaveTextContent('It works. Hold it whenever AIRI is in front.')
+    await expect.element(screen.getByRole('status')).toHaveTextContent('It works. Hold it whenever Elaina is in front.')
   })
 
   it('listens again after the permission changes, and stops when it closes', async () => {

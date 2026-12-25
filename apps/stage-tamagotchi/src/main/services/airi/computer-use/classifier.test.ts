@@ -48,25 +48,25 @@ describe('classifyAuvCommand', () => {
   })
 
   describe('unadmitted AUV commands (scan.* and overlay.*)', () => {
-    it.each(Array.from(UNADMITTED_COMMANDS))('rejects %s as unknown (not admitted by AIRI host)', (cmd) => {
+    it.each(Array.from(UNADMITTED_COMMANDS))('rejects %s as unknown (not admitted by Elaina host)', (cmd) => {
       const result = classifyAuvCommand(['invoke', cmd])
       expect(result.category).toBe('unknown')
       expect(result.command).toBe(cmd)
-      expect(result.reason).toContain('not admitted or supported by AIRI host')
+      expect(result.reason).toContain('not admitted or supported by Elaina host')
     })
 
     it.each(Array.from(UNADMITTED_COMMANDS))('rejects %s even with --help as unknown', (cmd) => {
       const result = classifyAuvCommand(['invoke', cmd, '--help'])
       expect(result.category).toBe('unknown')
       expect(result.command).toBe(cmd)
-      expect(result.reason).toContain('not admitted or supported by AIRI host')
+      expect(result.reason).toContain('not admitted or supported by Elaina host')
     })
 
     it.each(Array.from(UNADMITTED_COMMANDS))('rejects invoke help %s as unknown', (cmd) => {
       const result = classifyAuvCommand(['invoke', 'help', cmd])
       expect(result.category).toBe('unknown')
       expect(result.command).toBe(cmd)
-      expect(result.reason).toContain('not admitted or supported by AIRI host')
+      expect(result.reason).toContain('not admitted or supported by Elaina host')
     })
   })
 

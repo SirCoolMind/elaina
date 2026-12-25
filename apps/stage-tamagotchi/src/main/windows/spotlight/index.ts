@@ -70,7 +70,7 @@ export function setupSpotlightWindowManager(params: {
   }
 
   function notify(body: string, onClick?: () => void) {
-    showNotification({ title: 'AIRI', body, ...(onClick ? { timeoutType: 'never' as const } : {}) }, onClick)
+    showNotification({ title: 'Elaina', body, ...(onClick ? { timeoutType: 'never' as const } : {}) }, onClick)
   }
 
   const reusable = createReusableWindow(async () => {

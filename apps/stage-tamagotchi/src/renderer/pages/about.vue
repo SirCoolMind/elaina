@@ -429,7 +429,7 @@ onMounted(() => {
     <div :class="['mx-auto max-w-[min(960px,calc(100%-2rem))]', 'p-6']">
       <AboutContent
         title="Project"
-        highlight="AIRI"
+        highlight="Elaina"
         :subtitle="t('tamagotchi.stage.about.subtitle')"
       >
         <template #after-subtitle>

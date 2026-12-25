@@ -144,7 +144,7 @@ export async function createSparkNotifyTools(options: CreateSparkNotifyToolsOpti
         options.onNoResponse()
         options.onEvent?.({ type: 'tool-execution', payload: { toolName: name, toolCallId: context?.callId, responseMode: 'no-response' } })
 
-        return 'AIRI System: Acknowledged, no response or action will be processed.'
+        return 'Elaina System: Acknowledged, no response or action will be processed.'
       },
     }))
   }
@@ -168,10 +168,10 @@ export async function createSparkNotifyTools(options: CreateSparkNotifyToolsOpti
         }
         catch (error) {
           options.onEvent?.({ type: 'tool-execution', payload: { toolName: name, toolCallId: context?.callId, ok: false, error: errorMessageFrom(error) } })
-          return `AIRI System: Error - invalid spark_command parameters: ${errorMessageFrom(error)}`
+          return `Elaina System: Error - invalid spark_command parameters: ${errorMessageFrom(error)}`
         }
 
-        return 'AIRI System: Acknowledged, command fired.'
+        return 'Elaina System: Acknowledged, command fired.'
       },
     }))
   }

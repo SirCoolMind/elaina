@@ -58,7 +58,7 @@ docs:
   'microphone-settings': Microphone settings…
   'keep-on-top': Keep on top
   'settings': Settings…
-  'quit': Quit AIRI
+  'quit': Quit Elaina
   'sign-in': Sign in…
 
 'chat-window':
@@ -101,23 +101,23 @@ docs:
     approval-mode-auto: Auto
     approval-mode-full: Full
     approval-command-ask-description: Each command needs your confirmation in the reply.
-    approval-command-auto-description: AIRI reviews and runs commands in {workspace}. Each time returns in {minutes} min.
+    approval-command-auto-description: Elaina reviews and runs commands in {workspace}. Each time returns in {minutes} min.
     approval-command-full-description: Commands in this chat run without confirmation.
     approval-computer-use-ask-description: Each desktop action needs your confirmation in the reply.
-    approval-computer-use-auto-description: AIRI reviews and runs actions in {app}. Each time returns in {minutes} min.
+    approval-computer-use-auto-description: Elaina reviews and runs actions in {app}. Each time returns in {minutes} min.
     approval-computer-use-full-description: Desktop actions in this chat run without confirmation.
     approval-command-auto-confirm: Turn on Auto for commands in this chat?
     approval-command-full-confirm: Turn on Full for commands in this chat?
     approval-computer-use-auto-confirm: Turn on Auto for Computer Use in this chat?
     approval-computer-use-full-confirm: Turn on Full for Computer Use in this chat?
-    approval-command-auto-fact: AIRI reviews each command, then runs it in {workspace}.
+    approval-command-auto-fact: Elaina reviews each command, then runs it in {workspace}.
     approval-command-auto-refused-fact: Commands outside the workspace, privilege changes, and secret access are refused.
-    approval-computer-use-auto-fact: AIRI reviews each action, then runs it in {app}.
+    approval-computer-use-auto-fact: Elaina reviews each action, then runs it in {app}.
     approval-computer-use-auto-refused-fact: Other apps, password managers, wallets, the clipboard, and secret access are refused.
     approval-auto-review-fact: The Consciousness model in Settings performs the review. It receives the first and recent messages, plus recent tool names and argument summaries. Known credentials and sensitive paths are redacted first.
     approval-auto-session-fact: Each time returns after 30 minutes.
     approval-command-full-fact: Commands run with your system privileges.
-    approval-computer-use-full-fact: AIRI can control the desktop, apps, keyboard, and mouse.
+    approval-computer-use-full-fact: Elaina can control the desktop, apps, keyboard, and mouse.
     approval-full-session-fact: No time limit. Switch to Each time to revoke it.
     approval-remember: Remember, and switch directly next time
     approval-auto-allow: Turn on Auto
@@ -139,7 +139,7 @@ docs:
     computer-use-allow: Allow
     approval-error: Could not change approval.
     approval-session-unavailable: Select or start a chat before changing approval.
-    approval-command-auto-unavailable: No terminal workspace is available. Start the AIRI terminal and select a workspace, then try again.
+    approval-command-auto-unavailable: No terminal workspace is available. Start the Elaina terminal and select a workspace, then try again.
     approval-computer-use-auto-foreground-unavailable: No foreground app is available. Open an allowed app and try again.
     approval-computer-use-auto-foreground-denied: This app or window cannot use Computer Use Auto. Focus an allowed app and try again.
     approval-consent-stale: This note is out of date. Choose the mode again.
@@ -216,8 +216,8 @@ window:
   restore: Restore
   close: Close
   titles:
-    about: About AIRI
-    editor: AIRI Editor
+    about: About Elaina
+    editor: Elaina Editor
 
 notice:
   'fade-on-hover':
@@ -306,14 +306,14 @@ about:
     notices:
       admin-required:
         title: Administrator approval needed
-        description: AIRI is installed in a protected Windows folder. When you install the update, Windows can ask for administrator approval (UAC).
+        description: Elaina is installed in a protected Windows folder. When you install the update, Windows can ask for administrator approval (UAC).
         path: 'Install folder: {path}'
       downgrade-available:
         title: This update is an older version
-        description: The selected update lane offers an older build than your current version. If you install this update, AIRI goes back to the older version.
+        description: The selected update lane offers an older build than your current version. If you install this update, Elaina goes back to the older version.
       downgrade-downloaded:
         title: Older version downloaded
-        description: The package from the selected update lane is an older version. When AIRI restarts, it installs this older version.
+        description: The package from the selected update lane is an older version. When Elaina restarts, it installs this older version.
 computer-use-tool-call:
   help: Help
   status:

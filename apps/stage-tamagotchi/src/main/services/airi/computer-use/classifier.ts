@@ -191,7 +191,7 @@ export function classifyAuvCommand(argv: unknown): AuvCommandClassification {
           category: 'unknown',
           command: target,
           isHelp: true,
-          reason: `Command '${target}' is not admitted or supported by AIRI host`,
+          reason: `Command '${target}' is not admitted or supported by Elaina host`,
         }
       }
       return {
@@ -214,7 +214,7 @@ export function classifyAuvCommand(argv: unknown): AuvCommandClassification {
       category: 'unknown',
       command: sub,
       isHelp: hasHelpFlag(args.slice(2)),
-      reason: `AUV command '${sub}' is not admitted or supported by AIRI host`,
+      reason: `AUV command '${sub}' is not admitted or supported by Elaina host`,
     }
   }
 

@@ -468,7 +468,7 @@ export function createMcpManager(terminalApproval?: TerminalApprovalOptions): Mc
               item.description ?? 'Run a command in a local Shell.',
               isBundledWaylandSession(session)
                 ? 'On Wayland, computer_observe can return a display screenshot. The bundled backend does not send desktop input.'
-                : 'The bundled MCP includes AUV desktop observation and input. Use it for visual work. AIRI asks before each change unless Computer Use full mode is on for this conversation. Terminal permission is separate.',
+                : 'The bundled MCP includes AUV desktop observation and input. Use it for visual work. Elaina asks before each change unless Computer Use full mode is on for this conversation. Terminal permission is separate.',
               'Use confirmed facts to work toward the user’s goal.',
               'If evidence is incomplete, choose an observation that can resolve the gap.',
               'Verify the requested outcome before reporting completion.',
@@ -599,7 +599,7 @@ export function createMcpManager(terminalApproval?: TerminalApprovalOptions): Mc
         computerUseApprovals.delete(pendingActionId)
         const reason = desktopLease === 'busy'
           ? 'Another desktop action is awaiting approval or execution.'
-          : 'A previous desktop action has an unknown outcome. Check the desktop and restart AIRI before continuing.'
+          : 'A previous desktop action has an unknown outcome. Check the desktop and restart Elaina before continuing.'
         await reject().catch(() => {})
         return failedBeforeDispatchResult(new Error(reason))
       }

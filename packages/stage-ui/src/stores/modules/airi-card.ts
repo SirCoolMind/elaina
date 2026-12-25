@@ -132,6 +132,9 @@ const preIruBuiltInDescriptionHashes = new Set([
   '97cbaec5ee5ad2589a16499385ca61044c6e9f69d17adf435b14d73be6299e85', // zh-Hant
 ])
 
+/** The text that marks a copy of the built-in description from before the name Elaina. */
+const IRU_PRONUNCIATION = '/ˈiːruː/'
+
 async function sha256Hex(text: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -818,7 +821,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
    * Synchronization also lays the parts of the legacy built-in card over it.
    */
   const builtInCard = computed(() => newAiriCard({
-    name: 'Iru',
+    name: 'Elaina',
     version: '1.0.0',
     description: t('base.prompt.prefix'),
     extensions: {
@@ -1142,6 +1145,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       return
 
     await migratePreIruCard()
+    migrateIruCards()
     // An earlier run can have failed to write the recycle bin. Its copies wait here.
     await moveHeldCardsToTrash()
 
@@ -1397,6 +1401,28 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     })
   }
 
+  // NOTICE:
+  // The built-in character was Iru before this fork named it Elaina. A stored card is a copy of the built-in card.
+  // Rename each copy and keep its ID, because the chats and the memory belong to the ID.
+  // Source: the text `base.prompt.prefix`, which always held the pronunciation of Iru.
+  // Removal condition: when no profile from before 2026-12-25 is in use.
+  function migrateIruCards() {
+    const seed = uneditedStarterSeed()
+    for (const [id, stored] of cards.value) {
+      const card = toRaw(stored)
+      if (!card.description?.includes(IRU_PRONUNCIATION))
+        continue
+      const renamed = {
+        ...card,
+        name: card.name === 'Iru' ? builtInCard.value.name : card.name,
+        description: card.description.replace(/\bIru\b/g, builtInCard.value.name).replace(IRU_PRONUNCIATION, '/ɪˈleɪnə/'),
+      }
+      cards.value.set(id, renamed)
+      if (seed?.cardId === id)
+        starterSeed.value = { cardId: id, fields: splitCard(renamed) }
+    }
+  }
+
   /** Applies the initial card while preserving setup context when no auth work is pending. */
   async function initialize() {
     // Awaiting undefined would leave component setup before the first runtime
@@ -1495,6 +1521,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     await applyActiveCardSettings()
 
     await migratePreIruCard()
+    migrateIruCards()
 
     ready.value = true
   }

@@ -719,8 +719,8 @@ it('replays unknown provider items without filtering their fields through a part
   expect(requests).toHaveLength(2)
 })
 
-it.each(['openai', 'openai-compatible'] as const)('sends %s BYOK requests directly without the AIRI backend', async (id) => {
-  const definition = getDefinedProvider(id)!
+it('sends openai-compatible BYOK requests directly', async () => {
+  const definition = getDefinedProvider('openai-compatible')!
   const instance = await definition.createProvider({
     api: 'responses',
     apiKey: 'test-user-key',

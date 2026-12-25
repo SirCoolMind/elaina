@@ -1009,7 +1009,7 @@ describe('airi-card store', () => {
 
     expect(cardStore.cards.has(cardId)).toBe(false)
     expect(cardStore.activeCardId).toBe(starterCardId)
-    expect(cardStore.activeCard?.name).toBe('Iru')
+    expect(cardStore.activeCard?.name).toBe('Elaina')
   })
 
   it('creates the first card of a device from the starter template', async () => {
@@ -1246,13 +1246,13 @@ describe('airi-card store', () => {
       })
     }
 
-    it('takes the name and the description of Iru when the user edited neither', async () => {
+    it('takes the name and the description of the built-in card when the user edited neither', async () => {
       const cardStore = useAiriCardStore()
       storeDefaultCard(cardStore, { name: 'ReLU', description: preIruDescription })
 
       await cardStore.initialize()
 
-      expect(cardStore.cards.get('default')).toMatchObject({ name: 'Iru', description: cardStore.builtInCard.description })
+      expect(cardStore.cards.get('default')).toMatchObject({ name: 'Elaina', description: cardStore.builtInCard.description })
       expect(splitCard(cardStore.cards.get('default')!, [cardStore.builtInCard])).toEqual({})
     })
 
@@ -1262,7 +1262,7 @@ describe('airi-card store', () => {
 
       await cardStore.initialize()
 
-      expect(cardStore.cards.get('default')).toMatchObject({ name: 'Iru', description: 'My own story' })
+      expect(cardStore.cards.get('default')).toMatchObject({ name: 'Elaina', description: 'My own story' })
     })
 
     it('keeps the name that the user edited', async () => {
@@ -1272,6 +1272,28 @@ describe('airi-card store', () => {
       await cardStore.initialize()
 
       expect(cardStore.cards.get('default')).toMatchObject({ name: 'Luna', description: cardStore.builtInCard.description })
+    })
+  })
+
+  describe('the built-in card named Iru', () => {
+    const description = 'Your name is Iru, pronounced as /ˈiːruː/. You like tea.'
+
+    it('takes the name Elaina under the same ID and keeps the other text', async () => {
+      const cardStore = useAiriCardStore()
+      cardStore.cards.set('mine', { ...structuredClone(toRaw(cardStore.builtInCard)), name: 'Iru', description })
+
+      await cardStore.initialize()
+
+      expect(cardStore.cards.get('mine')).toMatchObject({ name: 'Elaina', description: 'Your name is Elaina, pronounced as /ɪˈleɪnə/. You like tea.' })
+    })
+
+    it('keeps another card that has the name Iru', async () => {
+      const cardStore = useAiriCardStore()
+      cardStore.cards.set('other', { ...structuredClone(toRaw(cardStore.builtInCard)), name: 'Iru', description: 'My own story' })
+
+      await cardStore.initialize()
+
+      expect(cardStore.cards.get('other')).toMatchObject({ name: 'Iru', description: 'My own story' })
     })
   })
 
@@ -1421,7 +1443,7 @@ describe('airi-card store', () => {
         const { rejected } = cardStore.applySynchronizedCards({ ...noChanges, upserts: { default: { '/systemPrompt': 'Be kind' } } })
 
         expect(rejected).toEqual([])
-        expect(cardStore.cards.get('default')).toMatchObject({ name: 'Iru', description: builtInDescription, systemPrompt: 'Be kind' })
+        expect(cardStore.cards.get('default')).toMatchObject({ name: 'Elaina', description: builtInDescription, systemPrompt: 'Be kind' })
       })
 
       // Every device ships the preset Avatar Model. Its reference is built-in content, not an edit.

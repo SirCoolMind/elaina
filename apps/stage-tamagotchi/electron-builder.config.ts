@@ -44,7 +44,7 @@ else {
 export default {
   // `build.appId` in `package.json` sets the app ID, and it overrides this file. The ergosphere-it CLI reads its product
   // ID only from there, and the release store channels belong to `ai.moeru.airi`.
-  productName: 'AIRI',
+  productName: 'Elaina',
   directories: {
     output: 'dist',
     buildResources: 'build',
@@ -228,11 +228,11 @@ export default {
       channel: 'latest-${arch}',
     },
     extendInfo: {
-      NSAppleEventsUsageDescription: 'AIRI uses Automation to control apps for computer-use tasks.',
-      NSMicrophoneUsageDescription: 'AIRI requires microphone access for voice interaction',
-      NSSpeechRecognitionUsageDescription: 'AIRI uses Apple Speech to transcribe voice interactions on this device',
-      NSCameraUsageDescription: 'AIRI requires camera access for vision understanding',
-      NSBluetoothAlwaysUsageDescription: 'AIRI uses Bluetooth to read game controller input',
+      NSAppleEventsUsageDescription: 'Elaina uses Automation to control apps for computer-use tasks.',
+      NSMicrophoneUsageDescription: 'Elaina requires microphone access for voice interaction',
+      NSSpeechRecognitionUsageDescription: 'Elaina uses Apple Speech to transcribe voice interactions on this device',
+      NSCameraUsageDescription: 'Elaina requires camera access for vision understanding',
+      NSBluetoothAlwaysUsageDescription: 'Elaina uses Bluetooth to read game controller input',
     },
     // For self-publishing, testing, and distribution after modified the code without access to
     // an Apple Developer account, comment and uncomment the following 4 lines.
@@ -265,7 +265,7 @@ export default {
     },
     category: 'Utility',
     synopsis: 'AI VTuber/Waifu chatbot app inspired by Neuro-sama.',
-    description: 'AIRI is an AI VTuber/Waifu chatbot supporting Live2D/VRM avatars, featuring human-like interactions and modular stage-based rendering.',
+    description: 'Elaina is an AI VTuber/Waifu chatbot supporting Live2D/VRM avatars, featuring human-like interactions and modular stage-based rendering.',
     executableName: 'airi',
     artifactName: '${productName}-${version}-linux-${arch}.${ext}',
     icon: 'build/icons/icon.png',

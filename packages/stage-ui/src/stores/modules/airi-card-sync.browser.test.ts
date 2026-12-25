@@ -341,7 +341,7 @@ describe('card synchronization across windows', () => {
 
       signIn(leader.auth, accountId())
 
-      await expect.poll(() => server.documents.get(starterCardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(() => server.documents.get(starterCardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Elaina')
       expect([...leader.cards.cards.keys()].sort()).toEqual([starterCardId, 'luna'].sort())
     })
 
@@ -355,7 +355,7 @@ describe('card synchronization across windows', () => {
 
       signIn(leader.auth, accountId())
 
-      await expect.poll(() => server.documents.get(starterCardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(() => server.documents.get(starterCardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Elaina')
       expect([...leader.cards.cards.keys()].sort()).toEqual([starterCardId, 'luna'].sort())
     })
 
@@ -365,7 +365,7 @@ describe('card synchronization across windows', () => {
 
       signIn(leader.auth, accountId())
 
-      await expect.poll(() => server.documents.get(starterCardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(() => server.documents.get(starterCardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Elaina')
       expect(leader.cards.activeCardId).toBe(starterCardId)
       // Found in the review of https://github.com/moeru-ai/airi/pull/3702
       // An account owns the card now. A later account must not replace it, because the removal would sync back.
@@ -391,7 +391,7 @@ describe('card synchronization across windows', () => {
     signIn(leader.auth, accountId())
     await leader.cards.synchronizeCards()
 
-    expect(leader.cards.cards.get('default')).toMatchObject({ name: 'Iru', description: 'My own story' })
+    expect(leader.cards.cards.get('default')).toMatchObject({ name: 'Elaina', description: 'My own story' })
     expect(server.documents.get('default')?.fields.has('/name')).not.toBe(true)
     expect(server.documents.get('default')?.fields.get('/description')?.value).toBe('My own story')
   })
@@ -592,7 +592,7 @@ describe('card synchronization across windows', () => {
       const { leader, onError } = await createWindows()
       const cardId = leader.cards.activeCardId
       signIn(leader.auth, accountId())
-      await expect.poll(() => server.documents.get(cardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(() => server.documents.get(cardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Elaina')
       await leader.cards.synchronizeCards()
       return { leader, cardId, onError }
     }
@@ -616,7 +616,7 @@ describe('card synchronization across windows', () => {
       expect(leader.cards.cards.size).toBe(0)
       await leader.cards.synchronizeCards()
 
-      await expect.poll(() => leader.cards.cards.get(cardId)?.name, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(() => leader.cards.cards.get(cardId)?.name, { timeout: 8000 }).toBe('Elaina')
       expect(server.requests.remove).toBe(0)
       expect(server.documents.get(cardId)?.deletedAt).toBeNull()
       expect(onError).not.toHaveBeenCalled()
@@ -629,7 +629,7 @@ describe('card synchronization across windows', () => {
       const { leader, onError } = await createWindows()
       const cardId = leader.cards.activeCardId
       signIn(leader.auth, accountId())
-      await expect.poll(() => server.documents.get(cardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(() => server.documents.get(cardId)?.fields.get('/name')?.value, { timeout: 8000 }).toBe('Elaina')
       expect(leader.cards.selectedAvatarModelId).toBeDefined()
 
       // Another device deletes the card. The server keeps its content in the history.
@@ -655,7 +655,7 @@ describe('card synchronization across windows', () => {
     it('keeps the card in the recycle bin of this device', async () => {
       const { cardId, onError } = await deleteLastCardElsewhere()
 
-      await expect.poll(async () => (await trashRepo.get('character', cardId))?.name, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(async () => (await trashRepo.get('character', cardId))?.name, { timeout: 8000 }).toBe('Elaina')
       expect(onError).not.toHaveBeenCalled()
     })
 
@@ -673,7 +673,7 @@ describe('card synchronization across windows', () => {
 
       await leader.cards.synchronizeCards()
 
-      await expect.poll(async () => (await trashRepo.get('character', cardId))?.name, { timeout: 8000 }).toBe('Iru')
+      await expect.poll(async () => (await trashRepo.get('character', cardId))?.name, { timeout: 8000 }).toBe('Elaina')
       expect(getProfileSettingValue('card.trash-held')).toBeUndefined()
       put.mockRestore()
     })
@@ -688,7 +688,7 @@ describe('card synchronization across windows', () => {
       expect(leader.cards.selectedAvatarModelId).toBeDefined()
       // The next run sends the whole card, and the server restores its deleted record.
       await expect.poll(() => server.documents.get(cardId)?.deletedAt, { timeout: 8000 }).toBeNull()
-      expect(server.documents.get(cardId)?.fields.get('/name')?.value).toBe('Iru')
+      expect(server.documents.get(cardId)?.fields.get('/name')?.value).toBe('Elaina')
       expect(await trashRepo.get('character', cardId)).toBeUndefined()
       expect(onError).not.toHaveBeenCalled()
     })

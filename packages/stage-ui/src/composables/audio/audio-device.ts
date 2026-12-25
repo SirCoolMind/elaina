@@ -46,7 +46,7 @@ export type MicrophonePermission = 'granted' | 'denied' | 'prompt' | 'unknown'
  */
 export class MicrophoneOffError extends Error {
   constructor() {
-    super('The microphone is turned off in AIRI')
+    super('The microphone is turned off in Elaina')
     this.name = 'MicrophoneOffError'
   }
 }

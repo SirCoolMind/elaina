@@ -25,7 +25,7 @@ const REMINDER_CHECK_MS = 10_000
 
 /** Asks the user in a window of the operating system. The model cannot answer it. */
 async function confirm(message: string, detail: string, allow: string): Promise<boolean> {
-  const { response } = await dialog.showMessageBox({ type: 'question', title: 'AIRI', message, detail, buttons: [allow, 'Do not allow'], defaultId: 1, cancelId: 1, noLink: true })
+  const { response } = await dialog.showMessageBox({ type: 'question', title: 'Elaina', message, detail, buttons: [allow, 'Do not allow'], defaultId: 1, cancelId: 1, noLink: true })
   return response === 0
 }
 
@@ -57,7 +57,7 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
       case 'wsl_status':
         return json(await readWsl())
       case 'wsl_switch':
-        return { text: await switchInWsl(parse(laptopTools.wsl_switch.schema, input), question => confirm(question, 'AIRI asks for this change in WSL.', 'Allow')) }
+        return { text: await switchInWsl(parse(laptopTools.wsl_switch.schema, input), question => confirm(question, 'Elaina asks for this change in WSL.', 'Allow')) }
       case 'project_readme':
         return { text: await readProjectReadme(parse(laptopTools.project_readme.schema, input).name) }
       case 'ssh_servers':
@@ -76,7 +76,7 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         return { text: on ? `${address} is open in the browser.` : `${address} is open in the browser, but the project is off, so the page does not work until wsl_switch turns it on.` }
       }
       case 'look_at_screen': {
-        screenAllowed ||= await confirm('Let AIRI look at your screen?', 'AIRI takes one picture each time you ask about your screen. The picture goes to the chat provider that you selected. This answer counts until you close AIRI.', 'Allow')
+        screenAllowed ||= await confirm('Let Elaina look at your screen?', 'Elaina takes one picture each time you ask about your screen. The picture goes to the chat provider that you selected. This answer counts until you close Elaina.', 'Allow')
         if (!screenAllowed)
           return { text: 'The user did not allow a picture of the screen.' }
         const { image, note } = await captureScreen()

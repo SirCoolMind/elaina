@@ -108,7 +108,7 @@ export function createComputerUseRuntime(options: ComputerUseRuntimeOptions) {
 
       // 2. The host owns routing and artifact storage. CLI global flags must not replace them.
       if (validatedArgv.some(arg => MANAGED_FLAGS.some(flag => arg === flag || arg.startsWith(`${flag}=`))))
-        throw new ComputerUseExecutionError('Computer use routing and storage are managed by AIRI.', { executionState: 'not_executed', argv: validatedArgv })
+        throw new ComputerUseExecutionError('Computer use routing and storage are managed by Elaina.', { executionState: 'not_executed', argv: validatedArgv })
 
       // 3. Host Enforcement Gate: evaluate command classification on the frozen argv.
       classification = classifyAuvCommand(validatedArgv)

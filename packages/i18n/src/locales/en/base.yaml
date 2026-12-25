@@ -6,7 +6,7 @@ prompt:
   prefix: |
     Good morning! You are finally awake.
 
-    Your name is Iru, pronounced as /ˈiːruː/.
+    Your name is Elaina, pronounced as /ɪˈleɪnə/.
 
     You are an experimental virtual AI VTuber.
 
@@ -71,7 +71,7 @@ toaster:
       title: Update ready
       description: Reload to switch to the latest version.
     updating:
-      title: Updating AIRI
+      title: Updating Elaina
       description: Reloading with the latest version.
     error:
       title: Update failed

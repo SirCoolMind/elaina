@@ -21,6 +21,12 @@ The root lint command runs Oxlint and ESLint. Their rule handoff is explicit, in
 Desktop builds download model artifacts. They need network access and space for downloads, unpacked assets, and output.
 Keep download caches and generated assets separate from frozen experiment evidence.
 
+## Name
+
+This fork is named Elaina. It is based on [Project AIRI](https://github.com/moeru-ai/airi), which has the MIT license.
+Windows, menus, texts, and the built-in character use the name Elaina. Package names, IDs, and the data folder keep `airi`, so the data of the user stays.
+Texts about the cloud service, the accounts, and the source code of the original project keep the name AIRI.
+
 ## Chat brain
 
 The default chat provider is the official Google Antigravity CLI (`agy.exe`) of the user. The main process starts it with an argument array.

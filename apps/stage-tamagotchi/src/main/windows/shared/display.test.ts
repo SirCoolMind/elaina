@@ -237,7 +237,7 @@ describe('centerWindowOnDisplay', () => {
    * A missing main window reports a stable domain error to the renderer.
    */
   it('rejects recovery when the target window is unavailable', () => {
-    expect(() => centerWindowOnDisplay(undefined)).toThrowError('Main AIRI window is not available.')
+    expect(() => centerWindowOnDisplay(undefined)).toThrowError('Main Elaina window is not available.')
   })
 
   /**
@@ -253,7 +253,7 @@ describe('centerWindowOnDisplay', () => {
       setBounds: vi.fn(),
       show: vi.fn(),
       showInactive: vi.fn(),
-    })).toThrowError('Main AIRI window is not available.')
+    })).toThrowError('Main Elaina window is not available.')
     expect(getBounds).not.toHaveBeenCalled()
   })
 })
