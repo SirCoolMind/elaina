@@ -5,13 +5,12 @@ import Tres from '@tresjs/core'
 
 import { autoAnimatePlugin } from '@formkit/auto-animate/vue'
 import { PiniaColada } from '@pinia/colada'
-import { getElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
+import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { settingsSearchModules } from '@proj-airi/stage-pages/settings-search'
 import { bootstrapClientStorage, registerProfileReloadHandler } from '@proj-airi/stage-shared/storage'
 import { backdropSurfaceHostKey } from '@proj-airi/stage-ui/composables/backdrop-surface'
 import { pushToTalkTriggerKey } from '@proj-airi/stage-ui/composables/push-to-talk-trigger'
 import { trackButtonPlugin } from '@proj-airi/stage-ui/directives/track-button'
-import { browserAuthorizationHandler, registerAuthorizationHandler, registerAuthSessionBackend } from '@proj-airi/stage-ui/libs/auth'
 import { registerFeatureFlagClientVersionProvider } from '@proj-airi/stage-ui/libs/feature-flags'
 import { piniaPluginTracing, setupSynced } from '@proj-airi/stage-ui/libs/pinia'
 import { settingsSearch } from '@proj-airi/stage-ui/libs/settings-search'
@@ -32,7 +31,6 @@ import {
 } from '../shared/eventa'
 import { nestFullscreenSurfaces } from './components/fullscreen/surfaces'
 import { createWindowBackdropHost } from './composables/window-backdrop'
-import { createElectronMainAuthBackend } from './libs/electron-auth-backend'
 import { i18n } from './modules/i18n'
 import { resolveRendererWindowContext } from './window-context'
 
@@ -57,8 +55,6 @@ import '@fontsource/m-plus-rounded-1c/index.css'
 import '@fontsource/maple-mono/index.css'
 import '@fontsource-variable/nunito/index.css'
 
-registerAuthorizationHandler(browserAuthorizationHandler)
-registerAuthSessionBackend(createElectronMainAuthBackend(getElectronEventaContext()))
 const getDesktopAppVersion = useElectronEventaInvoke(electronAppGetVersion)
 registerFeatureFlagClientVersionProvider(() => getDesktopAppVersion())
 

@@ -40,10 +40,16 @@ The default voice is Kokoro. It runs on the graphics card of the computer, and n
 The first start downloads the model from Hugging Face one time, about 330 MB. The voice starts after the download.
 To select another voice or None, open **Settings → Modules → Speech**.
 
+ElevenLabs can speak and can listen. Each task has its own entry in **Settings → Providers**, and each entry needs the API key of the user.
+The key stays in the app settings. The app sends it only to `api.elevenlabs.io`, together with the text or the recording.
+A key with limited access needs `text_to_speech` to speak and `speech_to_text` to listen.
+Without `voices_read`, the voice list shows only the standard voices of ElevenLabs.
+Then select ElevenLabs in **Settings → Modules → Speech** or **Settings → Modules → Hearing**.
+
 ## Network
 
 This fork sends no analytics and no error reports. The upstream updater is off, because an upstream update replaces the fork.
-Without an AIRI account, the app does not contact the AIRI Cloud.
+The app has no AIRI account and does not contact the AIRI Cloud.
 
 ## Global Push to Talk
 

@@ -44,13 +44,6 @@ export const electronCenterMainWindow = defineInvokeEventa<Rectangle>('eventa:in
 export const electronOpenEditor = defineInvokeEventa<void>('eventa:invoke:electron:windows:editor:open')
 export const electronOpenSettings = defineInvokeEventa<void, { route?: string }>('eventa:invoke:electron:windows:settings:open')
 /**
- * Opens the Cloud announcements in a window of their own. `announcementId` selects one, for example the
- * announcement that an operator marked to open by itself on desktop.
- */
-export const electronOpenAnnouncements = defineInvokeEventa<void, { announcementId?: string } | undefined>('eventa:invoke:electron:windows:announcements:open')
-/** Selects one announcement in the announcements window that is already open. */
-export const electronAnnouncementsSelect = defineEventa<{ announcementId: string }>('eventa:event:electron:windows:announcements:select')
-/**
  * What the fullscreen mode shows on the right, in either window that hosts it.
  *
  * - `settings`: the settings pages.
@@ -162,17 +155,14 @@ export interface ControlsMenuRequest {
   anchor: Rectangle
   side: 'left' | 'right'
   align: 'start' | 'end'
-  /** The main window started a sign-in that has not ended. The sign-in row shows it and takes no selection. */
-  signingIn: boolean
 }
 /**
  * What the main window does after the menu closes. The menu window cannot do these itself.
  *
- * - `sign-in`: starts a sign-in. The main window owns sign-in, and the token callback returns to it.
  * - `open-hearing`: opens Hearing controls, which the microphone button opens too.
  * - `center-main-window`: moves the main window to the center of its display.
  */
-export type ControlsMenuAction = 'sign-in' | 'open-hearing' | 'center-main-window'
+export type ControlsMenuAction = 'open-hearing' | 'center-main-window'
 /**
  * Opens the app menu in a window of its own, so the menu can extend past the main window. The main window sends it.
  * Resolves when the menu closes, with the action that the user chose, or `undefined`. Rejects when the menu window
@@ -191,17 +181,6 @@ export const electronControlsMenuPageMounted = defineInvokeEventa<void>('eventa:
  * main process hides the window and answers the open request.
  */
 export const electronControlsMenuClosed = defineInvokeEventa<void, ControlsMenuAction | undefined>('eventa:invoke:electron:windows:controls-menu:closed')
-/**
- * Tells the main process that a read of Notifications in the menu reached the server or rolled back. The main process
- * passes it to the main window.
- */
-export const electronControlsMenuNotificationsRead = defineInvokeEventa<void>('eventa:invoke:electron:windows:controls-menu:notifications-read')
-/**
- * Asks the main window to read the unread count of Notifications again. The menu window marks Notifications read in its
- * own store, and the dot of the more button reads another one.
- */
-export const electronMainWindowRefreshUnread = defineEventa('eventa:event:electron:windows:main:refresh-unread')
-
 export const electronSettingsNavigate = defineEventa<{ route: string }>('eventa:event:electron:windows:settings:navigate')
 export const electronOpenChat = defineInvokeEventa('eventa:invoke:electron:windows:chat:open')
 
@@ -920,52 +899,6 @@ export const widgetsIframeRequestResultEvent = defineEventa<WidgetsIframeRequest
 // Onboarding window events
 export const electronOnboardingClose = defineInvokeEventa('eventa:invoke:electron:windows:onboarding:close')
 export const electronOpenOnboarding = defineInvokeEventa('eventa:invoke:electron:windows:onboarding:open')
-
-// Auth — OIDC Authorization Code + PKCE flow via system browser and main-process session ownership
-export interface ElectronAuthTokens {
-  accessToken: string
-  refreshToken?: string
-  idToken?: string
-  expiresIn: number
-}
-export interface ElectronAuthSessionSnapshot {
-  user: Record<string, unknown> | null
-  session: Record<string, unknown> | null
-  token: string | null
-  sessionVersion: number
-  verifiedSessionVersion: number
-  needsLogin: boolean
-}
-export interface ElectronAuthLegacyTokens {
-  accessToken: string | null
-  refreshToken: string | null
-  idToken: string | null
-  oidcClientId: string | null
-  tokenExpiry: number | null
-}
-export const electronAuthStartLogin = defineInvokeEventa<void>('eventa:invoke:electron:auth:start-login')
-/** Transient sign-in feedback shared with all windows; contains no credentials. */
-export interface ElectronAuthStatus {
-  attemptId: string
-  state: 'waiting' | 'confirming' | 'success' | 'error'
-  error?: string
-}
-export const electronAuthStatus = defineEventa<ElectronAuthStatus>('eventa:event:electron:auth:status')
-export const electronAuthGetStatus = defineInvokeEventa<ElectronAuthStatus | undefined>('eventa:invoke:electron:auth:get-status')
-export const electronAuthCallbackError = defineEventa<{ error: string }>('eventa:event:electron:auth:callback-error')
-export const electronAuthLogout = defineInvokeEventa<void>('eventa:invoke:electron:auth:logout')
-export const electronAuthGetSnapshot = defineInvokeEventa<ElectronAuthSessionSnapshot>('eventa:invoke:electron:auth:get-snapshot')
-export const electronAuthSnapshotChanged = defineEventa<ElectronAuthSessionSnapshot>('eventa:event:electron:auth:snapshot-changed')
-export const electronAuthInitialize = defineInvokeEventa<void>('eventa:invoke:electron:auth:initialize')
-export const electronAuthFetchSession = defineInvokeEventa<boolean>('eventa:invoke:electron:auth:fetch-session')
-export const electronAuthGetAccessToken = defineInvokeEventa<string | null, { expectedVersion?: number } | undefined>('eventa:invoke:electron:auth:get-access-token')
-export const electronAuthRefreshAccessToken = defineInvokeEventa<string | null, { expectedVersion?: number, failedToken?: string | null } | undefined>('eventa:invoke:electron:auth:refresh-access-token')
-export const electronAuthSignOut = defineInvokeEventa<void>('eventa:invoke:electron:auth:sign-out')
-export const electronAuthExpireSession = defineInvokeEventa<void, { expectedVersion?: number } | undefined>('eventa:invoke:electron:auth:expire-session')
-export const electronAuthClearAll = defineInvokeEventa<void>('eventa:invoke:electron:auth:clear-all')
-export const electronAuthRequestLogin = defineInvokeEventa<void>('eventa:invoke:electron:auth:request-login')
-export const electronAuthConsumeLoginRequest = defineInvokeEventa<boolean>('eventa:invoke:electron:auth:consume-login-request')
-export const electronAuthImportLegacyTokens = defineInvokeEventa<boolean, ElectronAuthLegacyTokens>('eventa:invoke:electron:auth:import-legacy-tokens')
 
 export const i18nSetLocale = defineInvokeEventa<void, Locale>('eventa:invoke:electron:i18n:set-locale')
 export const i18nGetLocale = defineInvokeEventa<string | undefined>('eventa:invoke:electron:i18n:get-locale')

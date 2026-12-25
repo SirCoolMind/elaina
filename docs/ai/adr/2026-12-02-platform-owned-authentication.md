@@ -1,6 +1,6 @@
 # Platform-owned authentication across web, desktop, and mobile
 
-Status: accepted
+Status: withdrawn. The apps of this fork have no sign-in, and `libs/auth-backend.ts` no longer exists.
 
 ## Context
 

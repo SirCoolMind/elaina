@@ -1,7 +1,6 @@
 import type { ControlsMenuAction, ControlsMenuRequest } from '../../../shared/eventa'
 import type { I18n } from '../../libs/i18n'
 import type { ServerChannel } from '../../services/airi/channel-server'
-import type { OpenAnnouncementsWindow } from '../announcements'
 import type { NoticeWindowManager } from '../notice'
 import type { SettingsWindowManager } from '../settings'
 
@@ -31,11 +30,6 @@ export interface ControlsMenuWindowManager {
   open: (request: ControlsMenuRequest) => Promise<ControlsMenuAction | undefined>
   /** Loads the menu page without showing it. */
   prepare: () => Promise<void>
-  /**
-   * Calls `listener` each time a read of Notifications in the menu reached the server or rolled back. Returns the
-   * function that stops it.
-   */
-  onNotificationsRead: (listener: () => void) => () => void
 }
 
 /** The menu page of one window. A new window, after a crash for example, gets a new page. */
@@ -63,11 +57,9 @@ export function setupControlsMenuWindowManager(params: {
   i18n: I18n
   settingsWindow: SettingsWindowManager
   noticeWindow: NoticeWindowManager
-  openAnnouncementsWindow: OpenAnnouncementsWindow
   /** Returns the main window, whose more button anchors the menu. */
   getMainWindow: () => BrowserWindow | undefined
 }): ControlsMenuWindowManager {
-  const readListeners = new Set<() => void>()
   let page: MenuPage | undefined
   /** The open request of the menu that shows. The close of the menu answers it. */
   let answer: PromiseWithResolvers<ControlsMenuAction | undefined> | undefined
@@ -152,13 +144,8 @@ export function setupControlsMenuWindowManager(params: {
       i18n: params.i18n,
       settingsWindow: params.settingsWindow,
       noticeWindow: params.noticeWindow,
-      openAnnouncementsWindow: params.openAnnouncementsWindow,
       onPageMounted: () => windowPage.mounted.resolve(),
       onClosed: close,
-      onNotificationsRead: () => {
-        for (const listener of readListeners)
-          listener()
-      },
     })
 
     await load(window, withHashRoute(baseUrl(getRendererRoot()), '/controls-menu', {
@@ -221,10 +208,6 @@ export function setupControlsMenuWindowManager(params: {
     open,
     prepare: async () => {
       await menuWindow.getWindow()
-    },
-    onNotificationsRead: (listener) => {
-      readListeners.add(listener)
-      return () => readListeners.delete(listener)
     },
   }
 }
