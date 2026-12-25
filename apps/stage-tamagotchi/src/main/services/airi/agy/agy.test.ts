@@ -1,4 +1,4 @@
-import type { AgyAskInput } from '@proj-airi/stage-shared/agy'
+import type { AgyAskInput, AgyMessage } from '@proj-airi/stage-shared/agy'
 
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AgyService } from '.'
 import { askArguments, parseModels, parseReply } from './cli'
 import { AgyHistory, newMessages } from './history'
-import { argumentLength, composeInstructions, composePrompt, MAX_PROMPT_LENGTH } from './prompt'
+import { argumentLength, composeInstructions, composePrompt, MAX_PROMPT_LENGTH, signatureOf } from './prompt'
 
 const mocks = vi.hoisted(() => ({ ask: vi.fn() }))
 
@@ -25,12 +25,14 @@ const assistant = (text: string) => ({ role: 'assistant' as const, text })
 
 describe('agy command line', () => {
   it('keeps the flag order that the CLI requires, with the prompt last', () => {
-    expect(askArguments({ prompt: 'hi "there" & calc', conversationId: 'c1', model: 'm1' })).toEqual([
+    expect(askArguments({ prompt: 'hi "there" & calc', conversationId: 'c1', model: 'm1', settingsPath: 'p.json' })).toEqual([
       '--output-format',
       'json',
       '--disable-slash-commands',
       '--print-timeout',
-      '120s',
+      '0s',
+      '--settings',
+      'p.json',
       '--resume',
       'c1',
       '--model',
@@ -40,7 +42,7 @@ describe('agy command line', () => {
   })
 
   it('leaves out the optional flags', () => {
-    expect(askArguments({ prompt: 'hi' })).toEqual(['--output-format', 'json', '--disable-slash-commands', '--print-timeout', '120s', '--print=hi'])
+    expect(askArguments({ prompt: 'hi' })).toEqual(['--output-format', 'json', '--disable-slash-commands', '--print-timeout', '0s', '--print=hi'])
   })
 
   it('reads both names of the reply field', () => {
@@ -74,18 +76,15 @@ describe('agy prompt', () => {
     expect(prompt).toContain('earlier messages of this conversation are not shown')
   })
 
+  it('writes the arguments of a tool in one line', () => {
+    const parameters = { type: 'object', properties: { view: { enum: ['a', 'b'] }, path: { anyOf: [{ type: 'string' }, { type: 'null' }] } } }
+    expect(signatureOf({ name: 'vitals', description: '', parameters })).toBe('vitals(view: "a"|"b", path: string|null)')
+  })
+
   it('cuts one message that is longer than the limit', () => {
     const prompt = composePrompt({ messages: [user(`${'"'.repeat(50_000)}the end`)] })
     expect(argumentLength(prompt)).toBeLessThanOrEqual(MAX_PROMPT_LENGTH)
     expect(prompt).toContain('the end')
-  })
-
-  it('lists the memory tools before large tools use the room', () => {
-    const large = { name: 'large', description: 'y'.repeat(8_950), parameters: {} }
-    const memory = { name: 'builtIn_writeMemory', description: 'Save facts.', parameters: { type: 'object' } }
-    const instructions = composeInstructions('You are AIRI.', [large, memory])
-    expect(instructions).toContain('builtIn_writeMemory')
-    expect(instructions).not.toContain('- large:')
   })
 })
 
@@ -181,5 +180,63 @@ describe('agy conversations', () => {
 
   it('ignores white space when it compares messages', () => {
     expect(newMessages([user('a'), assistant('b\n\nc')], [user('a '), assistant('b c'), user('d')])).toEqual([user('d')])
+  })
+
+  describe('tools', () => {
+    const tools = [{ name: 'weather', description: 'Weather.', parameters: { type: 'object' } }]
+    const post = (url: string, method: string, params: object = {}) => fetch(url, { method: 'POST', body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) })
+    const serverUrl = async (cwd: string) => JSON.parse(await readFile(join(cwd, '.agents', 'mcp_config.json'), 'utf8')).mcpServers.airi.serverUrl as string
+
+    /** Acts as the CLI: lists the tools, calls one, and replies with its result. */
+    function useCli(onUrl: (url: string) => void = () => {}) {
+      mocks.ask.mockImplementation(async (_path, { cwd }: { cwd: string }) => {
+        const url = await serverUrl(cwd)
+        onUrl(url)
+        const listed = await (await post(url, 'tools/list')).json()
+        const called = await (await post(url, 'tools/call', { name: listed.result.tools[0].name, arguments: { city: 'Ipoh' } })).json()
+        return { text: JSON.stringify(called.result.content), conversationId: 'c1' }
+      })
+    }
+
+    it('pauses for a tool call and continues the same run with the result', async () => {
+      let url = ''
+      useCli(value => url = value)
+      const first = await service.ask(request({ tools }))
+      expect(first.calls).toMatchObject([{ name: 'weather', arguments: '{"city":"Ipoh"}' }])
+
+      const result: AgyMessage = { role: 'tool', text: 'Rain', toolCallId: first.calls![0].id, images: ['data:image/jpeg;base64,QUJD'] }
+      const second = await service.ask(request({ tools, messages: [user('hello'), assistant(''), result] }))
+      expect(JSON.parse(second.text)).toEqual([{ type: 'text', text: 'Rain' }, { type: 'image', mimeType: 'image/jpeg', data: 'QUJD' }])
+      expect(mocks.ask).toHaveBeenCalledTimes(1)
+      // The address stops with the turn, and the picture does not reach the disk.
+      expect((await post(url, 'tools/list')).status).toBe(404)
+      expect(await readFile(join(directory, 'assistant_history.json'), 'utf8')).not.toContain('data:image')
+    })
+
+    it('stops a run that waits for a tool when the user sends another message', async () => {
+      useCli()
+      let signal: AbortSignal | undefined
+      const run = mocks.ask.getMockImplementation()!
+      mocks.ask.mockImplementationOnce((path, options) => {
+        signal = options.signal
+        return run(path, options)
+      })
+      await service.ask(request({ tools }))
+      expect(signal?.aborted).toBe(false)
+      await service.ask(request({ tools, messages: [user('hello'), user('never mind')] }))
+      expect(signal?.aborted).toBe(true)
+    })
+
+    it('allows only the tools of the app', async () => {
+      await service.ask(request({ tools }))
+      const { cwd, settingsPath } = mocks.ask.mock.calls[0][1]
+      const { permissions } = JSON.parse(await readFile(settingsPath, 'utf8'))
+      expect(permissions.allow).toEqual(['mcp(airi/*)'])
+      expect(permissions.deny).toContain('command(*)')
+      await expect(serverUrl(cwd)).rejects.toThrow()
+
+      await service.ask(request({ sessionId: 's2' }))
+      expect(JSON.parse(await readFile(mocks.ask.mock.calls[1][1].settingsPath, 'utf8')).permissions.deny).toContain('mcp(*)')
+    })
   })
 })

@@ -48,7 +48,12 @@ async function listModelCatalog(): Promise<ProviderModelCatalog> {
   if (status.error)
     throw new Error(status.error)
   return {
-    models: [{ id: AGY_DEFAULT_MODEL, name: 'Default' }, ...status.models].map(model => ({ ...model, provider: AGY_PROVIDER_ID })),
+    models: [{ id: AGY_DEFAULT_MODEL, name: 'Default' }, ...status.models].map(model => ({
+      ...model,
+      provider: AGY_PROVIDER_ID,
+      // The CLI accepts the pictures of tool results, for example of the screen.
+      inputModalities: ['text', 'image'],
+    })),
     defaultModel: AGY_DEFAULT_MODEL,
   }
 }

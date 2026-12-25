@@ -29,10 +29,34 @@ It never reads tokens or cookies, and it calls no private endpoint. The code is 
 - **Settings → Providers → Antigravity CLI** shows the sign-in status. **Sign in** opens a PowerShell window with `agy login`.
 - Each chat continues one CLI conversation with `--resume`. An edited message starts a new conversation with the full history.
 - `%LOCALAPPDATA%\airi\assistant_history.json` keeps the conversation IDs. The app writes it only after a reply or a deletion.
+- The CLI receives the tools of AIRI through its MCP support, from a server on `127.0.0.1` with a new secret address for each turn.
+  The built-in tools of the CLI, such as files and commands, stay off. The chat runs each call, so approvals and cards work as with other providers.
+- Tools that draw cards or write recipes stay out of a CLI turn, because each call takes the CLI some seconds.
 
 To use LM Studio, start its server with CORS on: `lms server start --cors`. While the server runs, every website in a browser can also reach it.
 Load the model with a context of at least 32,768 tokens. The character and its tools need about 20,000 tokens.
 Then select LM Studio in **Settings → Modules → Consciousness**.
+
+## Laptop assistant
+
+The character can answer questions about the laptop with tools. The tools work with each chat provider that supports tools.
+The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/services/airi/laptop`.
+
+| Ask about | Source |
+| --- | --- |
+| Storage, memory, processor, graphics card, open apps, folder sizes | Windows |
+| Disk writes for each app and day | The database of Vitals, read-only |
+| Projects, workers, and containers in WSL | The `devbox` and `docker` commands that WSL Launch Manager uses |
+| Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
+| The screen | One picture of the display with the mouse |
+| Tasks, notes, and reminders | The planner of AIRI |
+
+- To turn a project or a container on or off, AIRI asks in a window each time. Before the first picture of the screen, it asks one time for each start.
+- A question never starts a WSL system that is off. AIRI then uses the saved project list.
+- The results and pictures go to the selected chat provider. The local chat history also keeps them. With LM Studio, they stay on the computer.
+- AIRI cannot run a command on a saved server.
+- To open the planner, ask the character or select **Open Tasks and Reminders...** in the tray menu.
+- The character speaks a reminder and Windows shows a notification. AIRI must run at that time. A missed reminder comes at the next start.
 
 ## Voice
 

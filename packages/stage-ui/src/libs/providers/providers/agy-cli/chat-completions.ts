@@ -8,7 +8,8 @@ interface WireToolCall {
 
 interface WireMessage {
   role: string
-  content?: string | null | Array<{ type: string, text?: string }>
+  content?: string | null | Array<{ type: string, text?: string, image_url?: { url: string } }>
+  tool_call_id?: string
   tool_calls?: WireToolCall[]
 }
 
@@ -20,24 +21,37 @@ export interface WireRequest {
   tools?: Array<{ function: { name: string, description?: string, parameters?: unknown } }>
 }
 
+/**
+ * Tools that stay out of a CLI turn. Each call takes the CLI some seconds, and these tools draw, need long arguments, or
+ * run in the background, so the answer of the character would come much later.
+ */
+const SLOW_TOOLS = new Set(['builtIn_drawCard', 'builtIn_searchIcons', 'builtIn_proposeRecipe', 'builtIn_readRecipe', 'builtIn_emitSparkCommand'])
+/** Arguments that only decorate the call in the chat. */
+const DECORATIONS = new Set(['call_summary', 'call_icon'])
+
+function withoutDecorations(parameters: unknown): unknown {
+  const { properties, required, ...rest } = parameters as { properties?: Record<string, unknown>, required?: string[] }
+  return {
+    ...rest,
+    properties: Object.fromEntries(Object.entries(properties ?? {}).filter(([name]) => !DECORATIONS.has(name))),
+    required: (required ?? []).filter(name => !DECORATIONS.has(name)),
+  }
+}
+
 function textOf(content: WireMessage['content']): string {
   if (typeof content === 'string')
     return content
   return (content ?? []).map(part => part.type === 'text' ? part.text ?? '' : `[${part.type.replace('_url', '')} not shown]`).join('\n')
 }
 
-function parsedArguments(value: string): unknown {
-  try {
-    return JSON.parse(value)
-  }
-  catch {
-    return {}
-  }
-}
+/**
+ * The first words of the user message in which `@xsai/text-chat` sends the images of the tool results before it.
+ * Chat Completions has no images in a tool message.
+ */
+const TOOL_IMAGES_LABEL = 'Attached image(s) from tool result:'
 
-/** The text form of a call. The CLI has no field for the tools of this app, so calls travel in the reply text. */
-function formatToolCall(name: string, args: unknown): string {
-  return `<tool_call>${JSON.stringify({ name, arguments: args })}</tool_call>`
+function imagesOf(content: WireMessage['content']): string[] {
+  return Array.isArray(content) ? content.flatMap(part => part.image_url?.url.startsWith('data:') ? [part.image_url.url] : []) : []
 }
 
 /** Translates a Chat Completions request to a request for the CLI. */
@@ -50,45 +64,38 @@ export function toAgyRequest(request: WireRequest): Pick<AgyAskInput, 'system' |
       system.push(text)
     }
     else if (message.role === 'assistant') {
-      const calls = (message.tool_calls ?? []).map(call => formatToolCall(call.function.name, parsedArguments(call.function.arguments)))
+      // The CLI runs its own tool calls. This text matters only when a new CLI conversation receives the old messages.
+      const calls = (message.tool_calls ?? []).map(call => `(You used the tool ${call.function.name} with ${call.function.arguments}.)`)
       messages.push({ role: 'assistant', text: [text, ...calls].filter(Boolean).join('\n') })
     }
+    else if (message.role === 'tool') {
+      messages.push({ role: 'tool', text, toolCallId: message.tool_call_id })
+    }
+    else if (Array.isArray(message.content) && message.content[0]?.text === TOOL_IMAGES_LABEL && messages.at(-1)?.role === 'tool') {
+      messages.at(-1)!.images = imagesOf(message.content)
+      // The user can write a message while the tool runs. It is in the same wire message.
+      const added = message.content.slice(1).filter(part => part.type === 'text')
+      if (added.length)
+        messages.push({ role: 'user', text: textOf(added) })
+    }
     else {
-      messages.push({ role: message.role === 'tool' ? 'tool' : 'user', text })
+      messages.push({ role: 'user', text })
     }
   }
-  const tools = (request.tools ?? []).map((tool): AgyTool => ({
+  const tools = (request.tools ?? []).filter(tool => !SLOW_TOOLS.has(tool.function.name)).map((tool): AgyTool => ({
     name: tool.function.name,
     description: tool.function.description ?? '',
-    parameters: tool.function.parameters ?? {},
+    parameters: withoutDecorations(tool.function.parameters ?? {}),
   }))
   return { system: system.join('\n\n'), messages, tools }
 }
 
-/**
- * Separates the calls from the words of a reply. A block that is not a call of a known tool is dropped, because the
- * character must not say it.
- */
-export function splitReply(reply: string, toolNames: ReadonlySet<string>): { text: string, calls: Array<{ name: string, arguments: string }> } {
-  const calls: Array<{ name: string, arguments: string }> = []
-  const text = reply.replaceAll(/<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g, (_, body: string) => {
-    const call = parsedArguments(body.trim()) as { name?: unknown, arguments?: unknown } | null
-    if (typeof call?.name === 'string' && toolNames.has(call.name))
-      calls.push({ name: call.name, arguments: JSON.stringify(call.arguments ?? {}) })
-    return ''
-  })
-  return { text: text.trim(), calls }
-}
-
 /** Builds the Chat Completions response of a CLI reply: server-sent events for a stream, else one JSON body. */
 export function toChatCompletionsResponse(request: WireRequest, result: AgyAskResult): Response {
-  const { text, calls } = splitReply(result.text, new Set(request.tools?.map(tool => tool.function.name)))
-  if (!text && calls.length === 0)
-    throw new Error('The agy CLI returned no text and no usable tool call.')
-
+  const { text, calls = [] } = result
   const toolCalls = calls.map((call, index) => ({
     index,
-    id: `agy_${crypto.randomUUID()}`,
+    id: call.id,
     type: 'function' as const,
     function: { name: call.name, arguments: call.arguments },
   }))

@@ -32,7 +32,8 @@ function withoutContext(message: AgyMessage) {
 
 function sameMessage(first: AgyMessage, second: AgyMessage) {
   const normalized = (message: AgyMessage) => withoutContext(message).replaceAll(/\s+/g, ' ').trim()
-  return first.role === second.role && normalized(first) === normalized(second)
+  // The app replaces an old tool result with a shorter text, for example a picture with a note.
+  return first.role === second.role && (first.role === 'tool' || normalized(first) === normalized(second))
 }
 
 /**

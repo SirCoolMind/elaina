@@ -1,56 +1,17 @@
 import type { AgyModel } from '@proj-airi/stage-shared/agy'
 
+import type { CommandResult } from '../../../libs/run-command'
+
 import process from 'node:process'
 
-import { Buffer } from 'node:buffer'
-import { spawn } from 'node:child_process'
 import { access } from 'node:fs/promises'
 import { join } from 'node:path'
 
 import { errorMessageFrom } from '@moeru/std'
 
-/** The CLI stops a turn itself after this time. */
-const PRINT_TIMEOUT_SECONDS = 120
-/** Ends a CLI that does not obey its own limit. */
-const WATCHDOG_MS = (PRINT_TIMEOUT_SECONDS + 15) * 1000
+import { runCommand } from '../../../libs/run-command'
+
 const PROBE_TIMEOUT_MS = 45_000
-
-interface CommandResult {
-  code: number | null
-  stdout: string
-  stderr: string
-}
-
-interface CommandOptions {
-  cwd?: string
-  signal?: AbortSignal
-  timeoutMs: number
-}
-
-/** Runs a program with an argument array. No shell reads the arguments. */
-export function runCommand(file: string, args: string[], options: CommandOptions): Promise<CommandResult> {
-  return new Promise((resolve, reject) => {
-    const signals = [AbortSignal.timeout(options.timeoutMs), ...(options.signal ? [options.signal] : [])]
-    const child = spawn(file, args, {
-      cwd: options.cwd,
-      shell: false,
-      signal: AbortSignal.any(signals),
-      stdio: ['ignore', 'pipe', 'pipe'],
-      // Sets CREATE_NO_WINDOW on Windows.
-      windowsHide: true,
-    })
-    const stdout: Buffer[] = []
-    const stderr: Buffer[] = []
-    child.stdout.on('data', (chunk: Buffer) => stdout.push(chunk))
-    child.stderr.on('data', (chunk: Buffer) => stderr.push(chunk))
-    child.on('error', reject)
-    child.on('close', code => resolve({
-      code,
-      stdout: Buffer.concat(stdout).toString('utf8'),
-      stderr: Buffer.concat(stderr).toString('utf8'),
-    }))
-  })
-}
 
 /** Finds the official CLI: the default install directory first, then the search path. */
 export async function locateAgy(): Promise<string | undefined> {
@@ -136,14 +97,26 @@ export function parseReply(stdout: string): AgyReply {
   }
 }
 
-/** Builds the arguments of one print turn. The CLI requires this order, with the prompt last. */
-export function askArguments(input: { prompt: string, conversationId?: string, model?: string }): string[] {
+export interface AskInput {
+  prompt: string
+  conversationId?: string
+  model?: string
+  /** A file with the settings of this turn only. It holds the permissions. */
+  settingsPath?: string
+}
+
+/**
+ * Builds the arguments of one print turn. The CLI requires this order, with the prompt last.
+ * The CLI has no time limit, because a tool call can wait for the user. The caller limits the turn with its signal.
+ */
+export function askArguments(input: AskInput): string[] {
   return [
     '--output-format',
     'json',
     '--disable-slash-commands',
     '--print-timeout',
-    `${PRINT_TIMEOUT_SECONDS}s`,
+    '0s',
+    ...(input.settingsPath ? ['--settings', input.settingsPath] : []),
     ...(input.conversationId ? ['--resume', input.conversationId] : []),
     ...(input.model ? ['--model', input.model] : []),
     `--print=${input.prompt}`,
@@ -167,8 +140,8 @@ export function isMissingConversation(error: unknown): boolean {
   return /conversation .*not found/i.test(errorMessageFrom(error) ?? '')
 }
 
-export async function ask(agyPath: string, input: { prompt: string, conversationId?: string, model?: string, cwd: string, signal?: AbortSignal }): Promise<AgyReply> {
-  const result = await runCommand(agyPath, askArguments(input), { cwd: input.cwd, signal: input.signal, timeoutMs: WATCHDOG_MS })
+export async function ask(agyPath: string, input: AskInput & { cwd: string, signal: AbortSignal }): Promise<AgyReply> {
+  const result = await runCommand(agyPath, askArguments(input), { cwd: input.cwd, signal: input.signal })
   if (result.code !== 0)
     throw failureOf(result)
   const reply = parseReply(result.stdout)

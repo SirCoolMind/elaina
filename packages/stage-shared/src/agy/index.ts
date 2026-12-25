@@ -4,6 +4,10 @@ import { defineInvokeEventa } from '@moeru/eventa'
 export interface AgyMessage {
   role: 'user' | 'assistant' | 'tool'
   text: string
+  /** The call that a tool message answers. */
+  toolCallId?: string
+  /** The pictures of a tool result, as data URLs. */
+  images?: string[]
 }
 
 /** An app tool that the model can call. `parameters` is a JSON Schema. */
@@ -11,6 +15,13 @@ export interface AgyTool {
   name: string
   description: string
   parameters: unknown
+}
+
+/** A tool call of the model. `arguments` is JSON text. */
+export interface AgyToolCall {
+  id: string
+  name: string
+  arguments: string
 }
 
 export interface AgyAskInput {
@@ -25,8 +36,12 @@ export interface AgyAskInput {
   tools: AgyTool[]
 }
 
+/**
+ * With `calls`, the CLI waits for tool results. The next request with these results continues the same turn.
+ */
 export interface AgyAskResult {
   text: string
+  calls?: AgyToolCall[]
   model?: string
   usage?: { inputTokens: number, outputTokens: number }
 }
