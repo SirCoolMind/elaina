@@ -158,7 +158,7 @@ Consumers subscribe to the microphone input with their own abort signal. The las
 - `createVoiceEndJudgePlugin` ends a paused input early when a chat model reads its transcript as a finished message. The model is the rephrase model, or the chat model when no rephrase provider is set.
 - `createSpeakerEvidencePlugin` compares each automatic input with the owner's voiceprint while Speaker recognition is on. It writes the mean cosine of the speech as speaker evidence, and the IO trace of the input records it. It never changes an input, and the chat prompt does not include it.
 
-A pause of 1.2 seconds can end an input. With the end judge on, which is the default, the voice activity silence limit grows by 3 seconds.
+A pause of 1.2 seconds can end an input. With the end judge on, the voice activity silence limit grows by 3 seconds.
 The judge then ends a finished message at the pause, and an unfinished one waits for the speaker to continue.
 A failed or slow judgement never blocks new speech. Without the end judge, the 1.2-second pause ends every input.
 
@@ -294,8 +294,9 @@ Failed sends restore the draft through the shared composer.
 
 Choose a provider and model in **Settings → Modules → Vision** and enable
 **Use the vision model for chat images**. The vision model describes images before
-the selected chat model replies. This flow runs when the chat provider does not
-report image input for the selected model. Most providers do not report it.
+the selected chat model replies. This flow runs also when the chat model accepts
+images, so a local vision model keeps them away from a chat provider on the internet.
+The chat provider then receives only the description.
 Local history keeps the images. Provider prompts replace images with descriptions,
 including images from earlier turns and retries. Cloud history currently stores only message text.
 A failed read of an image in the current turn fails the send. The leader keeps a

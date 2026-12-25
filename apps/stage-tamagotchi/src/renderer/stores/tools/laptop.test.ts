@@ -7,6 +7,10 @@ import { toReminderNotify } from './laptop'
 vi.mock('@proj-airi/electron-vueuse', () => ({}))
 vi.mock('@proj-airi/stage-ui/stores/ai/chat-llm/tools', () => ({}))
 vi.mock('@proj-airi/stage-ui/stores/character', () => ({}))
+vi.mock('@proj-airi/stage-ui/stores/character/runtime-config', () => ({}))
+vi.mock('@proj-airi/stage-ui/stores/modules/hearing', () => ({}))
+vi.mock('@proj-airi/stage-ui/stores/modules/vision', () => ({}))
+vi.mock('@proj-airi/stage-ui/stores/settings', () => ({}))
 
 describe('laptop tools', () => {
   it('has schemas that strict providers accept', async () => {

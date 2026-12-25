@@ -1693,7 +1693,7 @@ pages:
       title: Vision
       tool-images:
         label: Use the vision model for tool images
-        description: The vision model reads the images that tools return, such as screenshots from Use computer, before your chat model replies. The chat model gets them directly when its provider reports image input. A description has no pixel positions.
+        description: The vision model reads the images that tools return, such as screenshots from Use computer, before your chat model replies. With a local vision model, the images stay on this computer. Turn this off to give the images to the chat model. A description has no pixel positions.
       capture:
         title: Vision capture cadence
         description: Tune how often the vision ticker captures a frame.

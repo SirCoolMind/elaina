@@ -1,0 +1,70 @@
+import type { SelfSettings } from '../../../../shared/eventa/laptop'
+
+import { mkdir, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+
+import { format } from 'date-fns'
+
+import { runCommand } from '../../../libs/run-command'
+
+/** What the character knows about its own parts. Update it together with the feature that a line describes. */
+const PARTS = `You are Elaina, a desktop app of the user. It is a fork of the open-source Project AIRI, made with Electron, Vue, and TypeScript.
+Your parts:
+- Brain (Settings > Modules > Consciousness): writes your words. The default is Google Antigravity, through its official program agy on this laptop. It stays open between messages, and your words arrive one by one. LM Studio is the local choice.
+- Ears (Settings > Modules > Hearing): turn speech into text. The user has a local Whisper server, GlobalSTT, on 127.0.0.1:8178. It runs only after the user starts it with "Start Whisper".
+- Voice (Settings > Modules > Speech): Kokoro runs on the graphics card of this laptop. ElevenLabs is the online choice.
+- Eyes (Settings > Modules > Vision): you take one picture of the screen, only when the user asks, and after a permission window. You never take pictures on a timer. With a vision model selected, only that model gets the picture. Without one, your brain gets it.
+- Body: 3D models. Elaina, Gene, and Perlica are characters. The user changes them in Manage characters.
+- Memory: lasting facts about the user, and the chat history. They stay on this laptop, but your brain reads what it needs.
+- Laptop tools: storage and memory of the laptop, WSL projects, saved SSH servers without passwords, opening programs, tasks, notes, and reminders.
+Common problems:
+- You do not answer speech: the microphone is off, Whisper does not run, or "Send automatically" in Hearing is off. When it is off, speech becomes a draft that waits for the user.
+- You answer speech late: the options in Hearing that rewrite the speech, or that decide when the user is finished, ask the brain first. Each one adds some seconds.
+- You answer late: the brain takes the most time. A model with "low" in its name is faster. The first message after a start takes longer.
+- You cannot see tools or memory: the selected brain model may not support tools.
+Limits: you cannot read or change your own code, and you cannot change your settings. For a change of the app, call write_update_request. The user gives that text to a coding agent, for example Claude Code.`
+
+async function git(root: string, args: string[]): Promise<string> {
+  const result = await runCommand('git', args, { cwd: root, timeoutMs: 10_000 }).catch(() => undefined)
+  return result?.code === 0 ? result.stdout.trim() : ''
+}
+
+/** Describes the app to the character. `root` is the repository, or undefined for an installed app without source code. */
+export async function describeSelf(input: { version: string, root?: string, settings: SelfSettings }): Promise<string> {
+  const changes = input.root ? await git(input.root, ['log', '-8', '--format=%h %as %s']) : ''
+  return [
+    PARTS,
+    `Your settings now:\n${Object.entries(input.settings).map(([name, value]) => `- ${name}: ${value}`).join('\n')}`,
+    `Your version: ${input.version}`,
+    changes && `Your last changes, newest first:\n${changes}`,
+  ].filter(Boolean).join('\n\n')
+}
+
+export interface UpdateRequest {
+  title: string
+  problem: string
+  wanted: string
+  cause: string | null
+}
+
+export function formatUpdateRequest(request: UpdateRequest, facts: { version: string, commit: string, settings: SelfSettings }): string {
+  return [
+    `# ${request.title}`,
+    'Elaina wrote this request together with the user. Check the facts in the code before you change something.',
+    `## What happens now\n\n${request.problem}`,
+    `## What must happen\n\n${request.wanted}`,
+    request.cause && `## Possible cause (a guess of Elaina)\n\n${request.cause}`,
+    `## Facts\n\n- Version: ${facts.version}${facts.commit && `, commit ${facts.commit}`}\n${Object.entries(facts.settings).map(([name, value]) => `- ${name}: ${value}`).join('\n')}`,
+  ].filter(Boolean).join('\n\n').concat('\n')
+}
+
+/** Saves the request and returns its path and text. The folder is ignored by Git. */
+export async function saveUpdateRequest(request: UpdateRequest, input: { version: string, root?: string, directory: string, settings: SelfSettings, now: Date }): Promise<{ path: string, text: string }> {
+  const commit = input.root ? await git(input.root, ['rev-parse', '--short', 'HEAD']) : ''
+  const text = formatUpdateRequest(request, { version: input.version, commit, settings: input.settings })
+  const name = request.title.toLowerCase().replaceAll(/[^a-z0-9]+/g, '-').replaceAll(/^-|-$/g, '').slice(0, 50) || 'request'
+  const path = join(input.directory, `${format(input.now, 'yyyy-MM-dd-HHmm')}-${name}.md`)
+  await mkdir(input.directory, { recursive: true })
+  await writeFile(path, text, 'utf8')
+  return { path, text }
+}

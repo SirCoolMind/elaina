@@ -1,7 +1,7 @@
 import { desktopCapturer, screen } from 'electron'
 
-/** Text on the screen stays readable at this width, and the picture stays small. */
-const MAX_WIDTH = 1920
+/** Most text on the screen stays readable at this width. A local vision model needs much longer for a larger picture. */
+const MAX_WIDTH = 1280
 
 /** Takes a picture of the display where the mouse is. This module writes no file. */
 export async function captureScreen(): Promise<{ image: string, note: string }> {

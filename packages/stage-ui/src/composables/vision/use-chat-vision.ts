@@ -6,7 +6,6 @@ import { useChatSessionStore } from '../../stores/chat/session-store'
 import { useAiriCardStore } from '../../stores/modules/airi-card'
 import { useConsciousnessStore } from '../../stores/modules/consciousness'
 import { useVisionStore } from '../../stores/modules/vision'
-import { useProviderStore } from '../../stores/providers/provider'
 import { useVisionInference } from './use-vision-inference'
 
 /** Accepts explicit image support from either provider catalogs or model-bank metadata. */
@@ -34,7 +33,6 @@ export function useChatVision() {
   const chatSession = useChatSessionStore()
   const cardStore = useAiriCardStore()
   const consciousnessStore = useConsciousnessStore()
-  const providersStore = useProviderStore()
   const visionStore = useVisionStore()
   const { runVisionInference } = useVisionInference()
 
@@ -62,19 +60,17 @@ export function useChatVision() {
     }
   }
 
-  /** Whether the catalog of the chat provider declares image input for the model. Most catalogs omit it. */
-  function declaresImageInput(chat: ChatVisionSelection['chat']) {
-    const model = providersStore.getModelsForProvider(chat.provider).find(candidate => candidate.id === chat.model)
-    return modelDeclaresImageInput(model)
-  }
-
-  function needsVisionModel(selection: ChatVisionSelection) {
-    return !declaresImageInput(selection.chat) && visionStore.enabled && !!selection.vision.provider && !!selection.vision.model
+  /**
+   * A selected vision model reads the images also when the chat model can read them itself. The user can select a
+   * local vision model to keep pictures of the screen away from a chat provider on the internet.
+   */
+  function usesVisionModel(selection: ChatVisionSelection) {
+    return visionStore.enabled && !!selection.vision.provider && !!selection.vision.model
   }
 
   /** Whether the vision model reads the images that the user attaches. */
   function readsAttachedImages(selection: ChatVisionSelection) {
-    return needsVisionModel(selection) && visionStore.useForChat
+    return usesVisionModel(selection) && visionStore.useForChat
   }
 
   /**
@@ -82,7 +78,7 @@ export function useChatVision() {
    * the chat model gets the images itself.
    */
   function toolImageReader(selection: ChatVisionSelection, abortSignal?: AbortSignal): DescribeToolImage | undefined {
-    if (!needsVisionModel(selection) || !visionStore.useForToolImages)
+    if (!usesVisionModel(selection) || !visionStore.useForToolImages)
       return undefined
 
     return imageDataUrl => runVisionInference({ imageDataUrl, workloadId: 'tool:image', abortSignal, selection: selection.vision })

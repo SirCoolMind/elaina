@@ -61,13 +61,15 @@ export function useVisionInference() {
     const workload = getVisionWorkload(input.workloadId)
     const prompt = input.promptOverride ?? workload.prompt
     const { url } = parseDataUrl(input.imageDataUrl)
-    const visionProvider: GenerationProvider = providerId === 'vision-ollama'
+    // A local model that thinks first can need more than the time limit for one image. A description needs no thinking.
+    const withoutThinking = providerId === 'lm-studio'
+    const visionProvider: GenerationProvider = providerId === 'vision-ollama' || withoutThinking
       ? {
           generation(model) {
             const request = provider.generation(model)
             if (request.protocol !== 'chat-completions')
               return request
-            return { ...request, config: { ...request.config, think: thinking } }
+            return { ...request, config: { ...request.config, ...(withoutThinking ? { reasoningEffort: 'none' as const } : { think: thinking }) } }
           },
         }
       : provider

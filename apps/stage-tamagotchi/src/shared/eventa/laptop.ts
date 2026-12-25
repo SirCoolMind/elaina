@@ -75,6 +75,19 @@ export const laptopTools = {
       repeat: pipe(nullable(plannerRepeat), description('Only for a new reminder.')),
     }),
   },
+  about_yourself: {
+    description: 'Reads how you, this app, are built: your parts, your current settings, your version, your last changes, and known causes of common problems. Use it for every question about yourself, your features, or why something of you does not work or is slow.',
+    schema: strictObject({}),
+  },
+  write_update_request: {
+    description: 'Writes a request for a change of this app, for the coding agent that maintains you. You cannot change your own code. It saves the text to a file and copies it, so the user can paste it to the agent. Call about_yourself first. Use it when the user wants a new feature or a repair of the app.',
+    schema: strictObject({
+      title: pipe(string(), description('What to change, in a few English words.')),
+      problem: pipe(string(), description('In English: what the user does, and what happens now. Write only what the user told you or a tool showed.')),
+      wanted: pipe(string(), description('In English: what must happen instead, and how the user can check it.')),
+      cause: pipe(nullable(string()), description('In English: the possible cause or the part of the app from about_yourself. Say that it is a guess. Null when you do not know.')),
+    }),
+  },
   planner_show: {
     description: 'Opens the small window with the tasks, notes, and reminders on the desktop.',
     schema: strictObject({}),
@@ -90,7 +103,10 @@ export interface LaptopToolResult {
   image?: string
 }
 
-export const laptopRunTool = defineInvokeEventa<LaptopToolResult, { name: LaptopToolName, input: unknown }>('eventa:invoke:electron:laptop:run-tool')
+/** The settings of the character that the main process cannot read, as short facts. */
+export type SelfSettings = Record<string, string>
+
+export const laptopRunTool = defineInvokeEventa<LaptopToolResult, { name: LaptopToolName, input: unknown, settings?: SelfSettings }>('eventa:invoke:electron:laptop:run-tool')
 
 export const plannerGet = defineInvokeEventa<PlannerItem[]>('eventa:invoke:electron:planner:get')
 export const plannerApply = defineInvokeEventa<PlannerItem[], PlannerChange>('eventa:invoke:electron:planner:apply')

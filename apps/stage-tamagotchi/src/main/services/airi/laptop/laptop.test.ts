@@ -1,6 +1,6 @@
 import type { PlannerChange, PlannerItem } from '../../../../shared/eventa/laptop'
 
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { nextDue, Planner } from './planner'
 import { findProgram } from './programs'
+import { describeSelf, saveUpdateRequest } from './self'
 import { readServers } from './ssh'
 import { formatBytes, readFolder, readWrites } from './vitals'
 import { parseContainers, parseDistros } from './wsl'
@@ -97,6 +98,24 @@ describe('vitals', () => {
 
   it('formats sizes', () => {
     expect([formatBytes(500), formatBytes(1.5 * 1024 ** 3), formatBytes(2 * 1024 ** 4)]).toEqual(['1 KB', '1.5 GB', '2.00 TB'])
+  })
+})
+
+describe('self', () => {
+  it('tells the character its settings, also without source code', async () => {
+    const text = await describeSelf({ version: '1.2.3', settings: { 'Send speech automatically': 'off, so speech waits as a draft' } })
+    expect(text).toContain('- Send speech automatically: off')
+    expect(text).toContain('1.2.3')
+    expect(text).not.toContain('last changes')
+  })
+
+  it('writes a request that a coding agent can read', async () => {
+    const { path, text } = await saveUpdateRequest({ title: 'Hide chat: on Escape!', problem: 'Escape does nothing.', wanted: 'Escape hides the chat.', cause: null }, { version: '1.2.3', directory: join(directory, 'requests'), settings: { Brain: 'agy-cli' }, now: new Date(2026, 0, 2, 9, 5) })
+    expect(path).toBe(join(directory, 'requests', '2026-01-02-0905-hide-chat-on-escape.md'))
+    expect(await readFile(path, 'utf8')).toBe(text)
+    expect(text).toContain('## What must happen\n\nEscape hides the chat.')
+    expect(text).toContain('- Brain: agy-cli')
+    expect(text).not.toContain('Possible cause')
   })
 })
 

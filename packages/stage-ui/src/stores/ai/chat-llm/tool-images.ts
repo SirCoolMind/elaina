@@ -98,7 +98,7 @@ async function describeResultImages(result: unknown, describe: DescribeToolImage
  * Replaces the images in the results of a tool with text descriptions.
  *
  * Use when:
- * - The chat provider does not report image input, and a vision model reads the images.
+ * - The user selected a vision model, which reads the images in place of the chat model.
  *
  * Covers `@xsai/text` image parts, such as a computer-use screenshot, and MCP
  * `image` content. A description keeps the text and the layout of an image,

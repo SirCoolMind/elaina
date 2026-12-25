@@ -44,6 +44,22 @@ describe('useVisionInference', () => {
     vi.useRealTimers()
   })
 
+  // ROOT CAUSE:
+  //
+  // A local Qwen model in LM Studio thought for more than 50 seconds before it described one image, so the read
+  // reached the time limit. The request now turns thinking off.
+  it('turns thinking off for a vision model in LM Studio', async () => {
+    const language = chat({ model: 'local-vision', apiKey: 'test-key', baseURL: 'https://example.com/v1/' })
+    vi.mocked(useProviderStore().getChatProviderInstance).mockResolvedValue({
+      generation: model => ({ protocol: 'chat-completions', model: language, webSearch: false, config: { model, apiKey: 'test-key', baseURL: 'https://example.com/v1/' } }),
+    })
+    stream.mockImplementation(async (model, generationProvider) => {
+      expect(generationProvider.generation(model).config).toMatchObject({ reasoningEffort: 'none' })
+    })
+    await useVisionInference().runVisionInference({ imageDataUrl: 'data:image/png;base64,Zm9v', workloadId: 'tool:image', selection: { provider: 'lm-studio', model: 'local-vision' } })
+    expect(stream).toHaveBeenCalledOnce()
+  })
+
   // https://github.com/moeru-ai/airi/pull/2477
   // ROOT CAUSE:
   //

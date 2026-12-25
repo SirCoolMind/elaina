@@ -1,12 +1,14 @@
 import type { createContext } from '@moeru/eventa/adapters/electron/main'
 
-import type { LaptopToolName, LaptopToolResult, PlannerItem } from '../../../../shared/eventa/laptop'
+import type { LaptopToolName, LaptopToolResult, PlannerItem, SelfSettings } from '../../../../shared/eventa/laptop'
 import type { WidgetsWindowManager } from '../../../windows/widgets'
+
+import { join, resolve } from 'node:path'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { format } from 'date-fns'
-import { app, BrowserWindow, dialog, powerMonitor, shell } from 'electron'
+import { app, BrowserWindow, clipboard, dialog, powerMonitor, shell } from 'electron'
 import { parse } from 'valibot'
 
 import { laptopRunTool, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
@@ -17,6 +19,7 @@ import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
 import { captureScreen } from './screen'
+import { describeSelf, saveUpdateRequest } from './self'
 import { readServers } from './ssh'
 import { readVitals } from './vitals'
 import { findProjectAddress, readProjectReadme, readWsl, switchInWsl } from './wsl'
@@ -48,8 +51,10 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     },
   })
   let screenAllowed = false
+  // The app runs from its repository, or it is an installed version without source code.
+  const root = app.isPackaged ? undefined : resolve(app.getAppPath(), '..', '..')
 
-  async function run(name: LaptopToolName, input: unknown): Promise<LaptopToolResult> {
+  async function run(name: LaptopToolName, input: unknown, settings: SelfSettings): Promise<LaptopToolResult> {
     const json = (value: unknown) => ({ text: JSON.stringify(value) })
     switch (name) {
       case 'laptop_vitals':
@@ -76,7 +81,7 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         return { text: on ? `${address} is open in the browser.` : `${address} is open in the browser, but the project is off, so the page does not work until wsl_switch turns it on.` }
       }
       case 'look_at_screen': {
-        screenAllowed ||= await confirm('Let Elaina look at your screen?', 'Elaina takes one picture each time you ask about your screen. The picture goes to the chat provider that you selected. This answer counts until you close Elaina.', 'Allow')
+        screenAllowed ||= await confirm('Let Elaina look at your screen?', 'Elaina takes one picture each time you ask about your screen. The picture goes to your Vision model. Without one, it goes to your chat provider. This answer counts until you close Elaina.', 'Allow')
         if (!screenAllowed)
           return { text: 'The user did not allow a picture of the screen.' }
         const { image, note } = await captureScreen()
@@ -88,6 +93,14 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         const change = parse(laptopTools.planner_change.schema, input)
         const item = planner.apply(change, Date.now())
         return json({ done: change.action, id: item.id, text: item.text, due: item.dueAt === null ? undefined : format(item.dueAt, 'EEEE yyyy-MM-dd HH:mm') })
+      }
+      case 'about_yourself':
+        return { text: await describeSelf({ version: app.getVersion(), root, settings }) }
+      case 'write_update_request': {
+        const directory = root ? join(root, '.temp', 'update-requests') : join(app.getPath('userData'), 'update-requests')
+        const { path, text } = await saveUpdateRequest(parse(laptopTools.write_update_request.schema, input), { version: app.getVersion(), root, directory, settings, now: new Date() })
+        clipboard.writeText(text)
+        return { text: `The request is in the clipboard and in the file ${path}. The user can paste it to the coding agent now. Nothing changed in the app yet.` }
       }
       case 'planner_show':
         await openPlannerWidget(params.widgetsManager)
@@ -104,10 +117,10 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     broadcast(BrowserWindow.getAllWindows(), plannerDue, due)
   }
 
-  defineInvokeHandler(params.context, laptopRunTool, ({ name, input }) => {
+  defineInvokeHandler(params.context, laptopRunTool, ({ name, input, settings }) => {
     // Models leave out an argument that is null, although the schema requires it.
     const missing = Object.fromEntries(Object.keys(laptopTools[name].schema.entries).map(key => [key, null]))
-    return run(name, { ...missing, ...input as object })
+    return run(name, { ...missing, ...input as object }, settings ?? {})
   })
   defineInvokeHandler(params.context, plannerGet, () => planner.items())
   defineInvokeHandler(params.context, plannerApply, (change) => {

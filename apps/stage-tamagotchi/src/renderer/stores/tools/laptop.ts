@@ -1,12 +1,16 @@
 import type { ExecutableTool } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
 import type { JSONSchema7 } from '@xsai/text'
 
-import type { LaptopToolName } from '../../../shared/eventa/laptop'
+import type { LaptopToolName, SelfSettings } from '../../../shared/eventa/laptop'
 
 import { errorMessageFrom } from '@moeru/std'
 import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useLlmToolsStore } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
+import { useCharacterRuntimeConfig } from '@proj-airi/stage-ui/stores/character/runtime-config'
+import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
+import { useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
+import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
 import { TOOL_ICONS } from '@proj-airi/stage-ui/tools/icons'
 import { tool } from '@xsai/text'
 import { nanoid } from 'nanoid'
@@ -49,9 +53,28 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
   const runTool = useElectronEventaInvoke(laptopRunTool)
   let stopReminders: (() => void) | undefined
 
+  /** Reads the settings that explain how the character works now. Addresses and keys stay out. */
+  function readSettings(): SelfSettings {
+    const hearing = useHearingStore()
+    const vision = useVisionStore()
+    const character = useCharacterRuntimeConfig().resolveStageCharacter()
+    const selection = (provider = '', model = '') => provider ? [provider, model].filter(Boolean).join(', ') : 'not selected'
+    return {
+      'Character': character?.card.name ?? 'none',
+      'Brain': selection(character?.consciousness.provider, character?.consciousness.model),
+      'Voice': selection(character?.speech.provider, character?.speech.voice_id),
+      'Ears': hearing.enabled ? selection(hearing.activeTranscriptionProvider, hearing.activeTranscriptionModel) : 'off',
+      'Microphone': useSettingsAudioDevice().listening ? 'on' : 'off',
+      'Listening mode': hearing.inputMode,
+      'Send speech automatically': hearing.autoSendEnabled ? 'on' : 'off, so speech waits as a draft',
+      'Brain checks speech before it is sent': hearing.endJudgeEnabled || hearing.rephraseEnabled ? 'on, which delays each answer' : 'off',
+      'Vision model': vision.enabled ? selection(character?.vision.provider, character?.vision.model) : 'off',
+    }
+  }
+
   async function execute(name: LaptopToolName, input: unknown) {
     try {
-      const { text, image } = await runTool({ name, input })
+      const { text, image } = await runTool({ name, input, settings: name === 'about_yourself' || name === 'write_update_request' ? readSettings() : undefined })
       return image ? [{ type: 'text' as const, text }, { type: 'image' as const, data: image }] : text
     }
     catch (error) {

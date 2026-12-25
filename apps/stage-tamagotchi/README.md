@@ -33,9 +33,11 @@ The default chat provider is the official Google Antigravity CLI (`agy.exe`) of 
 It never reads tokens or cookies, and it calls no private endpoint. The code is in `src/main/services/airi/agy`.
 
 - **Settings → Providers → Antigravity CLI** shows the sign-in status. **Sign in** opens a PowerShell window with `agy login`.
-- Each chat continues one CLI conversation with `--resume`. An edited message starts a new conversation with the full history.
+- The CLI process of the newest chat stays open for the next message, and its words stream to the chat and the voice.
+  Another chat, another model, or 15 minutes without a message ends it. The next message then starts a new process.
+- Each chat continues one CLI conversation. A new process uses `--resume`. An edited message starts a new conversation with the full history.
 - `%LOCALAPPDATA%\airi\assistant_history.json` keeps the conversation IDs. The app writes it only after a reply or a deletion.
-- The CLI receives the tools of AIRI through its MCP support, from a server on `127.0.0.1` with a new secret address for each turn.
+- The CLI receives the tools of AIRI through its MCP support, from a server on `127.0.0.1` with a new secret address for each process.
   The built-in tools of the CLI, such as files and commands, stay off. The chat runs each call, so approvals and cards work as with other providers.
 - Tools that draw cards or write recipes stay out of a CLI turn, because each call takes the CLI some seconds.
 
@@ -56,10 +58,16 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
 | The screen | One picture of the display with the mouse |
 | Tasks, notes, and reminders | The planner of AIRI |
+| Elaina as an app: parts, settings, version, last changes | `src/main/services/airi/laptop/self.ts` and Git |
 
 - To turn a project or a container on or off, AIRI asks in a window each time. Before the first picture of the screen, it asks one time for each start.
 - A question never starts a WSL system that is off. AIRI then uses the saved project list.
-- The results and pictures go to the selected chat provider. The local chat history also keeps them. With LM Studio, they stay on the computer.
+- Elaina takes a picture of the screen only when the user asks. No timer takes pictures.
+- With a model in **Settings → Modules → Vision**, only that model gets the picture, and the chat provider gets its description.
+  A vision model in LM Studio keeps the picture on the computer. Without a vision model, the chat provider gets the picture.
+- The other results go to the selected chat provider. The local chat history also keeps them.
+- Elaina cannot change her own code. She writes an update request to `.temp/update-requests` and copies it to the clipboard.
+  The user then pastes it to a coding agent. Update the text in `self.ts` when a part of the app changes.
 - AIRI cannot run a command on a saved server.
 - To open the planner, ask the character or select **Open Tasks and Reminders...** in the tray menu.
 - The character speaks a reminder and Windows shows a notification. AIRI must run at that time. A missed reminder comes at the next start.
