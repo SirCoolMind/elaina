@@ -1,5 +1,6 @@
 import type { ProviderDefinition } from '../types'
 
+import { providerElevenLabsSpeech, providerElevenLabsTranscription } from './cloud/elevenlabs'
 import { providerOpenAICompatibleAudioSpeech, providerOpenAICompatibleAudioTranscription } from './cloud/openai-audio'
 import { providerOpenAICompatible } from './cloud/openai-compatible'
 import { providerBrowserWebSpeechApi } from './local/browser-web-speech-api'
@@ -40,6 +41,8 @@ export const portableProviderDefinitions = eraseProviderDefinitions(
   providerOpenAICompatible,
   providerOpenAICompatibleAudioSpeech,
   providerOpenAICompatibleAudioTranscription,
+  providerElevenLabsSpeech,
+  providerElevenLabsTranscription,
   providerBrowserWebSpeechApi,
   providerIndexTtsVllm,
   providerLmStudio,

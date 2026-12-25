@@ -395,25 +395,8 @@ export interface ProviderDefinition<TConfig = Record<string, unknown>, TId exten
       streamOutput: boolean
       streamInput: boolean
     }
-    /**
-     * Declares the TTS transport this provider speaks. The host uses it to
-     * select its TTS session adapter:
-     *
-     * - `rest` (default when this whole block is absent): the host opens
-     *   a `pipelines-audio` IntentHandle and the provider's `speech()` is
-     *   called per-segment by the speech-pipeline `tts()` callback. This
-     *   matches every OpenAI-shaped HTTP TTS provider.
-     * - `bidirectional-ws`: the host opens one streaming TTS WebSocket
-     *   for the whole LLM intent and forwards raw token chunks without
-     *   client-side segmentation. The provider's `speech()` is unused
-     *   for synthesis on this path (kept only for legacy fallback).
-     *
-     * Designed so a future provider (ElevenLabs streaming, OpenAI Realtime
-     * Voice, etc.) only needs to set this flag — Stage and the session
-     * factory do not need to know each provider's id.
-     */
+    /** How the provider serves its voices. */
     speech?: {
-      transport: 'rest' | 'bidirectional-ws'
       /**
        * Whether the voice catalogue differs for each model, as on the AIRI server.
        * Then the catalogue of one model is not the catalogue of the provider.
