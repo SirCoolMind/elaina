@@ -9,7 +9,6 @@ import { join } from 'node:path'
 
 import { errorMessageFrom } from '@moeru/std'
 
-import { openConsole, powershellQuote } from '../../../libs/open-console'
 import { runCommand } from '../../../libs/run-command'
 
 const PROBE_TIMEOUT_MS = 45_000
@@ -151,7 +150,19 @@ export async function ask(agyPath: string, input: AskInput & { cwd: string, sign
   return reply
 }
 
+function powershellQuote(value: string) {
+  return `'${value.replaceAll('\'', '\'\'')}'`
+}
+
 /** Opens a visible PowerShell window that runs `agy login` and stays open. */
 export async function openLogin(agyPath: string): Promise<void> {
-  await openConsole(`& ${powershellQuote(agyPath)} login`)
+  const loginArguments = `-NoProfile -NoExit -Command "& ${powershellQuote(agyPath)} login"`
+  // A console child of a GUI process inherits no usable console handles. `Start-Process` gives the login its own window.
+  const result = await runCommand('powershell.exe', [
+    '-NoProfile',
+    '-Command',
+    `Start-Process -FilePath powershell.exe -ArgumentList ${powershellQuote(loginArguments)}`,
+  ], { timeoutMs: 15_000 })
+  if (result.code !== 0)
+    throw new Error(result.stderr.trim() || 'Cannot open the sign-in window.')
 }

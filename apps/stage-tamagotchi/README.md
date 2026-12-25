@@ -64,23 +64,6 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 - To open the planner, ask the character or select **Open Tasks and Reminders...** in the tray menu.
 - The character speaks a reminder and Windows shows a notification. AIRI must run at that time. A missed reminder comes at the next start.
 
-## Requests to Claude Code
-
-The user can ask the character for a change of the app itself. The character writes the request, and Claude Code does the work.
-The code is in `src/main/services/airi/fixer`. It works only when the app runs from its source code on Windows.
-
-1. The user asks for a change. A window shows the complete request, and nothing starts without the permission.
-2. Claude Code works in a separate copy, the Git worktree `.claude/worktrees/elaina-fix`, on a branch `elaina/fix-<id>`.
-3. The app runs the lint hook, the type check, the related tests without a browser, and the build on that copy. Errors go back to Claude Code, two times at most.
-4. The character says the result. The user keeps or discards it, and a window asks again.
-5. After Keep, the app merges the branch, closes, and runs `scripts/update-app.ps1`. The script builds the app and opens it. If the build fails, the build from before opens.
-
-- Claude Code has tools for files only, in restricted mode. It cannot run a command, use the network, or leave the copy.
-- The checks run the changed code on this computer. A build that passes can still have a fault. To take a change back, run `git revert -m 1 <merge commit>`, and build again.
-- Claude Code uses its own sign-in in the folder `claude-code` of the app data. The first request opens the official `claude auth login`. The app reads no token.
-- The work counts toward the usage of that Claude account. The request and the source code go to Anthropic.
-- The copy starts at the last commit, so changes without a commit are not in it. Nothing is pushed.
-
 ## Voice
 
 The default voice is Kokoro. It runs on the graphics card of the computer, and no text leaves the computer.
