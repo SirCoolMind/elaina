@@ -283,10 +283,11 @@ export function resolveActiveTranscriptionModel(activeModel: string, providerCon
  *
  * Use when:
  * - Short ASR recordings need a language hint to avoid multilingual auto-detection drift.
+ * - An OpenAI-compatible server detects the language, so the UI locale must not name another one.
  * - Provider-specific transcription prompts are configured outside the Hearing active model field.
  *
  * Expects:
- * - `uiLocale` uses a BCP-47-like language tag such as `zh-Hans` or `en-US`.
+ * - `uiLocale` uses a BCP-47-like language tag such as `zh-Hans` or `en-US`. An empty value gives no language hint.
  *
  * Returns:
  * - OpenAI-compatible transcription options that can be merged into the provider request.
@@ -301,6 +302,11 @@ export function resolveTranscriptionProviderOptions(providerConfig?: Record<stri
     ...(language ? { language } : {}),
     ...(prompt ? { prompt } : {}),
   }
+}
+
+/** Tells if the server of a transcription provider detects the spoken language when a request names none. */
+export function detectsSpokenLanguage(providerId: string): boolean {
+  return providerId === 'openai-compatible-audio-transcription'
 }
 
 /**
@@ -667,7 +673,9 @@ export const useHearingStore = defineStore('hearing-store', () => {
     const config = snapshotProviderConfig(providerId)
     const model = resolveActiveTranscriptionModel(activeTranscriptionModel.value, config)
     const threshold = confidenceThreshold.value
-    const providerOptions = resolveTranscriptionProviderOptions(config)
+    // The user can speak another language than the display language. A Whisper server translates or garbles speech
+    // that carries the wrong language, and it detects the language when the request names none.
+    const providerOptions = resolveTranscriptionProviderOptions(config, detectsSpokenLanguage(providerId) ? '' : undefined)
     const features = providersStore.getTranscriptionFeatures(providerId)
     const definition = providersStore.getProviderDefinition(providerId)
     // The provider decides its upload format. Every format starts from the same captured PCM stream.

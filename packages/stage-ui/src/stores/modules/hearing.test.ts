@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 
 import {
   describeEmptyTranscriptionResponse,
+  detectsSpokenLanguage,
   filterTranscriptionByConfidence,
   normalizeGeneratedTranscriptionText,
   resolveActiveTranscriptionModel,
@@ -108,6 +109,17 @@ describe('resolveTranscriptionProviderOptions', () => {
    */
   it('prefers the provider language when one is configured explicitly', () => {
     expect(resolveTranscriptionProviderOptions({ language: 'ja' }, 'zh-Hans')).toEqual({ language: 'ja' })
+  })
+
+  // ROOT CAUSE:
+  //
+  // The display language went with each recording. A user with an English display who spoke Malay or Korean
+  // got English words from a Whisper server, because the server trusts the language of the request.
+  it('names no language for a server that detects the spoken language', () => {
+    expect(detectsSpokenLanguage('openai-compatible-audio-transcription')).toBe(true)
+    expect(detectsSpokenLanguage('browser-web-speech-api')).toBe(false)
+    expect(resolveTranscriptionProviderOptions({}, '')).toEqual({})
+    expect(resolveTranscriptionProviderOptions({ language: 'ms' }, '')).toEqual({ language: 'ms' })
   })
 })
 
