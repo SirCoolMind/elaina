@@ -56,7 +56,7 @@ describe('useVisionInference', () => {
     stream.mockImplementation(async (model, generationProvider) => {
       expect(generationProvider.generation(model).config).toMatchObject({ reasoningEffort: 'none' })
     })
-    await useVisionInference().runVisionInference({ imageDataUrl: 'data:image/png;base64,Zm9v', workloadId: 'tool:image', selection: { provider: 'lm-studio', model: 'local-vision' } })
+    await useVisionInference().runVisionInference({ imageDataUrl: 'data:image/png;base64,Zm9v', workloadId: 'tool:image', selection: { provider: 'vision-lm-studio', model: 'local-vision' } })
     expect(stream).toHaveBeenCalledOnce()
   })
 

@@ -62,7 +62,7 @@ export function useVisionInference() {
     const prompt = input.promptOverride ?? workload.prompt
     const { url } = parseDataUrl(input.imageDataUrl)
     // A local model that thinks first can need more than the time limit for one image. A description needs no thinking.
-    const withoutThinking = providerId === 'lm-studio'
+    const withoutThinking = providerId === 'vision-lm-studio'
     const visionProvider: GenerationProvider = providerId === 'vision-ollama' || withoutThinking
       ? {
           generation(model) {
