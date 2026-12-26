@@ -72,6 +72,7 @@ describe('provider definitions', () => {
       'index-tts-vllm',
       'player2-speech',
       'kokoro-local',
+      'pocket-tts',
       'voicevox',
       'aivis-speech',
     ]

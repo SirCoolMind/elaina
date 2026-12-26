@@ -44,6 +44,7 @@ const providerAttributesById = {
   'elevenlabs-transcription': paidCloud,
   'index-tts-vllm': freeLocal,
   'kokoro-local': freeLocal,
+  'pocket-tts': freeLocal,
   'lm-studio': freeLocal,
   'ollama': freeLocal,
   'openai-compatible': false,

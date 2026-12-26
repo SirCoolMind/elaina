@@ -2773,6 +2773,13 @@ pages:
           default-text: Hello! This is a test of the Kokoro text-to-speech system.
           title: Voice Playground
         title: Kokoro TTS (Local)
+      pocket-tts:
+        description: Fast English voices that run on the processor of this computer.
+        not-installed: No voice files found. Put Pocket TTS in the .elaina/pocket-tts folder of your user folder.
+        playground:
+          default-text: Oh, you're back already! I saved you a seat.
+        title: Pocket TTS (Local)
+        validator: Check that Pocket TTS is installed
       fireworks:
         description: fireworks.ai
         title: Fireworks.ai

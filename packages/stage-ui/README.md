@@ -462,6 +462,9 @@ The existing VAD pipeline has separate model and runtime downloads.
 `libs/inference/transformers-cache` manages the browser cache used by Transformers
 and Kokoro. Sherpaw file pairs use the shared model asset repository.
 
+The `pocket-tts` provider works only in the desktop app. The main process runs the Pocket TTS program and streams the samples.
+At the start, `useInferencePreload` loads only the selected local voice.
+
 ### Compact Stage status
 
 `HearingStatus` shows the shared, always-on microphone session. Place it above a

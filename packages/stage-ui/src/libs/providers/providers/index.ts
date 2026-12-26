@@ -8,6 +8,7 @@ import './apple-vision'
 import './sherpaw'
 import './local-audio'
 import './kokoro-local'
+import './pocket-tts'
 import './prompt-api'
 
 registerProviders(portableProviderDefinitions)

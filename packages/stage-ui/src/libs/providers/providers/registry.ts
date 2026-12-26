@@ -13,6 +13,7 @@ import type {
   providerBrowserLocalAudioSpeech,
   providerBrowserLocalAudioTranscription,
 } from './local-audio'
+import type { providerPocketTts } from './pocket-tts'
 import type { providerSherpawTranscription } from './sherpaw'
 
 import { orderBy } from 'es-toolkit'
@@ -29,6 +30,7 @@ type StageOnlyProviderId
     | typeof providerBrowserLocalAudioSpeech.id
     | typeof providerBrowserLocalAudioTranscription.id
     | typeof providerKokoroLocal.id
+    | typeof providerPocketTts.id
 
 /** IDs of definitions registered by stage-ui, including portable definitions. */
 export type StageProviderId = PortableProviderId | StageOnlyProviderId

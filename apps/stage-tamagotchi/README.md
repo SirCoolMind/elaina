@@ -78,6 +78,17 @@ The default voice is Kokoro. It runs on the graphics card of the computer, and n
 The first start downloads the model from Hugging Face one time, about 330 MB. The voice starts after the download.
 To select another voice or None, open **Settings → Modules → Speech**.
 
+Pocket TTS speaks English on the processor and uses no graphics memory. It needs about 830 MB of memory and no network connection.
+The app starts the program for the first sentence and ends it after 15 minutes without speech. The app does not download it.
+To install it, make the folder `.elaina/pocket-tts` in your user folder and add these files:
+
+1. `pocket-tts.exe` from the [releases of Pocket TTS](https://github.com/kyutai-labs/pocket-tts/releases).
+2. `model.safetensors` and `tokenizer.json` of the English model from [Hugging Face](https://huggingface.co/kyutai/pocket-tts-without-voice-cloning).
+3. `config.yaml`. Copy `pocket_tts/config/english.yaml` of the Pocket TTS repository. Replace the weight and tokenizer paths with the full paths of the files in step 2.
+4. `voices/<name>.safetensors` for each voice, from the `embeddings` folder of the English model.
+
+The code and the model have their own licenses. The voice Azelma comes from the [VCTK dataset](https://datashare.ed.ac.uk/handle/10283/3443), CC BY 4.0.
+
 ElevenLabs can speak and can listen. Each task has its own entry in **Settings → Providers**, and each entry needs the API key of the user.
 The key stays in the app settings. The app sends it only to `api.elevenlabs.io`, together with the text or the recording.
 A key with limited access needs `text_to_speech` to speak and `speech_to_text` to listen.

@@ -62,6 +62,7 @@ import { reviewAutoApproval } from './services/airi/mcp-servers/auto-review-clie
 import { deliverTerminalNotice } from './services/airi/mcp-servers/terminal-notice'
 import { setupExtensionHost } from './services/airi/plugins'
 import { createBuiltInExtensionKits } from './services/airi/plugins/kits'
+import { setupPocketTts } from './services/airi/pocket-tts'
 import { setupArtistryBridge } from './services/airi/widgets/artistry-bridge'
 import { setupAutoUpdater } from './services/electron/auto-updater'
 import { setupSherpawModelAssetsProtocol } from './services/electron/bundled-sherpaw-assets'
@@ -618,6 +619,7 @@ app.whenReady().then(async () => {
       const { context } = createContext(ipcMain)
       setupAgy(context)
       setupHomeAssistant(context)
+      setupPocketTts(context)
       setupLaptop({ context, widgetsManager: deps.widgetsWindow })
       await setupArtistryBridge({
         widgetsManager: deps.widgetsWindow,

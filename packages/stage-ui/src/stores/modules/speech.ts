@@ -656,7 +656,7 @@ export const useSpeechStore = defineStore('speech', () => {
     const voice = selectedVoice ? structuredClone(toRaw(selectedVoice)) : undefined
     const { model, voiceId } = resolveSpeechSelection(selection, config)
     const useSSML = ssmlEnabled.value
-    const streamPcm = providerId === 'elevenlabs' || (providerId === 'openai-compatible-audio-speech' && config.streamPcm === true)
+    const streamPcm = providerId === 'elevenlabs' || providerId === 'pocket-tts' || (providerId === 'openai-compatible-audio-speech' && config.streamPcm === true)
     let pcmRejected = false
     const canUseSSML = ['microsoft-speech', 'azure-speech'].includes(providerId) || (providerId === 'alibaba-cloud-model-studio' && model === 'cosyvoice-v2')
     const pitchValue = pitch.value
