@@ -51,13 +51,13 @@ async function readProcessorPercent() {
   return Math.round((1 - (second.idle - first.idle) / Math.max(1, second.all - first.all)) * 100)
 }
 
-async function readGraphicsCards() {
+export async function readGraphicsCards() {
   const result = await runCommand('nvidia-smi.exe', ['--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu', '--format=csv,noheader,nounits'], { timeoutMs: 5_000 }).catch(() => undefined)
   if (result?.code !== 0)
     return []
   return result.stdout.trim().split(/\r?\n/).map((line) => {
     const [name, used, total, load, temperature] = line.split(',').map(value => value.trim())
-    return { name, memory: `${used} of ${total} MB`, loadPercent: Number(load), temperatureC: Number(temperature) }
+    return { name, usedMb: Number(used), totalMb: Number(total), loadPercent: Number(load), temperatureC: Number(temperature) }
   })
 }
 
@@ -72,7 +72,7 @@ async function readOverview() {
     drives,
     memory: { total: formatBytes(totalmem()), used: formatBytes(totalmem() - freemem()), free: formatBytes(freemem()) },
     processorPercent,
-    graphicsCards,
+    graphicsCards: graphicsCards.map(({ usedMb, totalMb, ...card }) => ({ ...card, memory: `${usedMb} of ${totalMb} MB` })),
     disks,
     hoursSinceStart: Math.round(uptime() / 3600),
   }

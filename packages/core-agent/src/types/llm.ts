@@ -11,6 +11,8 @@ export type LlmUsageSource = 'reported' | 'estimated' | 'unavailable'
 /** Provider-safe token usage emitted after one complete streamed generation. */
 export interface LlmUsage {
   inputTokens?: number
+  /** The part of `inputTokens` that the provider read from its cache. */
+  cacheReadInputTokens?: number
   outputTokens?: number
   totalTokens?: number
   source: LlmUsageSource

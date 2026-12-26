@@ -44,6 +44,65 @@ pages:
       section:
         window-shortcuts:
           title: Keyboard Shortcuts
+    usage:
+      title: Usage and costs
+      description: See the tokens, costs, and memory that Elaina uses each day.
+      range:
+        week: 7 days
+        month: 30 days
+      measures:
+        cost: Cost
+        tokens: Tokens
+        requests: Requests
+      total: Total for the {days} days
+      you: You
+      tests: Tests
+      chart: '{measure} for each day. Select a day to see its models.'
+      spoken: Spoken characters
+      subscriptions: Includes {amount} of your monthly subscriptions.
+      unknown-cost: Some models have no price, so this cost does not include them. Add their prices below.
+      load-error: Cannot load the usage.
+      retry: Try again
+      empty: No use on this day.
+      not-counted: '{count} without a token count'
+      cached: '{count} from cache'
+      no-price: No price
+      free: Free, on this computer
+      columns:
+        model: Model
+        requests: Requests
+        input: Input tokens
+        output: Output tokens
+        characters: Characters
+        cost: Cost
+      tasks:
+        chat: Conversation
+        helper: Background tasks
+        vision: Vision
+        speech: Voice
+        hearing: Listening
+      memory:
+        title: Memory now
+        app: Elaina
+        computer: Computer, all programs
+        graphics: Graphics card, all programs
+        of: '{used} of {total} GB'
+        used: '{used} GB'
+        day: 'On this day: open for {duration}, {average} GB on average, {peak} GB at most.'
+        note: The number for Elaina is without separate programs, for example Pocket TTS, LM Studio, and Whisper.
+      prices:
+        title: Prices
+        description: Elaina does not know the prices of your providers. Enter the prices from their websites. Models on this computer are free.
+        currency: Currency
+        monthly: Monthly subscriptions
+        monthly-description: The total that you pay each month for AI plans. Each day gets an equal part.
+        input: Input, per million tokens
+        cached: Cached input, per million tokens
+        output: Output, per million tokens
+        characters: Per million characters
+        save: Save prices
+        saved: Prices saved
+        save-error: Cannot save the prices.
     window-shortcuts:
       description: Modify the window shortcuts.
       title: Window Shortcuts

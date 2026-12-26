@@ -21,6 +21,12 @@ const settings = computed(() => [
     to: '/settings/system/color-scheme',
   },
   {
+    title: t('tamagotchi.settings.pages.system.usage.title'),
+    description: t('tamagotchi.settings.pages.system.usage.description'),
+    icon: 'i-solar:chart-square-bold-duotone',
+    to: '/settings/system/usage',
+  },
+  {
     title: t('settings.pages.system.permissions.title'),
     description: t('settings.pages.system.permissions.description'),
     icon: 'i-solar:shield-check-bold-duotone',

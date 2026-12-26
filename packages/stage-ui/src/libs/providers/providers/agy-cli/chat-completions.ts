@@ -174,6 +174,7 @@ function toWireCalls(result: AgyAskResult) {
 function toWireUsage({ usage }: AgyAskResult) {
   return usage && {
     prompt_tokens: usage.inputTokens,
+    prompt_tokens_details: { cached_tokens: usage.cachedInputTokens },
     completion_tokens: usage.outputTokens,
     total_tokens: usage.inputTokens + usage.outputTokens,
   }

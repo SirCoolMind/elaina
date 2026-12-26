@@ -43,7 +43,8 @@ export interface AgyAskResult {
   text: string
   calls?: AgyToolCall[]
   model?: string
-  usage?: { inputTokens: number, outputTokens: number }
+  /** The tokens of this turn. `inputTokens` has the cached ones too. */
+  usage?: { inputTokens: number, cachedInputTokens: number, outputTokens: number }
 }
 
 export type AgyAskChunk = { delta: string } | { result: AgyAskResult } | { error: string }

@@ -21,6 +21,7 @@ import { createHearingTranscriber } from '../../libs/audio/hearing-transcriber'
 import { TranscriptionProviderHolder } from '../../libs/audio/transcription-provider-holder'
 import { APPLE_SPEECH_TRANSCRIPTION_PROVIDER_ID, executeAppleSpeechStream } from '../../libs/providers/providers/apple-speech'
 import { executeSherpawStream, SHERPAW_TRANSCRIPTION_PROVIDER_ID } from '../../libs/providers/providers/sherpaw'
+import { recordModelUsage } from '../../libs/usage'
 import { useAudioContext } from '../audio'
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
@@ -513,6 +514,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
 
     try {
       if (features.supportsStreamOutput && streamExecutor) {
+        recordModelUsage({ task: 'hearing', provider: providerId, model })
         const request = {
           ...(provider.transcription(model, options?.providerOptions) as unknown as Record<string, unknown>),
           abortSignal: signal,
@@ -586,6 +588,7 @@ export const useHearingStore = defineStore('hearing-store', () => {
         signal,
       })
 
+      recordModelUsage({ task: 'hearing', provider: providerId, model })
       signal.throwIfAborted()
 
       if (useVerboseJson) {

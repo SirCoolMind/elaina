@@ -35,6 +35,7 @@
     "./storage": "./src/storage/index.ts",
     "./terminal-approval": "./src/terminal-approval.ts",
     "./stores/screen-ambient-light": "./src/stores/screen-ambient-light.ts",
+    "./usage": "./src/usage/index.ts",
     "./types/io-trace": "./src/types/io-trace.ts",
     "./types/pinia-action-event": "./src/types/pinia-action-event.ts",
     "./electron-renderer": "./src/electron-renderer.d.ts",

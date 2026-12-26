@@ -3,7 +3,7 @@ import type { AgyReply } from './cli'
 import { Buffer } from 'node:buffer'
 import { spawn } from 'node:child_process'
 
-import { nullish, object, parse, string } from 'valibot'
+import { nullish, number, object, parse, string } from 'valibot'
 
 import { parseReply } from './cli'
 
@@ -44,7 +44,11 @@ export function processArguments(options: Omit<AgyProcessOptions, 'cwd'>): strin
 
 const eventSchema = object({
   event: string(),
-  step_update: nullish(object({ step_type: nullish(string()), text_delta: nullish(string()) })),
+  step_update: nullish(object({
+    step_type: nullish(string()),
+    text_delta: nullish(string()),
+    usage: nullish(object({ input_tokens: number(), output_tokens: number(), cache_read_tokens: nullish(number()) })),
+  })),
   result: nullish(object({ conversation_id: nullish(string()) })),
 })
 
@@ -58,6 +62,8 @@ export function openAgyProcess(path: string, options: AgyProcessOptions, leading
   let conversationId = options.conversationId
   let ended = false
   let problem = ''
+  /** The tokens of the steps of the current message. The result has the total of all messages of the process instead. */
+  let usage: AgyReply['usage']
   let waiting: { resolve: (reply: AgyReply) => void, reject: (error: unknown) => void, onText: (text: string) => void } | undefined
 
   function fail(error: unknown) {
@@ -75,6 +81,16 @@ export function openAgyProcess(path: string, options: AgyProcessOptions, leading
       // The CLI can write a note that is not an event.
       return
     }
+    const used = message.step_update?.usage
+    if (used) {
+      const cached = used.cache_read_tokens ?? 0
+      usage = {
+        // The CLI counts the cached tokens apart from the input.
+        inputTokens: (usage?.inputTokens ?? 0) + used.input_tokens + cached,
+        cachedInputTokens: (usage?.cachedInputTokens ?? 0) + cached,
+        outputTokens: (usage?.outputTokens ?? 0) + used.output_tokens,
+      }
+    }
     if (message.event === 'step_update' && message.step_update?.step_type === 'agent_response' && message.step_update.text_delta) {
       waiting?.onText(message.step_update.text_delta)
     }
@@ -83,7 +99,7 @@ export function openAgyProcess(path: string, options: AgyProcessOptions, leading
       const current = waiting
       waiting = undefined
       try {
-        current?.resolve(parseReply(JSON.stringify(JSON.parse(line).result)))
+        current?.resolve({ ...parseReply(JSON.stringify(JSON.parse(line).result)), usage })
       }
       catch (error) {
         // The CLI ends after a failed turn.
@@ -126,6 +142,7 @@ export function openAgyProcess(path: string, options: AgyProcessOptions, leading
         done(value)
       }
       problem = ''
+      usage = undefined
       waiting = { resolve: settle(resolve), reject: settle(reject), onText }
       child.stdin.write(`${JSON.stringify({ event: 'user', message: { role: 'user', content: prompt } })}\n`)
     }),

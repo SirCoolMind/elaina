@@ -2,6 +2,7 @@ import type { Conversation, StreamOptions } from '@proj-airi/core-agent'
 import type { GenerationProvider } from '@proj-airi/provider-inference'
 import type { Tool } from '@xsai/text'
 
+import type { ModelUsage } from '../../../libs/usage'
 import type { DescribeToolImage } from './tool-images'
 
 import { streamFrom as coreStreamFrom, isContentArrayRelatedError, isToolRelatedError, modelKey } from '@proj-airi/core-agent'
@@ -9,6 +10,7 @@ import { models as createModelCatalog, listModels } from '@xsai/model'
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 
+import { recordModelUsage } from '../../../libs/usage'
 import { resolveLlmTools } from './tool-resolver'
 
 export type { StreamEvent, StreamOptions } from '@proj-airi/core-agent'
@@ -23,6 +25,11 @@ export interface LlmStreamOptions extends StreamOptions {
    * place of the tools of the chat, and without the tools of the provider, so a task runs nothing else.
    */
   taskTools?: Tool[]
+  /**
+   * What the usage overview shows for the request.
+   * @default a chat request with the provider of the stream options
+   */
+  usage?: Pick<ModelUsage, 'task' | 'provider'>
 }
 
 export const useLLM = defineStore('llm', () => {
@@ -33,7 +40,9 @@ export const useLLM = defineStore('llm', () => {
     // Compatibility belongs to the model that received the failing request.
     let key = modelKey(model, chatProvider.generation(model))
     let toolExecutionStarted = false
-    const { tools: customTools, describeToolImage, taskTools, ...streamOptions } = options ?? {}
+    let hasOpenRequest = false
+    const { tools: customTools, describeToolImage, taskTools, usage: usageOwner, ...streamOptions } = options ?? {}
+    const owner = { task: 'chat' as const, provider: streamOptions.providerId ?? 'unknown', ...usageOwner, model }
     const correlation = streamOptions.requestCorrelation
     const attribution = correlation?.conversationId
       ? {
@@ -64,12 +73,21 @@ export const useLLM = defineStore('llm', () => {
             const request = step.chatProvider.generation(step.model)
             // SDK setup can fail before the request projection runs.
             key = modelKey(step.model, request)
+            owner.provider = step.providerId
+            owner.model = step.model
             return { ...step, chatProvider: { generation: () => request }, tools }
           }
           : undefined,
         prepareConversation: async (conversation, target) => {
           key = modelKey(target.model, target.request)
+          hasOpenRequest = true
           return await streamOptions.prepareConversation?.(conversation, target) ?? conversation
+        },
+        onUsage: async (usage) => {
+          hasOpenRequest = false
+          // After a change of the model in a turn, the newest model gets the tokens of the turn.
+          recordModelUsage({ ...owner, inputTokens: usage.inputTokens, cachedInputTokens: usage.cacheReadInputTokens, outputTokens: usage.outputTokens })
+          await streamOptions.onUsage?.(usage)
         },
         onStreamEvent: async (event) => {
           if (event.type === 'tool-call')
@@ -86,6 +104,9 @@ export const useLLM = defineStore('llm', () => {
       await runStream()
     }
     catch (err) {
+      // The provider still counts an answer that the user stopped, but its tokens never arrive here.
+      if (hasOpenRequest && streamOptions.abortSignal?.aborted)
+        recordModelUsage(owner)
       if (isToolRelatedError(err)) {
         console.warn(`[llm] Auto-disabling tools for "${key}" due to tool-related error`)
         toolsCompatibility.value.set(key, false)

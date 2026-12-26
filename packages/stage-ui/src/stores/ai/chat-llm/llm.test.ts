@@ -13,12 +13,14 @@ import { useLlmToolsStore } from './tools'
 
 const {
   streamFromMock,
+  recordMock,
   mcpMock,
   debugMock,
   listModelsMock,
   modelsMock,
 } = vi.hoisted(() => ({
   streamFromMock: vi.fn(),
+  recordMock: vi.fn(),
   mcpMock: vi.fn(async (): Promise<Tool[]> => []),
   debugMock: vi.fn(async (): Promise<Tool[]> => []),
   listModelsMock: vi.fn(async () => [{ id: 'model-a' }]),
@@ -29,6 +31,8 @@ vi.mock('@proj-airi/core-agent', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@proj-airi/core-agent')>()
   return { ...actual, streamFrom: streamFromMock }
 })
+
+vi.mock('../../../libs/usage', () => ({ recordModelUsage: recordMock }))
 
 vi.mock('@xsai/model', () => ({
   listModels: listModelsMock,
@@ -112,6 +116,29 @@ describe('useLLM', () => {
 
     expect(onStreamEvent).toHaveBeenCalledTimes(1)
     expect(onStreamEvent).toHaveBeenCalledWith({ type: 'finish' })
+  })
+
+  it('records the tokens of an answer, and a stopped answer without tokens', async () => {
+    const target = { model: 'model-a', providerId: 'agy-cli', request: provider.generation('model-a') }
+    recordMock.mockClear()
+    streamFromMock.mockImplementationOnce(async ({ options }: StreamFromOptions) => {
+      await options?.prepareConversation?.(helloTurns, target)
+      await options?.onUsage?.({ inputTokens: 9, cacheReadInputTokens: 4, outputTokens: 2, source: 'reported' })
+    })
+    await useLLM().stream('model-a', provider, helloTurns, { providerId: 'agy-cli' })
+
+    const controller = new AbortController()
+    streamFromMock.mockImplementationOnce(async ({ options }: StreamFromOptions) => {
+      await options?.prepareConversation?.(helloTurns, target)
+      controller.abort(new Error('stopped'))
+      throw controller.signal.reason
+    })
+    await expect(useLLM().stream('model-a', provider, helloTurns, { providerId: 'agy-cli', abortSignal: controller.signal })).rejects.toThrow('stopped')
+
+    expect(recordMock.mock.calls).toEqual([
+      [{ task: 'chat', provider: 'agy-cli', model: 'model-a', inputTokens: 9, cachedInputTokens: 4, outputTokens: 2 }],
+      [{ task: 'chat', provider: 'agy-cli', model: 'model-a' }],
+    ])
   })
 
   it('does not replay a turn after a tool starts and a later request rejects content arrays', async () => {

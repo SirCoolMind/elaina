@@ -1,4 +1,4 @@
-import type { AgyModel } from '@proj-airi/stage-shared/agy'
+import type { AgyAskResult, AgyModel } from '@proj-airi/stage-shared/agy'
 
 import type { CommandResult } from '../../../libs/run-command'
 
@@ -58,7 +58,7 @@ export interface AgyReply {
   text: string
   conversationId?: string
   model?: string
-  usage?: { inputTokens: number, outputTokens: number }
+  usage?: AgyAskResult['usage']
 }
 
 function stringOf(value: unknown): string | undefined {
@@ -86,13 +86,15 @@ export function parseReply(stdout: string): AgyReply {
   if (data.is_error === true || (status && status.toUpperCase() !== 'SUCCESS'))
     throw new Error(stringOf(data.error) ?? stringOf(text) ?? `The agy CLI reported the status ${status}.`)
 
-  const usage = data.usage as { input_tokens?: unknown, output_tokens?: unknown } | undefined
+  const usage = data.usage as { input_tokens?: unknown, output_tokens?: unknown, cache_read_tokens?: unknown } | undefined
+  // The CLI counts the cached tokens apart from the input.
+  const cached = typeof usage?.cache_read_tokens === 'number' ? usage.cache_read_tokens : 0
   return {
     text: typeof text === 'string' ? text.trim() : '',
     conversationId: stringOf(data.conversation_id),
     model: stringOf(data.model),
     usage: typeof usage?.input_tokens === 'number' && typeof usage.output_tokens === 'number'
-      ? { inputTokens: usage.input_tokens, outputTokens: usage.output_tokens }
+      ? { inputTokens: usage.input_tokens + cached, cachedInputTokens: cached, outputTokens: usage.output_tokens }
       : undefined,
   }
 }

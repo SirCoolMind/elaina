@@ -58,6 +58,7 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
 | The screen | One picture of the display with the mouse |
 | Tasks, notes, and reminders | The planner of AIRI |
+| Usage of each day: tokens, costs, memory | `usage-days.json` in the user data folder |
 | Elaina as an app: parts, settings, version, last changes | `src/main/services/airi/laptop/self.ts` and Git |
 
 - To turn a project or a container on or off, AIRI asks in a window each time. Before the first picture of the screen, it asks one time for each start.
@@ -71,6 +72,16 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 - AIRI cannot run a command on a saved server.
 - To open the planner, ask the character or select **Open Tasks and Reminders...** in the tray menu.
 - The character speaks a reminder and Windows shows a notification. AIRI must run at that time. A missed reminder comes at the next start.
+
+## Usage and costs
+
+Settings > System > Usage and costs shows what Elaina used on each day. The code is in `src/main/services/airi/usage`.
+
+- The app counts the requests, tokens, and spoken characters of each model. It samples its memory one time each minute.
+- The data stays in `usage-days.json` in the user data folder. The app keeps 400 days and sends nothing.
+- The app has no price list. The user enters the prices, and a model without a price shows no cost. Local models are free.
+- A test copy of the app has its own data folder in `APP_USER_DATA_PATH`. It writes its requests to `.elaina/usage-tests.jsonl` in your home folder. The overview shows them as tests.
+- An answer that the user stops counts as a request without tokens, because the provider reports the tokens at the end.
 
 ## Voice
 

@@ -19,6 +19,7 @@ import { toXml } from 'xast-util-to-xml'
 import { x } from 'xastscript'
 
 import { injectKeyPiniaSynced } from '../../libs/pinia/synced-context'
+import { recordModelUsage } from '../../libs/usage'
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
 
@@ -682,6 +683,7 @@ export const useSpeechStore = defineStore('speech', () => {
             ...speechOptions,
             providerOptions: { ...providerOptions, speech: { ...providerOptions?.speech, outputFormat: 'pcm' } },
           })
+          recordModelUsage({ task: 'speech', provider: providerId, model, characters: input.length })
           const { head, bytes } = await readHead(response.body!, ENCODED_AUDIO_HEADER_BYTES)
           signal.throwIfAborted()
           // Some servers ignore `pcm` and send their default format without a media type. Played as samples, an MP3 file is loud noise.
@@ -701,6 +703,7 @@ export const useSpeechStore = defineStore('speech', () => {
         }
       }
       const blob = await generateSpeech(model$, speechOptions)
+      recordModelUsage({ task: 'speech', provider: providerId, model, characters: input.length })
       signal.throwIfAborted()
       return blob
     } }

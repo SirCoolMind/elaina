@@ -236,6 +236,7 @@ function mergeGenerationUsage(rounds: GenerationRound[], last?: Parameters<NonNu
 
   return {
     inputTokens: partial.reduce((sum, usage) => sum + usage.inputTokens, last?.inputTokens ?? 0),
+    cacheReadInputTokens: partial.reduce((sum, usage) => sum + (usage.cacheReadInputTokens ?? 0), last?.cacheReadInputTokens ?? 0),
     outputTokens: partial.reduce((sum, usage) => sum + usage.outputTokens, last?.outputTokens ?? 0),
     totalTokens: partial.reduce((sum, usage) => sum + usage.totalTokens, last?.totalTokens ?? 0),
     source: 'reported' as const,

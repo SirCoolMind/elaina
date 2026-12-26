@@ -88,6 +88,10 @@ export const laptopTools = {
       cause: pipe(nullable(string()), description('In English: the possible cause or the part of the app from about_yourself. Say that it is a guess. Null when you do not know.')),
     }),
   },
+  usage_report: {
+    description: 'Reads what you used on each day: tokens, requests, spoken characters, cost, minutes open, and memory. Use it for questions about your usage, tokens, or cost.',
+    schema: strictObject({ days: pipe(number(), description('How many days back, with today. 1 for today, 7 for a week, 30 for a month.')) }),
+  },
   planner_show: {
     description: 'Opens the small window with the tasks, notes, and reminders on the desktop.',
     schema: strictObject({}),

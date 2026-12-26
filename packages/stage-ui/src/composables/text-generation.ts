@@ -45,6 +45,7 @@ export function useTextGeneration() {
       let reply = ''
       await llm.stream(selection.model, provider, conversation, {
         ...guardedOptions,
+        usage: { task: 'helper', provider: selection.providerId },
         // A task with tools still follows the learned compatibility of the model, so a model without tools answers without them.
         supportsTools: !guard && tools ? undefined : false,
         taskTools: guard ? [] : tools,

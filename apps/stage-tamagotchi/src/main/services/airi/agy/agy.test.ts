@@ -306,9 +306,9 @@ describe('agy process', () => {
         return process.exit(1)
       }
       out({ event: 'step_update', step_update: { step_type: 'user_input' } })
-      out({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: 'Où ' } })
+      out({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: 'Où ', usage: { input_tokens: 10, output_tokens: 2, cache_read_tokens: 5 } } })
       out({ event: 'step_update', step_update: { step_type: 'agent_response', text_delta: text } })
-      out({ event: 'result', result: { status: 'SUCCESS', response: 'Où ' + text, conversation_id: 'c9' } })
+      out({ event: 'result', result: { status: 'SUCCESS', response: 'Où ' + text, conversation_id: 'c9', usage: { input_tokens: 999, output_tokens: 999 } } })
     })`
   let directory: string
   beforeEach(async () => {
@@ -329,6 +329,8 @@ describe('agy process', () => {
     const words: string[] = []
     expect(await cli.ask('un', options(text => words.push(text)))).toMatchObject({ text: 'Où un', conversationId: 'c9' })
     expect(await cli.ask('deux', options())).toMatchObject({ text: 'Où deux' })
+    // The result of the CLI has the total of all messages. Each reply has only its own tokens.
+    expect((await cli.ask('trois', options())).usage).toEqual({ inputTokens: 15, cachedInputTokens: 5, outputTokens: 2 })
     expect(words).toEqual(['Où ', 'un'])
     await expect(cli.ask('fail', options())).rejects.toThrow('quota reached')
     expect(cli.ended).toBe(true)

@@ -2,6 +2,7 @@ import type { createContext } from '@moeru/eventa/adapters/electron/main'
 
 import type { LaptopToolName, LaptopToolResult, PlannerItem, SelfSettings } from '../../../../shared/eventa/laptop'
 import type { WidgetsWindowManager } from '../../../windows/widgets'
+import type { UsageData } from '../usage/log'
 
 import { join, resolve } from 'node:path'
 
@@ -15,6 +16,7 @@ import { laptopRunTool, laptopTools, plannerApply, plannerChanged, plannerDue, p
 import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
+import { reportUsage } from '../usage/log'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
@@ -38,7 +40,7 @@ async function confirm(message: string, detail: string, allow: string): Promise<
  * Tools that only read run at once. A change in WSL asks the user each time. The first picture of the screen asks one
  * time for each run of the app, because the picture goes to the chat provider.
  */
-export function setupLaptop(params: { context: ReturnType<typeof createContext>['context'], widgetsManager: WidgetsWindowManager }) {
+export function setupLaptop(params: { context: ReturnType<typeof createContext>['context'], widgetsManager: WidgetsWindowManager, usage: { read: () => Promise<UsageData> } }) {
   const log = useLogg('laptop').useGlobalConfig()
   const broadcast = createWindowBroadcast(error => log.withError(error).warn('Cannot reach a window.'))
   const config = createConfig('planner', 'items.json', plannerSchema, { default: { items: [] } })
@@ -102,6 +104,8 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         clipboard.writeText(text)
         return { text: `The request is in the clipboard and in the file ${path}. The user can paste it to the coding agent now. Nothing changed in the app yet.` }
       }
+      case 'usage_report':
+        return json(reportUsage(await params.usage.read(), parse(laptopTools.usage_report.schema, input).days ?? 1))
       case 'planner_show':
         await openPlannerWidget(params.widgetsManager)
         return { text: 'The window is open.' }
