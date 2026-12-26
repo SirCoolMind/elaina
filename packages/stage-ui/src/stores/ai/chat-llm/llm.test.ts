@@ -119,7 +119,7 @@ describe('useLLM', () => {
   })
 
   it('records the tokens of an answer, and a stopped answer without tokens', async () => {
-    const target = { model: 'model-a', providerId: 'agy-cli', request: provider.generation('model-a') }
+    const target = { model: 'model-a', providerId: 'agy-cli', request: provider.generation('model-a'), scope: 'fixture', measureContextBytes: () => 0 }
     recordMock.mockClear()
     streamFromMock.mockImplementationOnce(async ({ options }: StreamFromOptions) => {
       await options?.prepareConversation?.(helloTurns, target)

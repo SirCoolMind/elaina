@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { isWebUrl } from './url'
+import { isLoopbackUrl, isWebUrl } from './url'
 
 describe('isWebUrl', () => {
   it.each([
@@ -21,5 +21,12 @@ describe('isWebUrl', () => {
     'not a url',
   ])('rejects %s', (url) => {
     expect(isWebUrl(url)).toBe(false)
+  })
+})
+
+describe('isLoopbackUrl', () => {
+  it('accepts only a server on this computer', () => {
+    expect(['http://127.0.0.1:8080/v1/', 'http://localhost:1234', 'http://[::1]:80/'].every(isLoopbackUrl)).toBe(true)
+    expect(['https://example.com/', 'http://localhost.example.com/', '', undefined].some(isLoopbackUrl)).toBe(false)
   })
 })

@@ -3,7 +3,7 @@ import type { UsageTask } from '@proj-airi/stage-shared/usage'
 import { defineInvoke } from '@moeru/eventa'
 import { createContext } from '@moeru/eventa/adapters/electron/renderer'
 import { errorMessageFrom } from '@moeru/std'
-import { isElectronWindow, isStageTamagotchi } from '@proj-airi/stage-shared'
+import { isElectronWindow, isLoopbackUrl, isStageTamagotchi } from '@proj-airi/stage-shared'
 import { usageRecord } from '@proj-airi/stage-shared/usage'
 
 import { useProviderConfigStore } from '../../stores/providers/config'
@@ -30,8 +30,7 @@ let send: ReturnType<typeof connect>
 function runsOnThisComputer(provider: string): boolean {
   if (resolveProviderAttributes({ id: provider }).pricing === 'free')
     return true
-  const { baseUrl } = useProviderConfigStore().getProviderConfig(provider) ?? {}
-  return typeof baseUrl === 'string' && URL.canParse(baseUrl) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(baseUrl).hostname)
+  return isLoopbackUrl(useProviderConfigStore().getProviderConfig(provider)?.baseUrl)
 }
 
 /**

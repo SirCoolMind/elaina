@@ -24,21 +24,24 @@ const { lastClickedIndex, setLastClickedIndex } = useRippleGridState()
           :icon-image="module.iconImage"
           :to="module.to"
           :configured="module.configured"
+          :selection="module.selection"
+          :status="module.status"
         />
       </template>
     </RippleGrid>
   </div>
   <div
     v-motion
-    text="neutral-200/50 dark:neutral-600/20" pointer-events-none
-    fixed top="[calc(100dvh-15rem)]" bottom-0 right--5 z--1
+    :class="[
+      'fixed top-[calc(100dvh-15rem)] bottom-0 right--5 z--1 size-60',
+      'flex items-center justify-center',
+      'text-neutral-200/50 dark:text-neutral-600/20 pointer-events-none',
+    ]"
     :initial="{ scale: 0.9, opacity: 0, y: 20 }"
     :enter="{ scale: 1, opacity: 1, y: 0 }"
     :duration="500"
-    size-60
-    flex items-center justify-center
   >
-    <div text="60" i-solar:layers-bold-duotone />
+    <div :class="['i-solar:layers-bold-duotone text-60']" />
   </div>
 </template>
 

@@ -34,3 +34,8 @@ export function withBase(url: string) {
       ? url
       : `./${url}`
 }
+
+/** Whether a URL points at a server on this computer. */
+export function isLoopbackUrl(url: unknown): url is string {
+  return typeof url === 'string' && URL.canParse(url) && ['127.0.0.1', 'localhost', '[::1]'].includes(new URL(url).hostname)
+}

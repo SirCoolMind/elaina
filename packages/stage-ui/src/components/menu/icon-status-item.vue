@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ModuleState, ModuleStatus } from '../../libs/module-status'
 import type { ProviderDeployment, ProviderPricing } from '../../libs/providers/attributes'
 
 import { computed } from 'vue'
@@ -16,6 +17,10 @@ const props = defineProps<{
   pricing?: ProviderPricing
   deployment?: ProviderDeployment
   beginnerRecommended?: boolean
+  /** The current choice, for example a provider and its model. */
+  selection?: string
+  /** What the item can do now. It replaces the light of `configured`. */
+  status?: ModuleStatus
 }>()
 
 const { t } = useI18n()
@@ -35,47 +40,62 @@ const syncIcons = {
   },
 } as const
 
+const OFF_LIGHT = 'border-2 border-neutral-200 bg-white dark:border-neutral-700 dark:bg-neutral-900'
+const statusLooks: Record<ModuleState, { light: string, text: string, label: () => string }> = {
+  'online': { light: 'bg-green-500', text: 'text-green-700 dark:text-green-400', label: () => t('settings.pages.modules.status.online') },
+  'ready': { light: 'bg-green-500', text: 'text-green-700 dark:text-green-400', label: () => t('settings.pages.modules.status.ready') },
+  'on': { light: 'bg-green-500', text: 'text-green-700 dark:text-green-400', label: () => t('settings.pages.modules.status.on') },
+  'offline': { light: 'bg-red-500', text: 'text-red-700 dark:text-red-400', label: () => t('settings.pages.modules.status.offline') },
+  'failed': { light: 'bg-red-500', text: 'text-red-700 dark:text-red-400', label: () => t('settings.pages.modules.status.failed') },
+  'not-set-up': { light: 'bg-amber-500', text: 'text-amber-700 dark:text-amber-400', label: () => t('settings.pages.modules.status.not-set-up') },
+  'checking': { light: 'bg-neutral-300 dark:bg-neutral-600', text: 'text-neutral-500 dark:text-neutral-400', label: () => t('settings.pages.modules.status.checking') },
+  'off': { light: OFF_LIGHT, text: 'text-neutral-500 dark:text-neutral-400', label: () => t('settings.pages.modules.status.off') },
+}
+const statusLook = computed(() => props.status ? statusLooks[props.status.state] : undefined)
+const light = computed(() => statusLook.value?.light ?? (props.configured ? 'bg-green-500 shadow-lg' : OFF_LIGHT))
+
 const syncIcon = computed(() => props.syncState ? syncIcons[props.syncState] : undefined)
 </script>
 
 <template>
   <div
-    flex="~ col"
-    bg="neutral-50 dark:neutral-800"
-    border="neutral-100 dark:neutral-800/25 hover:primary-500/30 dark:hover:primary-400/30 solid 2"
-    drop-shadow="none hover:[0px_4px_4px_rgba(220,220,220,0.4)] active:[0px_0px_0px_rgba(220,220,220,0.25)] dark:hover:none"
-    class="menu-icon-status-item"
-    transition="all ease-in-out duration-400"
-    h-full w-full cursor-pointer of-hidden rounded-xl
+    :class="[
+      'menu-icon-status-item',
+      'h-full w-full flex flex-col cursor-pointer of-hidden rounded-xl',
+      'bg-neutral-50 dark:bg-neutral-800',
+      'border-2 border-solid border-neutral-100 dark:border-neutral-800/25 hover:border-primary-500/30 dark:hover:border-primary-400/30',
+      'drop-shadow-none hover:drop-shadow-[0px_4px_4px_rgba(220,220,220,0.4)] active:drop-shadow-[0px_0px_0px_rgba(220,220,220,0.25)] dark:hover:drop-shadow-none',
+      'transition-all duration-400 ease-in-out',
+    ]"
   >
     <RouterLink
-      flex="~ row"
-      class="menu-icon-status-item-link"
-      bg="white dark:neutral-900"
-      transition="all ease-in-out duration-400"
-      relative w-full flex-1 items-start overflow-hidden rounded-lg p-5 text-left
-      :to=" props.to"
+      :to="props.to"
+      :class="[
+        'menu-icon-status-item-link',
+        'relative w-full flex flex-1 flex-row items-start overflow-hidden rounded-lg p-5 text-left',
+        'bg-white dark:bg-neutral-900',
+        'transition-all duration-400 ease-in-out',
+      ]"
     >
-      <div z-1 flex-1>
-        <div
-          text-lg font-normal
-          class="menu-icon-status-item-title"
-          transition="all ease-in-out duration-400"
-        >
+      <div :class="['z-1 min-w-0 flex-1']">
+        <div :class="['menu-icon-status-item-title', 'text-lg font-normal', 'transition-all duration-400 ease-in-out']">
           {{ props.title }}
         </div>
-        <div
-          text="sm neutral-500 dark:neutral-400"
-          class="menu-icon-status-item-description"
-          transition="all ease-in-out duration-400"
-        >
+        <div :class="['menu-icon-status-item-description', 'text-sm text-neutral-500 dark:text-neutral-400', 'transition-all duration-400 ease-in-out']">
           <span>{{ props.description || '' }}</span>
         </div>
+        <div
+          v-if="props.selection"
+          :title="props.selection"
+          :class="['mt-2 mr-14', 'line-clamp-2 break-words text-sm font-medium', 'text-neutral-800 dark:text-neutral-200']"
+        >
+          {{ props.selection }}
+        </div>
 
-        <div v-if="props.pricing || props.deployment || props.beginnerRecommended" mt-2 flex flex-wrap gap-1.5>
+        <div v-if="props.pricing || props.deployment || props.beginnerRecommended" :class="['mt-2 flex flex-wrap gap-1.5']">
           <div
             v-if="props.beginnerRecommended"
-            text="[10px] white" rounded-md bg-green-500 px-1.5 py-0.5 font-bold tracking-wider uppercase
+            :class="['rounded-md px-1.5 py-0.5', 'text-[10px] text-white font-bold tracking-wider uppercase', 'bg-green-500']"
           >
             {{ $t('settings.pages.providers.labels.recommended') }}
           </div>
@@ -101,31 +121,18 @@ const syncIcon = computed(() => props.syncState ? syncIcons[props.syncState] : u
       </div>
       <template v-if="props.icon">
         <div
-          class="menu-icon-status-item-icon"
-          transition="all ease-in-out duration-400"
-          absolute right-0 size-16 translate-y-2
-          text="neutral-400/50 dark:neutral-600/50"
-          grayscale-100
-          :class="props.icon"
+          :class="['menu-icon-status-item-icon', props.icon, 'absolute right-0 size-16 translate-y-2 grayscale-100', 'transition-all duration-400 ease-in-out', 'text-neutral-400/50 dark:text-neutral-600/50']"
         />
       </template>
       <template v-if="props.iconColor">
         <div
-          class="menu-icon-status-item-icon-color"
-          transition="all ease-in-out duration-400"
-          absolute right-0 size-16 translate-y-2
-          text="neutral-400/50 dark:neutral-600/50"
-          grayscale-100
-          :class="[props.iconColor]"
+          :class="['menu-icon-status-item-icon-color', props.iconColor, 'absolute right-0 size-16 translate-y-2 grayscale-100', 'transition-all duration-400 ease-in-out', 'text-neutral-400/50 dark:text-neutral-600/50']"
         />
       </template>
       <template v-if="props.iconImage">
         <img
           :src="props.iconImage"
-          class="menu-icon-status-item-icon-image"
-          transition="all ease-in-out duration-400"
-          absolute right-0 size-16 translate-y-2
-          grayscale-100
+          :class="['menu-icon-status-item-icon-image', 'absolute right-0 size-16 translate-y-2 grayscale-100', 'transition-all duration-400 ease-in-out']"
         >
       </template>
     </RouterLink>
@@ -140,9 +147,16 @@ const syncIcon = computed(() => props.syncState ? syncIcons[props.syncState] : u
         'text-neutral-400 dark:text-neutral-500',
       ]"
     />
-    <div p-2>
-      <div v-if="props.configured" size-4 bg="green-500" rounded-full shadow="lg" />
-      <div v-else size-4 border="2 neutral-200 dark:neutral-700" rounded-full bg="white dark:neutral-900" />
+    <div :class="['z-1 min-w-0 flex items-center gap-2 p-2 text-sm']">
+      <div :class="['size-4 shrink-0 rounded-full', light]" />
+      <template v-if="statusLook">
+        <span :class="['shrink-0 font-medium', statusLook.text]">{{ statusLook.label() }}</span>
+        <span
+          v-if="props.status?.detail"
+          :title="props.status.detail"
+          :class="['min-w-0 truncate text-neutral-500 dark:text-neutral-400']"
+        >{{ props.status.detail }}</span>
+      </template>
     </div>
   </div>
 </template>

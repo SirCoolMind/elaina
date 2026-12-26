@@ -1120,6 +1120,16 @@ pages:
       messaging: Messaging
       gaming: Gaming
       artistry: Artistry
+    status:
+      checking: Checking
+      failed: Not working
+      no-answer: No answer from {address}
+      not-set-up: Not set up
+      'off': 'Off'
+      offline: Offline
+      'on': 'On'
+      online: Online
+      ready: Ready
     consciousness:
       description: Language model selection and settings
       sections:

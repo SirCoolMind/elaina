@@ -1,25 +1,31 @@
 import type { BeatSyncDetectorState } from '@proj-airi/stage-shared/beat-sync'
 
+import type { ModuleStatus } from '../libs/module-status'
+
 import { getBeatSyncState, isBeatSyncSupported, listenBeatSyncStateChange } from '@proj-airi/stage-shared/beat-sync'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import factorioIcon from '../assets/factorio-simple.png'
 
+import { moduleStatusOf, selectionTextOf } from '../libs/module-status'
 import { useMcpStore } from '../stores/mcp'
 import { useArtistryStore } from '../stores/modules/artistry'
 import { useConsciousnessStore } from '../stores/modules/consciousness'
 import { useDiscordStore } from '../stores/modules/discord'
 import { useFactorioStore } from '../stores/modules/gaming-factorio'
 import { useMinecraftStore } from '../stores/modules/gaming-minecraft'
-import { useHearingStore } from '../stores/modules/hearing'
+import { resolveActiveTranscriptionModel, useHearingStore } from '../stores/modules/hearing'
 import { useHomeAssistantStore } from '../stores/modules/home-assistant'
 import { usePhotonStore } from '../stores/modules/photon'
 import { useSpeechStore } from '../stores/modules/speech'
 import { useStickersStore } from '../stores/modules/stickers'
 import { useVisionStore } from '../stores/modules/vision'
 import { useWebSearchStore } from '../stores/modules/web-search'
+import { useProviderConfigStore } from '../stores/providers/config'
+import { useProviderStore } from '../stores/providers/provider'
 import { useToolCardsStore } from '../stores/tool-cards'
+import { useProviderConnections } from './use-provider-connections'
 
 export interface Module {
   id: string
@@ -31,6 +37,17 @@ export interface Module {
   to: string
   configured: boolean
   category: string
+  /** The chosen provider, model, and voice, for example "LM Studio · qwen". It is empty when nothing is chosen. */
+  selection?: string
+  status: ModuleStatus
+}
+
+interface ProviderModule {
+  enabled: boolean
+  configured: boolean
+  provider: string
+  model: string
+  voice?: string
 }
 
 export function useModulesList() {
@@ -51,10 +68,57 @@ export function useModulesList() {
   const artistryStore = useArtistryStore()
   const mcpStore = useMcpStore()
   const toolCardsStore = useToolCardsStore()
+  const providersStore = useProviderStore()
+  const providerConfigStore = useProviderConfigStore()
   const beatSyncState = ref<BeatSyncDetectorState>()
   const beatSyncSupported = isBeatSyncSupported()
 
   minecraftStore.initialize()
+
+  /** The modules that need a provider, as their settings pages show them. */
+  const providerModules = computed(() => {
+    const hearingProvider = hearingStore.activeTranscriptionProvider
+    const speechProvider = speechStore.activeSpeechProvider === 'speech-noop' ? '' : speechStore.activeSpeechProvider
+    return {
+      consciousness: { enabled: true, configured: consciousnessStore.configured, provider: consciousnessStore.activeProvider, model: consciousnessStore.activeModel },
+      speech: {
+        enabled: speechStore.enabled,
+        configured: speechStore.configured,
+        provider: speechProvider,
+        model: speechStore.activeSpeechModel,
+        voice: speechStore.activeSpeechVoice?.name || speechStore.activeSpeechVoiceId,
+      },
+      hearing: {
+        enabled: hearingStore.enabled,
+        configured: hearingStore.configured,
+        provider: hearingProvider,
+        model: resolveActiveTranscriptionModel(hearingStore.activeTranscriptionModel, providerConfigStore.getProviderConfig(hearingProvider)),
+      },
+      vision: { enabled: visionStore.enabled, configured: visionStore.configured, provider: visionStore.activeProvider, model: visionStore.activeModel },
+    } satisfies Record<string, ProviderModule>
+  })
+  const connections = useProviderConnections(() => Object.values(providerModules.value).filter(module => module.enabled).map(module => module.provider))
+
+  function providerModuleFields(id: keyof typeof providerModules.value) {
+    const module: ProviderModule = providerModules.value[id]
+    if (!module.provider)
+      return { configured: module.configured, status: moduleStatusOf(module) }
+    return {
+      configured: module.configured,
+      selection: selectionTextOf([
+        providersStore.availableProvidersMetadata.find(provider => provider.id === module.provider)?.localizedName ?? module.provider,
+        providersStore.getModelsForProvider(module.provider).find(model => model.id === module.model)?.name ?? module.model,
+        module.voice,
+      ]),
+      status: moduleStatusOf({ ...module, connection: connections.value[module.provider] }),
+    }
+  }
+
+  /** The fields of a module without a provider to check. `enabled` is its switch, for a module that also needs a setup. */
+  function switchFields(configured: boolean, enabled = configured) {
+    const state = enabled ? 'not-set-up' : 'off'
+    return { configured, status: { state: configured ? 'on' : state } satisfies ModuleStatus }
+  }
 
   const modulesList = computed<Module[]>(() => [
     {
@@ -63,7 +127,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.consciousness.description'),
       icon: 'i-solar:ghost-bold-duotone',
       to: '/settings/modules/consciousness',
-      configured: consciousnessStore.configured,
+      ...providerModuleFields('consciousness'),
       category: 'essential',
     },
     {
@@ -72,7 +136,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.speech.description'),
       icon: 'i-solar:user-speak-rounded-bold-duotone',
       to: '/settings/modules/speech',
-      configured: speechStore.configured,
+      ...providerModuleFields('speech'),
       category: 'essential',
     },
     {
@@ -81,7 +145,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.hearing.description'),
       icon: 'i-solar:microphone-3-bold-duotone',
       to: '/settings/modules/hearing',
-      configured: hearingStore.configured,
+      ...providerModuleFields('hearing'),
       category: 'essential',
     },
     {
@@ -90,7 +154,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.vision.description'),
       icon: 'i-solar:eye-closed-bold-duotone',
       to: '/settings/modules/vision',
-      configured: visionStore.configured,
+      ...providerModuleFields('vision'),
       category: 'essential',
     },
     {
@@ -99,7 +163,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.stickers.description'),
       icon: 'i-solar:sticker-smile-circle-bold-duotone',
       to: '/settings/modules/stickers',
-      configured: stickersStore.enabled,
+      ...switchFields(stickersStore.enabled),
       category: 'essential',
     },
     {
@@ -108,7 +172,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.web-search.description'),
       icon: 'i-solar:magnifer-bold-duotone',
       to: '/settings/modules/web-search',
-      configured: webSearchStore.configured,
+      ...switchFields(webSearchStore.configured, webSearchStore.enabled),
       category: 'essential',
     },
     {
@@ -117,7 +181,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.artistry.description'),
       icon: 'i-solar:palette-bold-duotone',
       to: '/settings/modules/artistry',
-      configured: artistryStore.configured,
+      ...switchFields(artistryStore.configured),
       category: 'essential',
     },
     {
@@ -126,7 +190,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.memory-short-term.description'),
       icon: 'i-solar:bookmark-bold-duotone',
       to: '/settings/modules/memory-short-term',
-      configured: false,
+      ...switchFields(false),
       category: 'essential',
     },
     {
@@ -135,7 +199,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.tool-cards.description'),
       icon: 'i-solar:widget-5-bold-duotone',
       to: '/settings/modules/tool-cards',
-      configured: toolCardsStore.enabled || toolCardsStore.replyCardsEnabled,
+      ...switchFields(toolCardsStore.enabled || toolCardsStore.replyCardsEnabled),
       category: 'essential',
     },
     {
@@ -144,7 +208,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.messaging-discord.description'),
       icon: 'i-simple-icons:discord',
       to: '/settings/modules/messaging-discord',
-      configured: discordStore.configured,
+      ...switchFields(discordStore.configured, discordStore.enabled),
       category: 'messaging',
     },
     {
@@ -153,7 +217,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.messaging-photon.description'),
       icon: 'i-simple-icons:imessage',
       to: '/settings/modules/messaging-photon',
-      configured: photonStore.configured,
+      ...switchFields(photonStore.configured, photonStore.enabled),
       category: 'messaging',
     },
     {
@@ -162,7 +226,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.gaming-minecraft.description'),
       iconColor: 'i-vscode-icons:file-type-minecraft',
       to: '/settings/modules/gaming-minecraft',
-      configured: minecraftStore.configured,
+      ...switchFields(minecraftStore.configured),
       category: 'gaming',
     },
     {
@@ -171,7 +235,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.gaming-factorio.description'),
       iconImage: factorioIcon,
       to: '/settings/modules/gaming-factorio',
-      configured: factorioStore.configured,
+      ...switchFields(factorioStore.configured, factorioStore.enabled),
       category: 'gaming',
     },
     {
@@ -180,7 +244,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.home-assistant.description'),
       icon: 'i-solar:home-smile-bold-duotone',
       to: '/settings/modules/home-assistant',
-      configured: homeAssistantStore.configured,
+      ...switchFields(homeAssistantStore.configured, homeAssistantStore.enabled),
       category: 'essential',
     },
     {
@@ -189,7 +253,7 @@ export function useModulesList() {
       description: t('settings.pages.modules.mcp-server.description'),
       icon: 'i-solar:server-bold-duotone',
       to: '/settings/modules/mcp',
-      configured: mcpStore.connected,
+      ...switchFields(mcpStore.connected),
       category: 'essential',
     },
     ...(beatSyncSupported
@@ -199,7 +263,7 @@ export function useModulesList() {
           description: t('settings.pages.modules.beat_sync.description'),
           icon: 'i-solar:music-notes-bold-duotone',
           to: '/settings/modules/beat-sync',
-          configured: beatSyncState.value?.isActive ?? false,
+          ...switchFields(beatSyncState.value?.isActive ?? false),
           category: 'essential',
         }]
       : []),
