@@ -106,6 +106,12 @@ A key with limited access needs `text_to_speech` to speak and `speech_to_text` t
 Without `voices_read`, the voice list shows only the standard voices of ElevenLabs.
 Then select ElevenLabs in **Settings → Modules → Speech** or **Settings → Modules → Hearing**.
 
+## Hide the character
+
+To use the chat and the voice without a character, turn off **Show character** in the menu of the Controls Island.
+The app then draws no model and frees its graphics memory. The window passes clicks to the app below, and the Controls Island stays in view.
+The choice stays on this device. The character keeps its model.
+
 ## Network
 
 This fork sends no analytics and no error reports. The upstream updater is off, because an upstream update replaces the fork.

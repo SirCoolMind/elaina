@@ -5,7 +5,7 @@ import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useStopSpeakingButton } from '@proj-airi/stage-layouts/composables/useStopSpeakingButton'
 import { useBackdropSurface } from '@proj-airi/stage-ui/composables/backdrop-surface'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettings, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { DropdownMenu, MenuItem, menuItemClasses, MenuRadioItem, MenuSeparator, MenuSwitchItem } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from 'reka-ui'
@@ -63,6 +63,8 @@ const selectedCardId = computed({
     void switchCharacter(id)
   },
 })
+
+const { characterVisible } = storeToRefs(useSettingsStageModel())
 
 // Muting also publishes a stop request, so it clears the queued and the playing speech on its way.
 // The main window plays the speech, so this window asks it whether the character speaks.
@@ -181,6 +183,9 @@ useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[ro
         </DropdownMenuSubContent>
       </DropdownMenuPortal>
     </DropdownMenuSub>
+    <MenuSwitchItem v-model="characterVisible" data-testid="controls-island-character-visible">
+      {{ t('tamagotchi.stage.controls-island.character-visible') }}
+    </MenuSwitchItem>
     <MenuSwitchItem v-model="characterVoice" data-testid="controls-island-character-voice">
       {{ t('tamagotchi.stage.controls-island.character-voice') }}
     </MenuSwitchItem>

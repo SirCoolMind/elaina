@@ -3,7 +3,7 @@ import type {} from 'pinia-plugin-synced'
 
 import type { DisplayModel } from '../display-models'
 
-import { setActiveDisplayModelForSettings } from '@proj-airi/stage-shared/storage'
+import { defineDeviceSetting, setActiveDisplayModelForSettings, useDeviceSetting } from '@proj-airi/stage-shared/storage'
 import { refManualReset, useEventListener } from '@vueuse/core'
 import { defineStore, getActivePinia, storeToRefs } from 'pinia'
 import { computed, onScopeDispose, shallowRef, watch } from 'vue'
@@ -21,6 +21,9 @@ const settingsScopeByRenderer: Partial<Record<NonNullable<BuiltInStageModelRende
   spine: 'spine',
   tachie: 'tachie',
 }
+
+// The settings that this module reads and writes.
+defineDeviceSetting('stage', 'character-visible')
 
 const useStageModelSelectionStore = defineStore('settings-stage-model-selection', () => {
   // The active Character owns the durable Avatar Model references. This store
@@ -77,6 +80,8 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
   const stageModelUnavailable = refManualReset<boolean>(false)
 
   const stageViewControlsEnabled = refManualReset<boolean>(false)
+  /** False hides the character on this device. The Stage then draws no model, and chat and voice still work. */
+  const characterVisible = useDeviceSetting<boolean>('stage.character-visible', true)
 
   function revokeStageModelUrl(url?: string) {
     if (url?.startsWith('blob:'))
@@ -254,6 +259,7 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
     stageModelBuiltInRenderer.reset()
     stageModelUnavailable.reset()
     stageViewControlsEnabled.reset()
+    characterVisible.reset()
 
     await updateStageModel()
   }
@@ -265,6 +271,7 @@ export const useSettingsStageModel = defineStore('settings-stage-model', () => {
     stageModelSelectedDisplayModel,
     stageModelUnavailable,
     stageViewControlsEnabled,
+    characterVisible,
 
     initializeStageModel,
     restoreBuiltInStageModelRenderer,

@@ -22,7 +22,7 @@ import { useVoiceListening } from '@proj-airi/stage-ui/composables/voice-input-m
 import { FULLSCREEN_WORKSPACE_FLAG } from '@proj-airi/stage-ui/libs/feature-flags'
 import { useFeatureFlagsStore } from '@proj-airi/stage-ui/stores/feature-flags'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
-import { useSettings } from '@proj-airi/stage-ui/stores/settings'
+import { useSettings, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { useVoiceStore } from '@proj-airi/stage-ui/stores/voice'
 import { refDebounced, until } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
@@ -74,6 +74,7 @@ useScreenAmbientLight({ stageCanvas: () => widgetStageRef.value?.canvasElement()
 const stageCanvas = toRef(() => widgetStageRef.value?.canvasElement())
 const settingsStore = useSettings()
 const { alwaysOnTop, stageModelRenderer, stageModelSelectedUrl } = storeToRefs(settingsStore)
+const { characterVisible } = storeToRefs(useSettingsStageModel())
 const componentStateStage = ref<'pending' | 'loading' | 'mounted'>('pending')
 const stageMounted = computed(() => componentStateStage.value === 'mounted')
 // A stage that fails to render never reaches `mounted`, so the loading overlay would
@@ -83,6 +84,7 @@ const isLoading = computed(() => isStageLoading({
   componentState: componentStateStage.value,
   stageModelRenderer: stageModelRenderer.value,
   hasRenderError: !!stageError.value,
+  characterVisible: characterVisible.value,
 }))
 
 const isIgnoringMouseEvents = ref(false)
@@ -171,6 +173,17 @@ const isPointerOverStageCanvas = computed(() =>
   document.elementFromPoint(relativeMouseX.value, relativeMouseY.value) === stageCanvas.value,
 )
 /**
+ * Whether the cursor sits on the empty Stage of a hidden character. That Stage has no canvas to sample. The layout
+ * elements around it paint nothing, and interface that is drawn over it holds none of them.
+ */
+const isPointerOverEmptyStage = computed(() => {
+  const stage = widgetStageRef.value?.$el
+  if (characterVisible.value || !(stage instanceof HTMLElement))
+    return false
+  const hit = document.elementFromPoint(relativeMouseX.value, relativeMouseY.value)
+  return !hit || hit === stage.firstElementChild || hit.contains(stage)
+})
+/**
  * Drives native click-through, and runs whether or not Auto Hide is on.
  *
  * `true` surrenders the pixel to the app below, the opposite sense of
@@ -179,6 +192,9 @@ const isPointerOverStageCanvas = computed(() =>
  * lands there: it draws a DOM panel and exposes no canvas to read.
  */
 const isTransparentForMouseEvents = computed(() => {
+  if (!characterVisible.value)
+    return !stagePaused.value && isPointerOverEmptyStage.value
+
   if (stagePaused.value || componentStateStage.value !== 'mounted')
     return false
 
@@ -215,7 +231,8 @@ useElectronEventaInvoke(electronAppIsWayland)()
 const reportPageMounted = useElectronEventaInvoke(electronMainPageMounted)
 until(isLoading).toBe(false).then(() => reportPageMounted())
 
-const cursorAwayFromWindow = computed(() => !isWayland.value && isOutsideWindow.value && !isAroundWindowBorder.value)
+// The Island is all that shows of a hidden character, so it stays in view.
+const cursorAwayFromWindow = computed(() => characterVisible.value && !isWayland.value && isOutsideWindow.value && !isAroundWindowBorder.value)
 
 const setIgnoreMouseEvents = useElectronEventaInvoke(electron.window.setIgnoreMouseEvents)
 

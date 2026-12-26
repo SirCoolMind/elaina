@@ -241,16 +241,19 @@ function resetAssistantSpeechSurface(source: string) {
 }
 
 const { activeCardId: selectedCharacterId, activeCard, selectedAvatarModel, ready: cardsReady } = storeToRefs(useAiriCardStore())
-const { stageModelUnavailable } = storeToRefs(useSettingsStageModel())
+const { stageModelUnavailable, characterVisible } = storeToRefs(useSettingsStageModel())
+/** A hidden character mounts no renderer, so it takes no graphics memory. The voice output of the Stage still runs. */
+const drawsCharacter = computed(() => showStage.value && characterVisible.value)
+watch(characterVisible, () => clearStageRenderError())
 const { syncStatuses: displayModelSyncStatuses, downloadProgress: displayModelDownloadProgress } = storeToRefs(useDisplayModelsStore())
 /** The model of the card comes from the account, and its file downloads now. */
 const stageModelDownloading = computed(() => !!stageModelSelected.value && displayModelSyncStatuses.value[stageModelSelected.value] === 'downloading')
 // Before the card store is ready, no card owns the Stage yet, so an empty Stage is not a missing model.
 // `missing`: the card has no model. `unavailable`: this device cannot load the model of the card.
 /** The model of the active card downloads from the account. It shows before the renderer knows the model. */
-const showStageModelDownload = computed(() => cardsReady.value && !!activeCard.value && !!selectedAvatarModel.value && stageModelDownloading.value)
+const showStageModelDownload = computed(() => characterVisible.value && cardsReady.value && !!activeCard.value && !!selectedAvatarModel.value && stageModelDownloading.value)
 const avatarModelPrompt = computed<'missing' | 'unavailable' | undefined>(() => {
-  if (showStageModelDownload.value)
+  if (!characterVisible.value || showStageModelDownload.value)
     return undefined
   if (!cardsReady.value || stageModelRenderer.value !== 'disabled' || stageRenderError.value)
     return undefined
@@ -694,7 +697,7 @@ defineExpose({
   <div relative h-full w-full>
     <div relative h-full w-full>
       <Live2DScene
-        v-if="stageModelRenderer === 'live2d' && showStage"
+        v-if="stageModelRenderer === 'live2d' && drawsCharacter"
         ref="live2dSceneRef"
         v-model:state="componentState"
         :context="live2d"
@@ -718,7 +721,7 @@ defineExpose({
         @touch="avatarTouchAggregator.record"
       />
       <ThreeScene
-        v-if="stageModelRenderer === 'vrm' && showStage"
+        v-if="stageModelRenderer === 'vrm' && drawsCharacter"
         ref="vrmViewerRef"
         v-model:state="componentState"
         :presence="presenceBubble"
@@ -740,7 +743,7 @@ defineExpose({
         @vrm-interact="onVRMInteract"
       />
       <SpineScene
-        v-if="stageModelRenderer === 'spine' && showStage"
+        v-if="stageModelRenderer === 'spine' && drawsCharacter"
         ref="spineSceneRef"
         v-model:state="componentState"
         :background-url="activeBackgroundUrl"
@@ -757,7 +760,7 @@ defineExpose({
         @error="reportStageRenderError"
       />
       <TachieScene
-        v-if="stageModelRenderer === 'tachie' && showStage"
+        v-if="stageModelRenderer === 'tachie' && drawsCharacter"
         ref="tachieSceneRef"
         v-model:state="componentState"
         :background-url="activeBackgroundUrl"
@@ -771,7 +774,7 @@ defineExpose({
         @error="reportStageRenderError"
       />
       <MMDScene
-        v-if="stageModelRenderer === 'mmd' && showStage"
+        v-if="stageModelRenderer === 'mmd' && drawsCharacter"
         ref="mmdSceneRef"
         v-model:state="componentState"
         :background-url="activeBackgroundUrl"
@@ -788,7 +791,7 @@ defineExpose({
         @error="reportStageRenderError"
       />
       <div
-        v-if="stageModelRenderer === 'godot'"
+        v-if="stageModelRenderer === 'godot' && characterVisible"
         :class="[
           'h-full w-full',
           'flex items-center justify-center',
