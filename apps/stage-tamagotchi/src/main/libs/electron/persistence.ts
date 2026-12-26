@@ -110,7 +110,8 @@ export function createConfig<TSchema extends PersistedSchema>(
         return
 
       const tmpPath = `${path}.${randomUUID()}.tmp`
-      await writeFile(tmpPath, JSON.stringify(value))
+      // `flush` waits until the bytes are on the disk. Without it, a crash of the computer after the rename leaves a file of zeros.
+      await writeFile(tmpPath, JSON.stringify(value), { flush: true })
       await rename(tmpPath, path)
     }
     catch (error) {
