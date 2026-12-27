@@ -17,6 +17,7 @@ import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
 import { reportUsage } from '../usage/log'
+import { LaptopFiles } from './files'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
@@ -38,7 +39,8 @@ async function confirm(message: string, detail: string, allow: string): Promise<
  * Lets the character read and use the laptop of the user.
  *
  * Tools that only read run at once. A change in WSL asks the user each time. The first picture of the screen asks one
- * time for each run of the app, because the picture goes to the chat provider.
+ * time for each run of the app, because the picture goes to the chat provider. {@link LaptopFiles} tells when a file
+ * needs an answer of the user.
  */
 export function setupLaptop(params: { context: ReturnType<typeof createContext>['context'], widgetsManager: WidgetsWindowManager, usage: { read: () => Promise<UsageData> } }) {
   const log = useLogg('laptop').useGlobalConfig()
@@ -52,6 +54,7 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
       broadcast(BrowserWindow.getAllWindows(), plannerChanged, items)
     },
   })
+  const files = new LaptopFiles({ confirm, trash: path => shell.trashItem(path) })
   let screenAllowed = false
   // The app runs from its repository, or it is an installed version without source code.
   const root = app.isPackaged ? undefined : resolve(app.getAppPath(), '..', '..')
@@ -89,6 +92,12 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         const { image, note } = await captureScreen()
         return { text: note, image }
       }
+      case 'read_file':
+        return { text: await files.read(parse(laptopTools.read_file.schema, input)) }
+      case 'list_dir':
+        return json(await files.list(parse(laptopTools.list_dir.schema, input)))
+      case 'manage_files':
+        return { text: await files.change(parse(laptopTools.manage_files.schema, input)) }
       case 'planner_list':
         return json({ now: format(new Date(), 'EEEE yyyy-MM-dd HH:mm'), items: planner.items().map(({ createdAt: _, dueAt, ...item }) => ({ ...item, due: dueAt === null ? undefined : format(dueAt, 'EEEE yyyy-MM-dd HH:mm') })) })
       case 'planner_change': {

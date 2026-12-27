@@ -22,6 +22,8 @@ import { laptopRunTool, laptopTools, plannerDue } from '../../../shared/eventa/l
 /** Reminders that are due wait this long in the notify queue at most, because a late voice confuses the user. */
 const REMINDER_TTL_MS = 10 * 60_000
 
+const fileTools = new Set<LaptopToolName>(['read_file', 'list_dir', 'manage_files'])
+
 /** Describes due reminders to the character, which then tells the user in its own words. */
 export function toReminderNotify(due: Array<{ text: string, late: boolean }>, id: string) {
   const missed = due.some(reminder => reminder.late)
@@ -92,7 +94,7 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
         strict: true,
         execute: input => execute(name, input),
       }),
-      icon: name.startsWith('planner_') ? TOOL_ICONS.planner : TOOL_ICONS.computerUse,
+      icon: name.startsWith('planner_') ? TOOL_ICONS.planner : fileTools.has(name) ? TOOL_ICONS.files : TOOL_ICONS.computerUse,
       id: `laptop:${name}`,
     } satisfies ExecutableTool)))
     // The same id replaces an earlier registration.

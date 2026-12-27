@@ -57,11 +57,16 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Projects, workers, and containers in WSL | The `devbox` and `docker` commands that WSL Launch Manager uses |
 | Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
 | The screen | One picture of the display with the mouse |
+| Text files and folders | Windows and WSL, through `src/main/services/airi/laptop/files.ts` |
 | Tasks, notes, and reminders | The planner of AIRI |
 | Usage of each day: tokens, costs, memory | `usage-days.json` in the user data folder |
 | Elaina as an app: parts, settings, version, last changes | `src/main/services/airi/laptop/self.ts` and Git |
 
 - To turn a project or a container on or off, AIRI asks in a window each time. Before the first picture of the screen, it asks one time for each start.
+- Elaina can read text files up to 10 MB, list folders, move, rename, copy, and delete files, and create folders.
+  AIRI asks in a window before it replaces or deletes a file, and the old file goes to the Recycle Bin.
+  It also asks before it opens or changes a file that looks private, for example a key, a password list, or a file in `AppData`.
+  It never changes Windows or program folders, and it refuses network paths.
 - A question never starts a WSL system that is off. AIRI then uses the saved project list.
 - Elaina takes a picture of the screen only when the user asks. No timer takes pictures.
 - With a model in **Settings → Modules → Vision**, only that model gets the picture, and the chat provider gets its description.
