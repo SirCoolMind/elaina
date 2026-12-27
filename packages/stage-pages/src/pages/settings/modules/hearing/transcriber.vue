@@ -19,6 +19,7 @@ import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, shallo
 import { useI18n } from 'vue-i18n'
 
 import HearingPlaygroundTranscripts from '../components/hearing-playground-transcripts.vue'
+import HearingSpokenLanguages from '../components/hearing-spoken-languages.vue'
 
 import { moduleModelSearchKey, moduleProviderSearchKey } from '../module-model-search'
 
@@ -59,6 +60,8 @@ const activeProviderConfig = computed(() => {
     return undefined
   return providerStore.providers[activeTranscriptionProvider.value]?.config
 })
+const spokenLanguages = computed(() => (activeProviderConfig.value?.languages ?? []) as string[])
+const spokenExample = computed(() => String(activeProviderConfig.value?.prompt ?? ''))
 const activeProviderHearingView = computed(() => {
   const loadView = providersStore.findProviderDefinition(activeTranscriptionProvider.value)?.views?.hearing
   return loadView ? defineAsyncComponent(loadView) : undefined
@@ -524,6 +527,13 @@ onUnmounted(() => {
             </template>
           </div>
         </div>
+
+        <HearingSpokenLanguages
+          v-if="hearingStore.enabled && activeTranscriptionProvider === 'openai-compatible-audio-transcription'"
+          :languages="spokenLanguages"
+          :prompt="spokenExample"
+          @save="settings => updateActiveProviderConfig(settings).catch(() => {})"
+        />
 
         <!-- Confidence threshold (only for non-streaming providers) -->
         <div v-if="hearingStore.enabled && !supportsStreamInput" :class="['border-t border-neutral-200 pt-4 dark:border-neutral-700']">

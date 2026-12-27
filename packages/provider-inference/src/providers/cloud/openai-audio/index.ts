@@ -5,6 +5,7 @@ import { z } from 'zod'
 
 import { createOpenAICompatibleProvider } from '../../../xsai'
 import { defineProvider } from '../../registry'
+import { limitSpokenLanguages } from './spoken-languages'
 
 const openAICompatibleAudioConfigSchema = z.object({
   apiKey: z.string(),
@@ -12,6 +13,12 @@ const openAICompatibleAudioConfigSchema = z.object({
 })
 
 type OpenAICompatibleAudioConfig = z.input<typeof openAICompatibleAudioConfigSchema>
+
+/** The transcription settings on the Hearing page. They do not belong to the connection. */
+interface OpenAICompatibleTranscriptionConfig extends OpenAICompatibleAudioConfig {
+  /** Codes of the languages that the user speaks. Without them, the server selects from all languages. */
+  languages?: string[]
+}
 
 function createAudioConfigSchema(t: ProviderTranslator) {
   const schema = openAICompatibleAudioConfigSchema
@@ -39,6 +46,14 @@ function createAudioProvider(config: OpenAICompatibleAudioConfig) {
   return createOpenAICompatibleProvider({
     apiKey: config.apiKey.trim(),
     baseURL: normalizeBaseUrl(config.baseUrl),
+  })
+}
+
+function createTranscriptionProvider(config: OpenAICompatibleTranscriptionConfig) {
+  return createOpenAICompatibleProvider({
+    apiKey: config.apiKey.trim(),
+    baseURL: normalizeBaseUrl(config.baseUrl),
+    fetch: config.languages?.length ? limitSpokenLanguages(config.languages) : undefined,
   })
 }
 
@@ -119,7 +134,7 @@ export const providerOpenAICompatibleAudioSpeech = defineProvider<OpenAICompatib
   },
 })
 
-export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAICompatibleAudioConfig, 'openai-compatible-audio-transcription'>({
+export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAICompatibleTranscriptionConfig, 'openai-compatible-audio-transcription'>({
   id: 'openai-compatible-audio-transcription',
   name: 'OpenAI Compatible',
   nameLocalize: ({ t }) => t('settings.pages.providers.provider.openai-compatible.title'),
@@ -131,7 +146,7 @@ export const providerOpenAICompatibleAudioTranscription = defineProvider<OpenAIC
     transcription: { protocol: 'http', generateOutput: true, streamOutput: false, streamInput: false },
   },
   createProviderConfig: ({ t }) => createAudioConfigSchema(t),
-  createProvider: createAudioProvider,
+  createProvider: createTranscriptionProvider,
   validationRequiredWhen: config => Boolean(config.apiKey?.trim() && config.baseUrl?.trim()),
   validators: createAudioValidators(),
   // Transcription model names are not reliably available from /v1/models.

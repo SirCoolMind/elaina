@@ -100,6 +100,10 @@ To install it, make the folder `.elaina/pocket-tts` in your user folder and add 
 
 The code and the model have their own licenses. The voice Azelma comes from the [VCTK dataset](https://datashare.ed.ac.uk/handle/10283/3443), CC BY 4.0.
 
+Whisper often guesses the wrong language for a short sentence. For the OpenAI Compatible provider, open **Settings → Modules → Hearing** and name the languages you speak.
+When Whisper finds another language, the app sends the recording again with the most probable of your languages. One name turns the detection off.
+An example sentence that mixes your languages keeps mixed speech from becoming a translation. It makes plain sentences less accurate, so it is empty by default.
+
 ElevenLabs can speak and can listen. Each task has its own entry in **Settings → Providers**, and each entry needs the API key of the user.
 The key stays in the app settings. The app sends it only to `api.elevenlabs.io`, together with the text or the recording.
 A key with limited access needs `text_to_speech` to speak and `speech_to_text` to listen.

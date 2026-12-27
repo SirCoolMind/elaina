@@ -2,10 +2,11 @@ import en from '@proj-airi/i18n/locales/en'
 
 import { seedProfileSetting } from '@proj-airi/stage-shared/storage'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
+import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { createPinia, disposePinia } from 'pinia'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, render } from 'vitest-browser-vue'
-import { page } from 'vitest/browser'
+import { page, userEvent } from 'vitest/browser'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -71,6 +72,23 @@ describe('speech recognition settings', () => {
     await expect.element(screen.getByTestId('hearing-playground-monitor-toggle')).toBeVisible()
     expect(screen.getByTestId('hearing-input-mode').query()).toBeNull()
     expect(screen.getByTestId('hearing-auto-send').query()).toBeNull()
+  })
+
+  it('saves the spoken languages and keeps an unknown name out of the settings', async () => {
+    seedProfileSetting('hearing.active-provider', 'openai-compatible-audio-transcription')
+    const screen = await renderTranscriber()
+    const pinia = pinias[pinias.length - 1]
+    const save = vi.spyOn(useProviderConfigStore(pinia), 'updateProviderConfig').mockResolvedValue(undefined as never)
+    const field = screen.getByRole('textbox', { name: /Languages you speak/ })
+
+    await field.fill('Malay, Klingon')
+    await userEvent.tab()
+    await expect.element(screen.getByRole('alert')).toHaveTextContent('Klingon')
+    expect(save).not.toHaveBeenCalled()
+
+    await field.fill('malay, English')
+    await userEvent.tab()
+    await vi.waitFor(() => expect(save).toHaveBeenCalledWith('openai-compatible-audio-transcription', expect.objectContaining({ languages: ['ms', 'en'] }), 'configured'))
   })
 
   it('does not open the microphone when the page opens', async () => {
