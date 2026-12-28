@@ -55,6 +55,13 @@ const presetVrmGenePreview = new URL('../assets/vrm/models/Gene/preview.png', im
 // The license of this model does not permit redistribution. Git ignores its folder, and only a device with the files lists it.
 const [presetVrmPerlicaUrl] = Object.values(import.meta.glob<string>('../assets/vrm/models/Perlica/Perlica.vrm', { eager: true, import: 'default', query: '?url' }))
 const [presetVrmPerlicaPreview] = Object.values(import.meta.glob<string>('../assets/vrm/models/Perlica/preview.png', { eager: true, import: 'default', query: '?url' }))
+// The license of these outfits does not permit redistribution. Git ignores their folder, and each outfit shows only with its file.
+const presetVrmElainaFiles = import.meta.glob<string>('../assets/vrm/models/Elaina/*.{vrm,png}', { eager: true, import: 'default', query: '?url' })
+const presetVrmElainaOutfits = [
+  { id: 'preset-vrm-6', file: 'office', name: 'Elaina (Office)' },
+  { id: 'preset-vrm-7', file: 'casual', name: 'Elaina (Casual)' },
+  { id: 'preset-vrm-8', file: 'dressy', name: 'Elaina (Dressy)' },
+]
 
 export interface DisplayModelFile {
   id: string
@@ -92,6 +99,11 @@ const displayModelsPresets: DisplayModel[] = [
   { id: 'preset-vrm-3', format: DisplayModelFormat.VRM, type: 'url', url: presetVrmVictoriaUrl, name: 'Victoria Rubin', previewImage: presetVrmVictoriaPreview, importedAt: 1733113886840 },
   ...(presetVrmGeneUrl ? [{ id: 'preset-vrm-4', format: DisplayModelFormat.VRM, type: 'url' as const, url: presetVrmGeneUrl, name: 'Gene', previewImage: presetVrmGenePreview, importedAt: 1733113886840 }] : []),
   ...(presetVrmPerlicaUrl ? [{ id: 'preset-vrm-5', format: DisplayModelFormat.VRM, type: 'url' as const, url: presetVrmPerlicaUrl, name: 'Perlica', previewImage: presetVrmPerlicaPreview, importedAt: 1733113886840 }] : []),
+  ...presetVrmElainaOutfits.flatMap(({ id, file, name }) => {
+    const url = presetVrmElainaFiles[`../assets/vrm/models/Elaina/${file}.vrm`]
+    const previewImage = presetVrmElainaFiles[`../assets/vrm/models/Elaina/${file}.png`]
+    return url ? [{ id, format: DisplayModelFormat.VRM, type: 'url' as const, url, name, previewImage, importedAt: 1733113886840 }] : []
+  }),
 ]
 
 export const useDisplayModelsStore = defineStore('display-models', () => {
