@@ -3505,6 +3505,48 @@ theme:
 title: Settings
 voices: Voice
 vrm:
+  looks:
+    title: Outfit and hair sets
+    description: Select a set to change the outfit and the hair together.
+    names:
+      office: Office
+      office-bun: Office bun
+      casual: Casual
+      weekend: Weekend
+      evening: Evening
+      party: Party
+    name-label: Name of the new set
+    name-placeholder: 'For example: Friday look'
+    save: Save this look
+    replace: Replace the set
+    save-hint: A set keeps the outfit and the hair that you see now.
+    delete: 'Delete {name}'
+    confirm-delete: 'Confirm: delete {name}'
+    apply-failed: The set did not load. Select it again.
+  hair:
+    title: Hair
+    shape: Hairstyle
+    shapes:
+      ponytail: Ponytail
+      bun: Messy bun
+      loose: Loose waves
+    color: Hair color
+    colors:
+      brunette: Brunette
+      dark-brown: Dark brown
+      black-brown: Black brown
+      soft-black: Soft black
+      caramel: Caramel
+      honey-blonde: Honey blonde
+    length: Length
+    volume: Volume
+    bounce: Bounce
+    short-bangs: Shorter bangs
+    swept-bangs: Swept bangs
+    face-locks: Face locks
+    loose-strands: Loose strands
+    over-shoulder: Ponytail over the shoulder
+    reset: Reset the hair
   fps:
     title: Frame rate limit
     description: Limit VRM rendering in the stage and model preview. Lower limits reduce GPU use without changing animation speed.

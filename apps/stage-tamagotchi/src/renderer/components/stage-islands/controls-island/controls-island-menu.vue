@@ -4,12 +4,14 @@ import type { ControlsMenuAction } from '../../../../shared/eventa'
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
 import { useStopSpeakingButton } from '@proj-airi/stage-layouts/composables/useStopSpeakingButton'
 import { useBackdropSurface } from '@proj-airi/stage-ui/composables/backdrop-surface'
+import { useCharacterLooksStore } from '@proj-airi/stage-ui/stores/character-looks'
+import { useDisplayModelsStore } from '@proj-airi/stage-ui/stores/display-models'
 import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSettings, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { DropdownMenu, MenuItem, menuItemClasses, MenuRadioItem, MenuSeparator, MenuSwitchItem } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from 'reka-ui'
-import { computed, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -63,6 +65,21 @@ const selectedCardId = computed({
     void switchCharacter(id)
   },
 })
+
+// Outfit and hair
+const looksStore = useCharacterLooksStore()
+const { looks, activeLookId } = storeToRefs(looksStore)
+const activeLookName = computed(() => looks.value.find(look => look.id === activeLookId.value)?.name)
+const selectedLookId = computed({
+  get: () => activeLookId.value ?? '',
+  set: (id: string) => {
+    looksStore.applyLook(id).catch(error => console.error('Failed to change the outfit and hair:', error))
+  },
+})
+
+// The menu window draws no character, so nothing else loads the models that decide which outfits are here.
+const displayModelsStore = useDisplayModelsStore()
+onMounted(() => displayModelsStore.loadDisplayModelsFromIndexedDB())
 
 const { characterVisible } = storeToRefs(useSettingsStageModel())
 
@@ -141,6 +158,8 @@ watch(menuSurfaceAnchor, (element, previous) => {
   if (!element && previous)
     emit('closed')
 }, { flush: 'post' })
+const lookSurfaceAnchor = useTemplateRef<HTMLElement>('lookSurfaceAnchor')
+useBackdropSurface(() => lookSurfaceAnchor.value?.closest<HTMLElement>('[role="menu"]'))
 const characterSurfaceAnchor = useTemplateRef<HTMLElement>('characterSurfaceAnchor')
 useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[role="menu"]'))
 </script>
@@ -179,6 +198,27 @@ useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[ro
           <MenuSeparator />
           <MenuItem @select="openSettingsAt('/settings/airi-card')">
             {{ t('tamagotchi.stage.controls-island.manage-characters') }}
+          </MenuItem>
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
+    </DropdownMenuSub>
+    <DropdownMenuSub v-if="looks.length">
+      <DropdownMenuSubTrigger data-testid="controls-island-look" :class="menuItemClasses">
+        <span :class="['flex-1']">{{ t('tamagotchi.stage.controls-island.look') }}</span>
+        <span :class="['max-w-24 truncate text-xs opacity-60']">{{ activeLookName }}</span>
+        <span aria-hidden="true" :class="['i-mingcute:right-line size-4 shrink-0 opacity-60']" />
+      </DropdownMenuSubTrigger>
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent :side-offset="6" :collision-padding="8" :class="subMenuClasses">
+          <span ref="lookSurfaceAnchor" aria-hidden="true" :class="['hidden']" />
+          <DropdownMenuRadioGroup v-model="selectedLookId">
+            <MenuRadioItem v-for="look in looks" :key="look.id" :value="look.id">
+              <span :class="['truncate']">{{ look.name }}</span>
+            </MenuRadioItem>
+          </DropdownMenuRadioGroup>
+          <MenuSeparator />
+          <MenuItem @select="openSettingsAt('/settings/models')">
+            {{ t('tamagotchi.stage.controls-island.customize-look') }}
           </MenuItem>
         </DropdownMenuSubContent>
       </DropdownMenuPortal>

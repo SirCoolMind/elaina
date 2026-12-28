@@ -19,6 +19,7 @@ import type {
 } from 'three'
 
 import type { MotionDefinition } from '../../composables/vrm/body-motion/motions'
+import type { VrmHair } from '../../composables/vrm/hair'
 import type {
   VrmDisposeHookContext,
   VrmFrameHookContext,
@@ -77,6 +78,7 @@ import {
 import { findVrmBodyMotion, SilentMouth, VRM_BODY_MOTIONS, VrmBodyMotion } from '../../composables/vrm/body-motion'
 import { loadVrm } from '../../composables/vrm/core'
 import { useVRMEmote } from '../../composables/vrm/expression'
+import { applyVrmHair, vrmHairShapes } from '../../composables/vrm/hair'
 import { createVrmInteractionColliders } from '../../composables/vrm/interaction'
 import { resolveInternalVrmHooks } from '../../composables/vrm/internal-hooks'
 import { useVRMLipSync } from '../../composables/vrm/lip-sync'
@@ -140,6 +142,8 @@ const props = withDefaults(defineProps<{
   modelRotationY: number
   trackingMode: TrackingMode
   eyeHeight: number
+  /** The hair that the user chose, or `null` for the hair of the file. */
+  hair: VrmHair | null
   screenBoundingBox: () => { top: number, left: number, width: number, height: number }
   cameraPosition: Vec3
 
@@ -197,6 +201,8 @@ const modelLoaded = ref<boolean>(false)
 const interactionColliders = shallowRef<VrmInteractionColliderSet>()
 
 let loadSequence = 0
+/** The model in the scene. During a switch, `modelId` is already the next one. */
+let shownModelId = ''
 // for eye tracking modes
 const raycaster = new Raycaster()
 
@@ -357,6 +363,8 @@ function applyManagedVrmInstance(instance: ManagedVrmInstance) {
   vrmEmote.value = instance.emote
   bodyMotion.value = instance.bodyMotion
   interactionColliders.value = instance.interactionColliders
+  shownModelId = modelId.value
+  applyVrmHair(instance.vrm, props.hair)
 }
 
 function destroyManagedVrmInstance(instance?: ManagedVrmInstance) {
@@ -688,6 +696,7 @@ function buildSceneBootstrap(activeVrm: VRM, cacheHit: boolean): SceneBootstrap 
     cameraDistance: cameraPosition.distanceTo(modelCenter),
     cameraPosition: { x: cameraPosition.x, y: cameraPosition.y, z: cameraPosition.z },
     eyeHeight: eyePositionY,
+    hairShapes: vrmHairShapes(Object.keys(activeVrm.expressionManager?.expressionMap ?? {})),
     lookAtTarget: defaultTookAt.value,
     modelOffset: {
       x: bootstrapRoot.position.x,
@@ -698,6 +707,12 @@ function buildSceneBootstrap(activeVrm: VRM, cacheHit: boolean): SceneBootstrap 
     modelSize: { x: modelSize.x, y: modelSize.y, z: modelSize.z },
   }
 }
+
+// During a switch, the setting already belongs to the next model, so the old model keeps its hair until it leaves.
+watch(() => props.hair, (hair) => {
+  if (vrm.value && shownModelId === modelId.value)
+    applyVrmHair(vrm.value, hair)
+})
 
 function resolveVrmLoadReason(): 'initial-load' | 'model-reload' | 'model-switch' {
   if (!lastCommittedModelId.value)

@@ -213,6 +213,8 @@ const {
   lookAtTarget,
   trackingMode,
   eyeHeight,
+  hairShapes,
+  hair,
   envSelect,
   skyBoxSrc,
   skyBoxIntensity,
@@ -473,6 +475,7 @@ function applySceneBootstrap(value: SceneBootstrap) {
   modelOrigin.value = { ...value.modelOrigin }
   modelSize.value = { ...value.modelSize }
   eyeHeight.value = value.eyeHeight
+  hairShapes.value = value.hairShapes
 
   // Each model stores its own view. A model that has one keeps it when it comes back.
   const sceneModelId = requestedModelIdentity.value?.modelId ?? props.modelId ?? ''
@@ -1136,6 +1139,7 @@ defineExpose({
         :model-rotation-y="modelRotationY"
         :tracking-mode="trackingMode"
         :eye-height="eyeHeight"
+        :hair="hair"
         :camera-position="liftedCameraPosition"
         :camera="camera"
         :screen-bounding-box="getScreenBBox"

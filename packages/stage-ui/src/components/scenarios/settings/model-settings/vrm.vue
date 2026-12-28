@@ -7,6 +7,9 @@ import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import VrmHairSettings from './vrm-hair.vue'
+import VrmLooks from './vrm-looks.vue'
+
 import { Container, PropertyColor, PropertyNumber, PropertyPoint } from '../../../data-pane'
 import { ColorPalette } from '../../../widgets'
 
@@ -27,6 +30,7 @@ const { t } = useI18n()
 const modelStore = useModelStore()
 const {
   modelSize,
+  hairShapes,
   maxFps,
   modelOffset,
   cameraFOV,
@@ -90,6 +94,8 @@ const envOptions = computed(() => [
 </script>
 
 <template>
+  <VrmLooks />
+  <VrmHairSettings v-if="hairShapes.length" />
   <Container :title="t('settings.vrm.fps.title')" icon="i-solar:speedometer-bold-duotone">
     <p :class="['text-xs', 'text-neutral-500 dark:text-neutral-400']">
       {{ t('settings.vrm.fps.description') }}

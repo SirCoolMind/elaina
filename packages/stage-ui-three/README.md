@@ -65,6 +65,17 @@ Some converted game models have no spring bones, so their hair, skirt, and strap
 
 It finds the loose parts by bone name. To support another rig, add its names to `PROFILES`. The model file does not change. A model with its own spring bones keeps them.
 
+## Hair
+
+A VRM can contain several hairstyles and hair colors as custom expressions, for example `hairPonytail`, `hairBun`, and `hairCaramel`. `composables/vrm/hair.ts` lists the names.
+
+- `vrmHairShapes` finds the hairstyles of a model. A model without these expressions has no hair settings.
+- `applyVrmHair` shows a `VrmHair` on the loaded model. `null` shows the hair of the file.
+- `modelStore.hair` holds the choice for each display model. It stores no default, because another window can store the hair and select the model in one step.
+- `@proj-airi/stage-ui-three/hair` exports the types and the names without Three.js.
+
+`useCharacterLooksStore` in `stage-ui` keeps the sets. A set is a display model and a `VrmHair` with a name.
+
 ## Zoom
 
 The camera orbits the model origin, which is at the chest. When the user zooms in, `resolveZoomLift` moves the camera and its target up together. The top of the hair stays in view, and the closest zoom shows the whole face. The stored camera position does not contain this lift.

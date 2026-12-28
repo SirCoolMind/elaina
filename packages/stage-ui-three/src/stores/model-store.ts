@@ -1,12 +1,15 @@
 import type { Vector3 } from 'three'
 
-import { defineDeviceSetting, deleteDeviceSetting, getDeviceSettingValue, useDeviceSetting, useModelScopedSetting } from '@proj-airi/stage-shared/storage'
+import type { VrmHair, VrmHairShape } from '../composables/vrm/hair'
+
+import { activeDisplayModelForSettings, defineDeviceSetting, deleteDeviceSetting, getDeviceSettingValue, modelScopedSettingKey, useDeviceSetting, useModelScopedSetting, useProfileSetting } from '@proj-airi/stage-shared/storage'
 import { useBroadcastChannel } from '@vueuse/core'
 import { defineStore } from 'pinia'
 import { computed, ref, watch } from 'vue'
 
 import defaultSkyBoxSrc from '../components/Environment/assets/sky_linekotsi_23_HDRI.hdr?url'
 
+import { VRM_HAIR_SETTING } from '../composables/vrm/hair'
 import { DEFAULT_CAMERA_POSITION, useThreeCamera } from './camera'
 import { supportedControl, useThreeViewControl } from './view-control'
 
@@ -24,6 +27,8 @@ export interface SceneBootstrap {
   cameraDistance: number
   cameraPosition: Vec3
   eyeHeight: number
+  /** The hairstyles that the model contains. It is empty for a model without hair controls. */
+  hairShapes: VrmHairShape[]
   lookAtTarget: Vec3
   modelOffset: Vec3
   modelOrigin: Vec3
@@ -186,6 +191,16 @@ export const useModelStore = defineStore('modelStore', () => {
   const modelOrigin = useModelScopedSetting('three', 'stage-ui-three.modelOrigin', { x: 0, y: 0, z: 0 })
   const eyeHeight = useModelScopedSetting('three', 'stage-ui-three.eyeHeight', 0)
 
+  /** The hairstyles of the active model. The scene writes them when the model loads, and the settings read them. */
+  const hairShapes = useModelScopedSetting<VrmHairShape[]>('three', 'stage-ui-three.hairShapes', [])
+  /**
+   * The hair that the user chose for the active model. `null` keeps the hair of the file.
+   *
+   * Another window can store the hair and select the model in one step. `useModelScopedSetting` stores a default
+   * when a model becomes active, and that default replaces a hair that has not arrived in this window yet.
+   */
+  const hair = useProfileSetting<VrmHair | null>(() => modelScopedSettingKey(activeDisplayModelForSettings('three'), VRM_HAIR_SETTING), null)
+
   // === View state ===
   /** current runtime pose. may be recalculated when a new model bootstrap is applied. */
   const lookAtTarget = useModelScopedSetting('three', 'stage-ui-three.lookAtTarget', { x: 0, y: 0, z: 0 })
@@ -207,6 +222,7 @@ export const useModelStore = defineStore('modelStore', () => {
     lookAtTarget.value = { x: 0, y: 0, z: 0 }
     trackingMode.value = 'none'
     eyeHeight.value = 0
+    hair.value = null
   }
 
   // === Environment / lighting / render settings ===
@@ -279,6 +295,8 @@ export const useModelStore = defineStore('modelStore', () => {
     trackingMode,
     maxFps,
     eyeHeight,
+    hairShapes,
+    hair,
     renderScale,
     multisampling,
 
