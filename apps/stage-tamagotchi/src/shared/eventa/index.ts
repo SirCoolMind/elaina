@@ -157,12 +157,11 @@ export interface ControlsMenuRequest {
   align: 'start' | 'end'
 }
 /**
- * What the main window does after the menu closes. The menu window cannot do these itself.
+ * What the main window does after the menu closes. The menu window cannot do this itself.
  *
  * - `open-hearing`: opens Hearing controls, which the microphone button opens too.
- * - `center-main-window`: moves the main window to the center of its display.
  */
-export type ControlsMenuAction = 'open-hearing' | 'center-main-window'
+export type ControlsMenuAction = 'open-hearing'
 /**
  * Opens the app menu in a window of its own, so the menu can extend past the main window. The main window sends it.
  * Resolves when the menu closes, with the action that the user chose, or `undefined`. Rejects when the menu window

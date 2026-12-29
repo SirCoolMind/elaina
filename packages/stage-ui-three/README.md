@@ -71,7 +71,9 @@ A VRM can contain several hairstyles and hair colors as custom expressions, for 
 
 ## Zoom
 
-The camera orbits the model origin, which is at the chest. When the user zooms in, `resolveZoomLift` moves the camera and its target up together. The top of the hair stays in view, and the closest zoom shows the whole face. The stored camera position does not contain this lift.
+The camera orbits the model origin, which is at the chest. When the user zooms in, `resolveZoomLift` moves the camera and its target up together. The top of the hair stays in view, and the closest zoom shows the whole face. When the user zooms out, the view opens down to the feet. The stored camera position does not contain this lift.
+
+`modelStore.showView` shows the `full` body, the `bust`, or the `hair`. It also turns the character to the front and removes her offset.
 
 ## Performance
 

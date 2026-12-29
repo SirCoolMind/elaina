@@ -57,6 +57,11 @@ docs:
   'character-visible': Show character
   'look': Outfit and hair
   'customize-look': Customize…
+  'views':
+    title: View
+    full: Full
+    bust: Bust
+    hair: Hair
   'character-voice': Character voice
   'microphone-settings': Microphone settings…
   'keep-on-top': Keep on top

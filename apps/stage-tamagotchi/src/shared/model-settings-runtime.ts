@@ -1,3 +1,4 @@
+import type { CharacterView } from '@proj-airi/stage-ui-three'
 import type { ModelSettingsRuntimeSnapshot } from '@proj-airi/stage-ui/components'
 
 import { defineEventa } from '@moeru/eventa'
@@ -8,6 +9,8 @@ export const modelSettingsRuntimeChannelName = 'airi-model-settings-runtime'
 export const modelSettingsRuntimeSnapshotRequested = defineEventa<void>('eventa:model-settings-runtime:snapshot:request')
 export const modelSettingsRuntimeSnapshotChanged = defineEventa<ModelSettingsRuntimeSnapshot>('eventa:model-settings-runtime:snapshot:changed')
 export const modelSettingsRuntimeOwnerGone = defineEventa<{ ownerInstanceId: string }>('eventa:model-settings-runtime:owner:gone')
+/** Asks the window that draws the character to show one part of her, from the front. The app menu sends it. */
+export const characterViewRequested = defineEventa<{ view: CharacterView }>('eventa:model-settings-runtime:character-view:request')
 
 let context: ReturnType<typeof createBroadcastChannelContext>['context'] | undefined
 

@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { CharacterView } from '@proj-airi/stage-ui-three'
+
 import type { ControlsMenuAction } from '../../../../shared/eventa'
 
 import { useElectronEventaInvoke } from '@proj-airi/electron-vueuse'
@@ -10,7 +12,7 @@ import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useSettings, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { DropdownMenu, MenuItem, menuItemClasses, MenuRadioItem, MenuSeparator, MenuSwitchItem } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
-import { DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from 'reka-ui'
+import { DropdownMenuGroup, DropdownMenuItem, DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from 'reka-ui'
 import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -19,6 +21,7 @@ import {
   electronOpenSettings,
   noticeWindowEventa,
 } from '../../../../shared/eventa'
+import { characterViewRequested, getModelSettingsRuntimeContext } from '../../../../shared/model-settings-runtime'
 import { createPlaybackSpeakingReader } from '../../../composables/playback-speaking-reader'
 import { useControlsIslandStore } from '../../../stores/controls-island'
 
@@ -87,7 +90,17 @@ watch(open, (opened) => {
 const displayModelsStore = useDisplayModelsStore()
 onMounted(() => displayModelsStore.loadDisplayModelsFromIndexedDB())
 
-const { characterVisible } = storeToRefs(useSettingsStageModel())
+const { characterVisible, stageModelRenderer } = storeToRefs(useSettingsStageModel())
+
+// View. The main window draws the character, so it moves the camera.
+const views: { id: CharacterView, labelKey: string }[] = [
+  { id: 'full', labelKey: 'tamagotchi.stage.controls-island.views.full' },
+  { id: 'bust', labelKey: 'tamagotchi.stage.controls-island.views.bust' },
+  { id: 'hair', labelKey: 'tamagotchi.stage.controls-island.views.hair' },
+]
+function showView(view: CharacterView) {
+  getModelSettingsRuntimeContext().emit(characterViewRequested, { view }).catch(error => console.error('Failed to change the view of the character:', error))
+}
 
 // Muting also publishes a stop request, so it clears the queued and the playing speech on its way.
 // The main window plays the speech, so this window asks it whether the character speaks.
@@ -139,10 +152,6 @@ async function setFadeOnHover(on: boolean) {
 
 function openSettingsAt(route: string) {
   openSettings({ route })
-}
-
-function centerWindow() {
-  emit('action', 'center-main-window')
 }
 
 function quit() {
@@ -231,6 +240,28 @@ useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[ro
         </MenuItem>
       </div>
     </template>
+    <!-- Each view also turns her to the front again. The menu stays open, so the user can compare the views. -->
+    <DropdownMenuGroup
+      v-if="stageModelRenderer === 'vrm' && characterVisible"
+      :aria-label="t('tamagotchi.stage.controls-island.views.title')"
+      :class="['flex items-center gap-1 py-1 pl-3 pr-1 text-sm text-neutral-700 dark:text-neutral-200']"
+    >
+      <span aria-hidden="true" :class="['flex-1']">{{ t('tamagotchi.stage.controls-island.views.title') }}</span>
+      <DropdownMenuItem
+        v-for="view in views"
+        :key="view.id"
+        :data-testid="`controls-island-view-${view.id}`"
+        :class="[
+          'cursor-pointer select-none rounded-lg px-2.5 py-1.5 text-xs leading-none outline-none',
+          'bg-neutral-500/10 data-[highlighted]:bg-primary-100/80 active:bg-primary-200/80',
+          'dark:data-[highlighted]:bg-primary-900/40 dark:active:bg-primary-800/60',
+          'transition-colors duration-150 ease-in-out motion-reduce:transition-none',
+        ]"
+        @select.prevent="showView(view.id)"
+      >
+        {{ t(view.labelKey) }}
+      </DropdownMenuItem>
+    </DropdownMenuGroup>
     <MenuSwitchItem v-model="characterVisible" data-testid="controls-island-character-visible">
       {{ t('tamagotchi.stage.controls-island.character-visible') }}
     </MenuSwitchItem>
@@ -249,9 +280,6 @@ useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[ro
     <MenuSwitchItem v-model="fadeOnHover" data-testid="controls-island-fade-on-hover">
       {{ t('tamagotchi.stage.controls-island.fade-on-hover.title') }}
     </MenuSwitchItem>
-    <MenuItem @select="centerWindow">
-      {{ t('tamagotchi.stage.controls-island.center-main-window') }}
-    </MenuItem>
     <MenuSeparator />
 
     <!-- App -->

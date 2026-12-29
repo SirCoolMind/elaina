@@ -40,6 +40,7 @@ import ResourceStatusIsland from '../components/stage-islands/resource-status-is
 import WindowResizeBorder from '../components/window-resize-border.vue'
 
 import { defaultFullscreenSurface, electronAppIsWayland, electronFullscreenExit, electronFullscreenSetMode, electronMainPageMounted, electronMainWindowEnterFullscreen, electronMainWindowGetFullscreenState, electronMainWindowSetFullscreenBounds, electronOpenInlay, electronOpenOnboarding, electronOpenSettings } from '../../shared/eventa'
+import { characterViewRequested, getModelSettingsRuntimeContext } from '../../shared/model-settings-runtime'
 import { fullscreenHostPages, fullscreenSurfaceOf } from '../components/fullscreen/surfaces'
 import { useModelSettingsRuntimeOwner } from '../composables/model-settings-runtime-owner'
 import { useChatMagnet } from '../composables/use-chat-magnet'
@@ -136,6 +137,10 @@ function handleStageReset() {
 }
 const modelStore = useModelStore()
 const { sceneMutationLocked, scenePhase } = storeToRefs(modelStore)
+onScopeDispose(getModelSettingsRuntimeContext().on(characterViewRequested, ({ body }) => {
+  if (body)
+    modelStore.showView(body.view)
+}))
 const { stagePaused } = storeToRefs(useStageWindowLifecycleStore())
 const { fadeOnHoverEnabled } = storeToRefs(useControlsIslandStore())
 const modelSettingsRuntimeOwnerInstanceId = `tamagotchi-main-stage:${Math.random().toString(36).slice(2, 10)}`

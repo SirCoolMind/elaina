@@ -19,7 +19,6 @@ import ControlsIslandChatButton from './controls-island-chat-button.vue'
 import IndicatorMicVolume from './indicator-mic-volume.vue'
 
 import {
-  electronCenterMainWindow,
   electronControlsMenuOpen,
   electronStartDraggingWindow,
   electronWindowSetAlwaysOnTop,
@@ -69,7 +68,6 @@ const registerTooltipSurface = inject(backdropSurfaceHostKey, undefined)?.regist
  */
 const menuOpen = ref(false)
 const openMenuWindow = useElectronEventaInvoke(electronControlsMenuOpen)
-const centerMainWindow = useElectronEventaInvoke(electronCenterMainWindow)
 
 async function openAppMenu() {
   const button = islandElement.value?.querySelector<HTMLElement>('[aria-haspopup="menu"]')
@@ -94,14 +92,8 @@ async function openAppMenu() {
     menuOpen.value = false
   }
 
-  switch (action) {
-    case 'open-hearing':
-      openHearing()
-      break
-    case 'center-main-window':
-      centerMainWindow().catch(console.error)
-      break
-  }
+  if (action === 'open-hearing')
+    openHearing()
 }
 
 // Tracks the open menu and dialogs of the Island, for example 'menu' and 'hearing'.

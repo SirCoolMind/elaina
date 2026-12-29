@@ -43,7 +43,6 @@ import { createConfig } from '../../libs/electron/persistence'
 import { createWindowContext } from '../../libs/electron/window-context'
 import { setupSettingsPageInvokes } from '../settings/rpc/index.electron'
 import { protectPrivilegedWindowNavigation, setWindowAlwaysOnTop, transparentWindowConfig } from '../shared'
-import { centerWindowOnDisplay, computeCenteredWindowBounds } from '../shared/display'
 import { hideOnClose } from './hide-on-close'
 import { setupMainWindowElectronInvokes } from './rpc/index.electron'
 
@@ -152,20 +151,6 @@ export async function setupMainWindow(params: {
   /** The bounds before fullscreen mode. While it is set, the window covers its display and the config keeps the old bounds. */
   let boundsBeforeFullscreen: Rectangle | undefined
 
-  /**
-   * Centers the window on its display. In fullscreen mode the window covers the work area, so the bounds that it
-   * returns to move to the center instead.
-   */
-  function centerWindow(): Rectangle {
-    if (!boundsBeforeFullscreen)
-      return centerWindowOnDisplay(window)
-    boundsBeforeFullscreen = computeCenteredWindowBounds({
-      displayWorkArea: screen.getDisplayMatching(boundsBeforeFullscreen).workArea,
-      windowBounds: boundsBeforeFullscreen,
-    })
-    return boundsBeforeFullscreen
-  }
-
   function handleNewBounds(newBounds: Rectangle) {
     if (boundsBeforeFullscreen)
       return
@@ -255,7 +240,6 @@ export async function setupMainWindow(params: {
     inlayWindow: params.inlayWindow,
     globalShortcut: params.globalShortcut,
     setPinned,
-    center: centerWindow,
   })
 
   await load(window, withHashRoute(baseUrl(getRendererRoot()), '/', {

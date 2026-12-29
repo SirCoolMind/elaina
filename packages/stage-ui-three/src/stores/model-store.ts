@@ -1,6 +1,7 @@
 import type { Vector3 } from 'three'
 
 import type { VrmHair, VrmHairShape } from '../composables/vrm/hair'
+import type { CharacterView } from '../utils/zoom-framing'
 
 import { activeDisplayModelForSettings, defineDeviceSetting, deleteDeviceSetting, getDeviceSettingValue, modelScopedSettingKey, useDeviceSetting, useModelScopedSetting, useProfileSetting } from '@proj-airi/stage-shared/storage'
 import { useBroadcastChannel } from '@vueuse/core'
@@ -10,6 +11,7 @@ import { computed, ref, watch } from 'vue'
 import defaultSkyBoxSrc from '../components/Environment/assets/sky_linekotsi_23_HDRI.hdr?url'
 
 import { VRM_HAIR_SETTING } from '../composables/vrm/hair'
+import { resolveCharacterView } from '../utils/zoom-framing'
 import { DEFAULT_CAMERA_POSITION, useThreeCamera } from './camera'
 import { supportedControl, useThreeViewControl } from './view-control'
 
@@ -205,6 +207,18 @@ export const useModelStore = defineStore('modelStore', () => {
   /** current runtime pose. may be recalculated when a new model bootstrap is applied. */
   const lookAtTarget = useModelScopedSetting('three', 'stage-ui-three.lookAtTarget', { x: 0, y: 0, z: 0 })
 
+  /** Turns the character to the front, puts her back in the middle, and shows the given part of her. */
+  function showView(view: CharacterView) {
+    if (sceneMutationLocked.value || modelSize.value.y <= 0)
+      return
+    const { distance, offset } = resolveCharacterView(view, modelSize.value, cameraFOV.value)
+    const origin = modelOrigin.value
+    modelOffset.value = { x: 0, y: 0, z: 0 }
+    modelRotationY.value = 0
+    cameraPosition.value = { x: origin.x + offset.x, y: origin.y + offset.y, z: origin.z + offset.z }
+    cameraDistance.value = distance
+  }
+
   function resetModelStore() {
     scenePhase.value = 'pending'
     sceneTransactionDepth.value = 0
@@ -312,6 +326,7 @@ export const useModelStore = defineStore('modelStore', () => {
     resetSceneBindingTransactions,
     resetLegacyModelIdentity,
 
+    showView,
     resetModelStore,
   }
 })
