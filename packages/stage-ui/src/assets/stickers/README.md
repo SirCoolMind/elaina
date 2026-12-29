@@ -3,6 +3,13 @@
 Twelve static chibi reactions use AIRI's official blue-haired Live2D character.
 The images share the cyan hair, angular yellow clip, loop ahoge, sailor collar, and yellow tie.
 
+## Pictures of Elaina
+
+`index.ts` shows a picture of Elaina for each reaction when `../vrm/models/Elaina/stickers/<reaction>.png` exists.
+The file name is the ID without `airi-`, for example `happy.png`. The IDs do not change, so saved chats show the new pictures.
+The pictures are renders of her 3D model in the Office outfit with the bun. The license of the model does not permit redistribution.
+For this reason, Git ignores the folder. A copy of the app without it shows the artwork below.
+
 ## Reference and attribution
 
 - [Official DevLog: new Live2D model](https://airi.moeru.ai/docs/en/blog/DevLog-2025.10.20/).
