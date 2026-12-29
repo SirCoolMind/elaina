@@ -1291,6 +1291,19 @@ describe('airi-card store', () => {
       expect(splitCard(cardStore.cards.get('default')!, [cardStore.builtInCard])).toEqual({})
     })
 
+    it('replaces the first Elaina description only on a card without a description edit', async () => {
+      const cardStore = useAiriCardStore()
+      const firstDescription = preIruDescription.replace(/Your name is AIRI[\s\S]+?Japanese\./, 'Your name is Elaina, pronounced as /ɪˈleɪnə/.')
+      const editedDescription = `${firstDescription}You like tea.`
+      storeDefaultCard(cardStore, { name: 'Elaina', description: firstDescription })
+      cardStore.cards.set('edited', { ...structuredClone(toRaw(cardStore.builtInCard)), description: editedDescription })
+
+      await cardStore.initialize()
+
+      expect(cardStore.cards.get('default')?.description).toBe(cardStore.builtInCard.description)
+      expect(cardStore.cards.get('edited')?.description).toBe(editedDescription)
+    })
+
     it('keeps the description that the user edited', async () => {
       const cardStore = useAiriCardStore()
       storeDefaultCard(cardStore, { name: 'ReLU', description: 'My own story' })

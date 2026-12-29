@@ -132,6 +132,9 @@ const preIruBuiltInDescriptionHashes = new Set([
   '97cbaec5ee5ad2589a16499385ca61044c6e9f69d17adf435b14d73be6299e85', // zh-Hant
 ])
 
+/** SHA-256 of the first English description of Elaina, a copy of the Iru text. A card with it has no description edit. */
+const FIRST_ELAINA_DESCRIPTION_HASH = '369ab123bfbfef3dc251bdd98a5f90662602291dc1d74fbf591eddc12dafddd2'
+
 /** The text that marks a copy of the built-in description from before the name Elaina. */
 const IRU_PRONUNCIATION = '/ˈiːruː/'
 
@@ -1430,6 +1433,26 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     }
   }
 
+  // NOTICE:
+  // The first description of Elaina was the Iru text with another name. Give each unedited copy the current text.
+  // Source: the text `base.prompt.prefix` before 2026-12-29.
+  // Removal condition: when no profile from before 2026-12-29 is in use.
+  async function migrateFirstElainaCards() {
+    const seed = uneditedStarterSeed()
+    for (const [id, { description = '' }] of [...cards.value]) {
+      if (await sha256Hex(description) !== FIRST_ELAINA_DESCRIPTION_HASH)
+        continue
+      // The digest gives other code time to change the card, so read it again.
+      const card = toRaw(cards.value.get(id))
+      if (card?.description !== description)
+        continue
+      const updated = { ...card, description: builtInCard.value.description }
+      cards.value.set(id, updated)
+      if (seed?.cardId === id)
+        starterSeed.value = { cardId: id, fields: splitCard(updated) }
+    }
+  }
+
   /** Applies the initial card while preserving setup context when no auth work is pending. */
   async function initialize() {
     // Awaiting undefined would leave component setup before the first runtime
@@ -1529,6 +1552,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
 
     await migratePreIruCard()
     migrateIruCards()
+    await migrateFirstElainaCards()
 
     ready.value = true
   }
