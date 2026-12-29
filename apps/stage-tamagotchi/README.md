@@ -58,7 +58,7 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
 | The screen | One picture of the display with the mouse |
 | Text files and folders | Windows and WSL, through `src/main/services/airi/laptop/files.ts` |
-| A browser tab: text, controls, audio, and video | The extension in `browser-extension`, only for a tab that the user shares |
+| Websites: text, controls, audio, and video | The Brave browser of Elaina, or a tab that the user shares |
 | The microphone: off, on, or its state | The microphone switch of the dock |
 | Tasks, notes, and reminders | The planner of AIRI |
 | Usage of each day: tokens, costs, memory | `usage-days.json` in the user data folder |
@@ -80,7 +80,18 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 - To open the planner, ask the character or select **Open Tasks and Reminders...** in the tray menu.
 - The character speaks a reminder and Windows shows a notification. AIRI must run at that time. A missed reminder comes at the next start.
 
-### Share a browser tab
+### The browser of Elaina
+
+Elaina uses Brave as her own browser. Ask her to open a website or to search the web. If Brave is not installed, she says so.
+
+- The app starts Brave with the profile `own-browser/profile` in the user data folder. This profile has none of the sign-ins, history, and tabs of the user.
+- The app writes its extension to `own-browser/extension` and loads it at each start. The user installs nothing.
+- AIRI asks before Elaina opens a new website by its address, and the answer counts until the app closes. A web search does not ask.
+  She can also follow a link from a page without a question.
+- Local pages of WSL projects also open in this browser. Without Brave, they open in the default browser of Windows.
+- To erase this browser, close it and delete the folder `own-browser`.
+
+### Share a tab of another browser
 
 Elaina can read, click, and type in a tab of Opera, Chrome, Edge, or another Chromium browser, and save audio and video from it.
 
@@ -88,7 +99,7 @@ Elaina can read, click, and type in a tab of Opera, Chrome, Edge, or another Chr
 2. Turn on **Developer mode**, select **Load unpacked**, and choose the folder `apps/stage-tamagotchi/browser-extension`.
 3. Open the tab, and click **Elaina: share this tab** in the toolbar. The button shows `ON`. Click it again to stop.
 
-- The extension has no access to a website until the user clicks the button. The access ends when the tab goes to another website.
+- This extension has no access to a website until the user clicks the button. The access ends when the tab goes to another website.
 - The extension connects only to `127.0.0.1:6148`. The app accepts only the ID of this extension, which the `key` in the manifest sets.
 - AIRI asks before the first click or text on a website. It asks again for each control that is not clearly harmless, and for each download.
   The label of a control decides this, and a website can write a wrong label. Share only tabs of websites that you trust.

@@ -76,6 +76,7 @@ export default {
   files: [
     'out/**',
     'resources/**',
+    'browser-extension/**',
     'package.json',
     // NOTICE: Exclude npm `electron` package from app payload.
     // Electron runtime is already provided by the outer app bundle; bundling a nested

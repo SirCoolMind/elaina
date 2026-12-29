@@ -23,6 +23,8 @@ const answerSchema = looseObject({ id: string(), result: optional(unknown()), er
 export interface BrowserConnections {
   /** The IDs of the connected browsers. */
   browsers: () => string[]
+  /** The ID of the browser that belongs to the character, while it is connected. */
+  own: () => string | undefined
   send: (browser: string, command: string, input: Record<string, unknown>) => Promise<unknown>
 }
 
@@ -36,6 +38,9 @@ export class BrowserBridge implements BrowserConnections {
   private readonly peers = new Map<string, Peer>()
   private readonly waiting = new Map<string, { browser: string, resolve: (value: unknown) => void, reject: (error: Error) => void }>()
   private readonly server = createServer((_, response) => response.writeHead(404).end())
+  private readonly ownPeers = new Set<string>()
+  private readonly ownWaiting = new Set<(browser: string) => void>()
+  port = BROWSER_BRIDGE_PORT
   private timer: ReturnType<typeof setInterval> | undefined
 
   async start(port = BROWSER_BRIDGE_PORT): Promise<number> {
@@ -47,6 +52,10 @@ export class BrowserBridge implements BrowserConnections {
         },
         open: (peer) => {
           this.peers.set(peer.id, peer)
+          if (new URL(peer.request.url).pathname !== '/own')
+            return
+          this.ownPeers.add(peer.id)
+          this.ownWaiting.forEach(resolve => resolve(peer.id))
         },
         message: (_, message) => this.receive(message.text()),
         close: peer => this.forget(peer.id),
@@ -62,7 +71,8 @@ export class BrowserBridge implements BrowserConnections {
     })
     this.timer = setInterval(() => this.peers.forEach(peer => peer.send('{}')), KEEP_AWAKE_MS)
     const address = this.server.address()
-    return typeof address === 'object' && address ? address.port : port
+    this.port = typeof address === 'object' && address ? address.port : port
+    return this.port
   }
 
   stop() {
@@ -76,6 +86,23 @@ export class BrowserBridge implements BrowserConnections {
 
   browsers() {
     return [...this.peers.keys()]
+  }
+
+  own() {
+    return [...this.ownPeers].at(-1)
+  }
+
+  async waitForOwn(timeoutMs: number): Promise<string> {
+    const { promise, resolve, reject } = Promise.withResolvers<string>()
+    const timer = setTimeout(() => reject(new Error('The browser of Elaina did not connect.')), timeoutMs)
+    this.ownWaiting.add(resolve)
+    try {
+      return this.own() ?? await promise
+    }
+    finally {
+      clearTimeout(timer)
+      this.ownWaiting.delete(resolve)
+    }
   }
 
   async send(browser: string, command: string, input: Record<string, unknown>): Promise<unknown> {
@@ -118,6 +145,7 @@ export class BrowserBridge implements BrowserConnections {
 
   private forget(browser: string) {
     this.peers.delete(browser)
+    this.ownPeers.delete(browser)
     for (const request of this.waiting.values()) {
       if (request.browser === browser)
         request.reject(new Error('The browser closed the connection.'))

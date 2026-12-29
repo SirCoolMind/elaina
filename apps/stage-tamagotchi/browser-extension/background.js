@@ -6,6 +6,9 @@ import { describeControl, findMedia, readPage, saveBlob, scrollPage, useControl 
 
 /** The Elaina app listens here, only for this computer and only for the ID of this extension. */
 const APP_URL = 'ws://127.0.0.1:6148'
+/** True in the browser of Elaina, where the app writes this manifest. There she can use each tab. */
+const own = chrome.runtime.getManifest().host_permissions !== undefined
+const PAGE_TIMEOUT_MS = 15_000
 const DOWNLOAD_TIMEOUT_MS = 120_000
 
 let socket
@@ -14,6 +17,10 @@ let socket
 async function readShares() {
   const { shares = {} } = await chrome.storage.session.get('shares')
   return shares
+}
+
+function isWebsite(url) {
+  return /^https?:/.test(url ?? '')
 }
 
 async function writeShare(tabId, origin) {
@@ -41,6 +48,12 @@ async function showState(tabId, text) {
 
 /** Returns a tab that the user shares now. */
 async function sharedTab(tabId) {
+  if (own) {
+    const tab = await chrome.tabs.get(tabId).catch(() => undefined)
+    if (!isWebsite(tab?.url))
+      throw new Error('This tab has no website.')
+    return tab
+  }
   const origin = (await readShares())[tabId]
   const tab = origin && await chrome.tabs.get(tabId).catch(() => undefined)
   if (!tab?.url || new URL(tab.url).origin !== origin)
@@ -65,13 +78,32 @@ async function locate(tabId, control) {
 
 const commands = {
   async tabs() {
+    if (own)
+      return (await chrome.tabs.query({})).filter(({ url }) => isWebsite(url)).map(({ id, title, url }) => ({ id, title, url }))
     const tabs = await Promise.all(Object.keys(await readShares()).map(id => sharedTab(Number(id)).catch(() => undefined)))
     return tabs.filter(Boolean).map(({ id, title, url }) => ({ id, title, url }))
+  },
+  async open({ url }) {
+    if (!own)
+      throw new Error('Only the browser of Elaina opens pages.')
+    const [current] = await chrome.tabs.query({ active: true, lastFocusedWindow: true })
+    const tab = current && !isWebsite(current.url) ? await chrome.tabs.update(current.id, { url }) : await chrome.tabs.create({ url })
+    const deadline = Date.now() + PAGE_TIMEOUT_MS
+    while (Date.now() < deadline) {
+      await new Promise(resolve => setTimeout(resolve, 200))
+      const { id, title, url, status } = await chrome.tabs.get(tab.id)
+      if (status === 'complete' && isWebsite(url))
+        return { id, title, url }
+    }
+    const { id, title, url: reached } = await chrome.tabs.get(tab.id)
+    if (!isWebsite(reached))
+      throw new Error('The page did not load.')
+    return { id, title, url: reached }
   },
   async page({ tab }) {
     const frames = await runIn(tab, readPage)
     await chrome.storage.session.set({ [`controls:${tab}`]: frames.flatMap(({ frameId, result }) => result.controls.map((_, index) => ({ frameId, index }))) })
-    return { text: frames.map(({ result }) => result.text).filter(Boolean).join('\n\n'), controls: frames.flatMap(({ result }) => result.controls) }
+    return { text: frames.map(({ result }) => result.text).filter(Boolean).join('\n\n').slice(0, 16_000), controls: frames.flatMap(({ result }) => result.controls) }
   },
   async describe({ tab, control }) {
     const { frameId, index } = await locate(tab, control)
@@ -95,7 +127,7 @@ const commands = {
   async download({ tab, url, frameId }) {
     if (!url.startsWith('blob:')) {
       await sharedTab(tab)
-      return await waitForFile(await chrome.downloads.download({ url, conflictAction: 'uniquify' }))
+      return await waitForFile(await chrome.downloads.download({ url, conflictAction: 'uniquify', saveAs: false }))
     }
     const startedAfter = new Date().toISOString()
     const answer = (await runIn(tab, saveBlob, [url], frameId))[0]?.result
@@ -131,11 +163,12 @@ async function waitForFile(id) {
   }
 }
 
-function connect() {
+async function connect() {
   if (socket?.readyState === WebSocket.OPEN)
-    return Promise.resolve(true)
+    return true
+  const url = own ? (await (await fetch(chrome.runtime.getURL('own.json'))).json()).url : APP_URL
   return new Promise((resolve) => {
-    const next = new WebSocket(APP_URL)
+    const next = new WebSocket(url)
     next.onopen = () => {
       socket = next
       resolve(true)
@@ -154,11 +187,13 @@ function connect() {
 }
 
 chrome.action.onClicked.addListener(async ({ id }) => {
+  if (own)
+    return
   // The tab of the event can lack its address. The browser gives it after the click.
   const tab = await chrome.tabs.get(id)
   if ((await readShares())[tab.id])
     return await writeShare(tab.id)
-  if (!/^https?:/.test(tab.url ?? ''))
+  if (!isWebsite(tab.url))
     return await showState(tab.id, 'NO')
   if (!await connect())
     return await showState(tab.id, '!')
@@ -174,8 +209,14 @@ chrome.tabs.onRemoved.addListener(async (tabId) => {
     await writeShare(tabId)
 })
 chrome.tabs.onUpdated.addListener(async (tabId, { status }) => {
-  if (status !== 'complete' || !(await readShares())[tabId])
+  if (own || status !== 'complete' || !(await readShares())[tabId])
     return
   // The browser removes the badge when a page loads.
   await sharedTab(tabId).then(() => showState(tabId, 'ON'), () => writeShare(tabId))
 })
+
+if (own) {
+  void chrome.action.setTitle({ title: 'This is the browser of Elaina. She can use each tab here.' })
+  void connect()
+  void chrome.alarms.create('connect', { periodInMinutes: 0.5 })
+}

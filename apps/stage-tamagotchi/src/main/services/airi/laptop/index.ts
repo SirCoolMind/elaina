@@ -5,6 +5,7 @@ import type { WidgetsWindowManager } from '../../../windows/widgets'
 import type { UsageData } from '../usage/log'
 
 import { join, resolve } from 'node:path'
+import { env } from 'node:process'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
@@ -18,8 +19,9 @@ import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
 import { reportUsage } from '../usage/log'
 import { LaptopBrowser } from './browser'
-import { BrowserBridge } from './browser-bridge'
+import { BROWSER_BRIDGE_PORT, BrowserBridge } from './browser-bridge'
 import { LaptopFiles } from './files'
+import { findBrave, OwnBrowser } from './own-browser'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
@@ -58,8 +60,11 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
   })
   const files = new LaptopFiles({ confirm, trash: path => shell.trashItem(path) })
   const bridge = new BrowserBridge()
-  bridge.start().catch(error => log.withError(error).warn('Cannot listen for the browser extension.'))
-  const browser = new LaptopBrowser({ connections: bridge, confirm, extensionFolder: join(app.getAppPath(), 'browser-extension') })
+  // Another port lets a second copy of the app run, for example for a test.
+  bridge.start(Number(env.BROWSER_BRIDGE_PORT) || BROWSER_BRIDGE_PORT).catch(error => log.withError(error).warn('Cannot listen for the browser extension.'))
+  const extensionFolder = join(app.getAppPath(), 'browser-extension')
+  const ownBrowser = new OwnBrowser({ bridge, extensionFolder, dataFolder: join(app.getPath('userData'), 'own-browser') })
+  const browser = new LaptopBrowser({ connections: bridge, confirm, startOwn: () => ownBrowser.connect(), extensionFolder })
   let screenAllowed = false
   // The app runs from its repository, or it is an installed version without source code.
   const root = app.isPackaged ? undefined : resolve(app.getAppPath(), '..', '..')
@@ -87,7 +92,10 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         const { address, on } = await findProjectAddress(wanted)
         if (!/^https?:\/\/[\w.-]+\.localhost(?::\d+)?\/?$/i.test(address))
           throw new Error('The address of the project is not a local address.')
-        await shell.openExternal(address)
+        if (findBrave())
+          await browser.openTrusted(new URL(address))
+        else
+          await shell.openExternal(address)
         return { text: on ? `${address} is open in the browser.` : `${address} is open in the browser, but the project is off, so the page does not work until wsl_switch turns it on.` }
       }
       case 'look_at_screen': {
@@ -103,6 +111,8 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         return json(await files.list(parse(laptopTools.list_dir.schema, input)))
       case 'manage_files':
         return { text: await files.change(parse(laptopTools.manage_files.schema, input)) }
+      case 'browser_open':
+        return { text: await browser.open(parse(laptopTools.browser_open.schema, input)) }
       case 'browser_read':
         return { text: await browser.read(parse(laptopTools.browser_read.schema, input)) }
       case 'browser_act':

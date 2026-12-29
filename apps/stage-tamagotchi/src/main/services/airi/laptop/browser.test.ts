@@ -1,7 +1,10 @@
 import type { BrowserConnections } from './browser-bridge'
 
 import { createHash } from 'node:crypto'
+import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { request } from 'node:http'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 
 import { describe, expect, it, vi } from 'vitest'
 
@@ -9,17 +12,18 @@ import manifest from '../../../../../browser-extension/manifest.json'
 
 import { LaptopBrowser, needsQuestion } from './browser'
 import { BROWSER_EXTENSION_ORIGIN, BrowserBridge } from './browser-bridge'
+import { writeOwnExtension } from './own-browser'
 
 const button = { label: 'Save', kind: 'button', link: null, expands: false, submits: false, secret: false }
 
-function createBrowser(answers: Record<string, unknown> = {}, allow = true) {
+function createBrowser(answers: Record<string, unknown> = {}, allow = true, own?: string) {
   const send = vi.fn<BrowserConnections['send']>(async (_, command) => ({
     tabs: [{ id: 7, title: 'Calls', url: 'https://example.com/calls?token=secret' }],
     use: { done: 'Clicked.' },
     ...answers,
   })[command])
   const confirm = vi.fn(async (_message: string, _detail: string, _allow: string) => allow)
-  const browser = new LaptopBrowser({ connections: { browsers: () => ['one'], send }, confirm, extensionFolder: '/home/user/extension' })
+  const browser = new LaptopBrowser({ connections: { browsers: () => ['one'], own: () => own, send }, confirm, startOwn: async () => 'one', extensionFolder: '/home/user/extension' })
   const sent = (command: string) => send.mock.calls.filter(call => call[1] === command).map(call => call[2])
   return { browser, confirm, sent }
 }
@@ -27,13 +31,26 @@ function createBrowser(answers: Record<string, unknown> = {}, allow = true) {
 describe('shared browser tabs', () => {
   it('explains the setup when the user shares no tab', async () => {
     const { browser } = createBrowser({ tabs: [] })
-    expect(await browser.read({ view: 'tabs', tab: null })).toContain('/home/user/extension')
-    await expect(browser.read({ view: 'page', tab: null })).rejects.toThrow('shares no tab')
+    expect(await browser.read({ view: 'tabs', tab: null, part: null })).toContain('/home/user/extension')
+    await expect(browser.read({ view: 'page', tab: null, part: null })).rejects.toThrow('No tab is open')
+  })
+
+  it('gives a long page in parts that a brain can take', async () => {
+    const controls = Array.from({ length: 150 }, (_, index) => ({ ...button, kind: 'a', label: `Result ${index + 1}`, link: `https://example.org/${'x'.repeat(200)}` }))
+    const { browser } = createBrowser({ page: { text: `${'word '.repeat(2000)}\nThe end`, controls: [{ ...button, label: '' }, ...controls] } })
+    const first = await browser.read({ view: 'page', tab: null, part: null })
+    const count = Number(/part 1 of (\d+)/.exec(first)?.[1])
+    const parts = await Promise.all(Array.from({ length: count }, (_, index) => browser.read({ view: 'page', tab: null, part: index + 1 })))
+    expect(Math.max(...parts.map(part => part.length))).toBeLessThan(7_500)
+    expect(parts.join('\n')).toContain('The end')
+    expect(parts.join('\n')).toContain('151. link: Result 150')
+    expect(first).not.toContain('no name')
+    await expect(browser.read({ view: 'page', tab: null, part: count + 1 })).rejects.toThrow(`has ${count} parts`)
   })
 
   it('keeps the query of an address away from the model', async () => {
     const { browser } = createBrowser({ media: [{ url: 'https://cdn.example.com/call.mp3?signature=secret', kind: 'audio', seconds: 61, frameId: 0 }] })
-    const text = await browser.read({ view: 'media', tab: null })
+    const text = await browser.read({ view: 'media', tab: null, part: null })
     expect(text).toContain('https://cdn.example.com/call.mp3')
     expect(text).not.toContain('secret')
   })
@@ -54,7 +71,7 @@ describe('shared browser tabs', () => {
   it('does nothing when the user refuses', async () => {
     const { browser, sent } = createBrowser({ describe: button, media: [{ url: 'https://example.com/a.mp3', kind: 'audio', seconds: null, frameId: 0 }] }, false)
     expect(await browser.act({ action: 'click', tab: null, control: 1, text: null })).toContain('did not allow')
-    await browser.read({ view: 'media', tab: null })
+    await browser.read({ view: 'media', tab: null, part: null })
     expect(await browser.download({ tab: null, number: 1 })).toContain('did not allow')
     expect([...sent('use'), ...sent('download')]).toEqual([])
   })
@@ -68,7 +85,7 @@ describe('shared browser tabs', () => {
   it('downloads only from the list that the page gave', async () => {
     const { browser, sent } = createBrowser({ media: [{ url: 'https://example.com/a.mp3?key=1', kind: 'audio', seconds: null, frameId: 0 }], download: { file: 'a.mp3', bytes: 2048 } })
     await expect(browser.download({ tab: null, number: 1 })).rejects.toThrow('no such recording')
-    await browser.read({ view: 'media', tab: null })
+    await browser.read({ view: 'media', tab: null, part: null })
     expect(await browser.download({ tab: null, number: 1 })).toContain('Saved a.mp3')
     expect(sent('download')).toEqual([{ tab: 7, url: 'https://example.com/a.mp3?key=1', frameId: 0 }])
   })
@@ -82,6 +99,49 @@ describe('shared browser tabs', () => {
     [{ label: 'Search', submits: true }, true],
   ])('decides whether %o needs a question', (control, expected) => {
     expect(needsQuestion({ ...button, ...control })).toBe(expected)
+  })
+})
+
+describe('the browser of the character', () => {
+  const opened = { open: { id: 9, title: 'Example', url: 'https://example.com/a?token=secret' } }
+
+  it('asks one time for a website, and then lets the character use it', async () => {
+    const { browser, confirm, sent } = createBrowser({ ...opened, tabs: [opened.open], describe: { ...button, label: 'Play' } }, true, 'one')
+    const text = await browser.open({ address: 'example.com/a', search: null })
+    expect(text).toContain('own-9')
+    expect(text).not.toContain('secret')
+    await browser.open({ address: 'https://example.com/b', search: null })
+    await browser.act({ action: 'click', tab: 'own-9', control: 1, text: null })
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(sent('open')).toEqual([{ url: 'https://example.com/a' }, { url: 'https://example.com/b' }])
+  })
+
+  it('searches without a question', async () => {
+    const { browser, confirm, sent } = createBrowser(opened)
+    await browser.open({ address: null, search: 'cats & dogs' })
+    expect(confirm).not.toHaveBeenCalled()
+    expect(sent('open')).toEqual([{ url: 'https://search.brave.com/search?q=cats+%26+dogs' }])
+  })
+
+  it('opens nothing without permission, and no address that is not a website', async () => {
+    const { browser, sent } = createBrowser(opened, false)
+    expect(await browser.open({ address: 'example.com', search: null })).toContain('did not allow')
+    for (const address of ['file:///C:/secret.txt', 'brave://settings', 'https://user:pass@example.com', 'javascript:alert(1)'])
+      await expect(browser.open({ address, search: null })).rejects.toThrow('not the address of a website')
+    expect(sent('open')).toEqual([])
+  })
+
+  it('writes an extension that connects to the app', async () => {
+    const folder = await mkdtemp(join(tmpdir(), 'own-extension-'))
+    try {
+      await writeOwnExtension(resolve('browser-extension'), folder, 6999)
+      expect(JSON.parse(await readFile(join(folder, 'own.json'), 'utf8'))).toEqual({ url: 'ws://127.0.0.1:6999/own' })
+      expect(JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({ key: manifest.key, host_permissions: ['http://*/*', 'https://*/*'] })
+      expect(manifest).not.toHaveProperty('host_permissions')
+    }
+    finally {
+      await rm(folder, { recursive: true })
+    }
   })
 })
 

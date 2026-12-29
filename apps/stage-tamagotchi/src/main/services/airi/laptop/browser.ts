@@ -8,10 +8,12 @@ import { array, boolean, nullable, number, object, optional, parse, string } fro
 import { formatBytes } from './vitals'
 
 type ReadInput = InferOutput<typeof laptopTools.browser_read.schema>
+type OpenInput = InferOutput<typeof laptopTools.browser_open.schema>
 type ActInput = InferOutput<typeof laptopTools.browser_act.schema>
 type DownloadInput = InferOutput<typeof laptopTools.browser_download.schema>
 
-const tabsSchema = array(object({ id: number(), title: string(), url: string() }))
+const tabSchema = object({ id: number(), title: string(), url: string() })
+const tabsSchema = array(tabSchema)
 const controlSchema = object({
   label: string(),
   kind: string(),
@@ -26,12 +28,41 @@ const resultSchema = object({ done: optional(string()), error: optional(string()
 const savedSchema = object({ file: optional(string()), bytes: optional(number()), error: optional(string()) })
 
 type Control = InferOutput<typeof controlSchema>
-interface Tab { key: string, browser: string, id: number, title: string, url: URL }
+/** `own` is true in the browser that belongs to the character. */
+interface Tab { key: string, browser: string, own: boolean, id: number, title: string, url: URL }
+
+const SEARCH_URL = 'https://search.brave.com/search'
 
 /** Labels of controls that only change what the page shows. Every other control asks the user. */
 const HARMLESS_LABEL = /^(?:play|pause|mute|unmute|next|previous|back|forward|open|close|show|hide|expand|collapse|more|less|menu|details|view|see|search|filter|sort|zoom|full ?screen|main|buka|tutup|lihat|cari|seterusnya|sebelumnya)\b/i
 /** Words that need a question also in a harmless control or a link, for example "Open and pay". */
 const SERIOUS_WORD = /\b(?:send|pay|buy|order|checkout|delete|remove|confirm|submit|post|publish|transfer|accept|agree|approve|cancel|unsubscribe|log ?out|sign ?out|call|hantar|bayar|beli|padam|buang|sahkan|setuju|batal|keluar)\b/i
+
+/** Antigravity gives a long tool result to its model as a file and not as text, so a page comes in parts. */
+const PART_LENGTH = 3_500
+
+/** Splits lines into parts. A line that is longer than a part gets a break. */
+export function splitLines(text: string, length = PART_LENGTH): string[] {
+  const parts: string[] = []
+  let part = ''
+  for (const line of text.split('\n').flatMap(line => line.match(new RegExp(`.{1,${length}}`, 'gu')) ?? [''])) {
+    if (part && part.length + line.length + 1 > length) {
+      parts.push(part)
+      part = ''
+    }
+    part += part ? `\n${line}` : line
+  }
+  return part ? [...parts, part] : parts
+}
+
+function describeLine({ label, kind, link, secret }: Control, index: number, page: URL): string | undefined {
+  // A nameless button tells the model nothing. Media and fields stay, because the user can ask for them.
+  if (!label && !link && ['a', 'button', 'summary'].includes(kind))
+    return undefined
+  const target = link && URL.parse(link)
+  const address = target ? ` -> ${(target.origin === page.origin ? target.pathname : target.host + target.pathname).slice(0, 80)}` : ''
+  return `${index + 1}. ${kind === 'a' ? 'link' : kind}: ${label || 'no name'}${address}${secret ? ' (only the user fills this)' : ''}`
+}
 
 /** An address can hold a sign-in token after the path, and the chat provider must not get it. */
 function safeAddress(url: URL): string {
@@ -44,8 +75,22 @@ export function needsQuestion(control: Control): boolean {
   return !control.link && !control.expands && !['tab', 'audio', 'video'].includes(control.kind) && !HARMLESS_LABEL.test(control.label)
 }
 
+/** Permission belongs to a website in the browser of the character, and to one shared tab in the browser of the user. */
+function siteOf({ own, key, url }: Pick<Tab, 'own' | 'key' | 'url'>): string {
+  return `${own ? 'own' : key} ${url.origin}`
+}
+
+function parseAddress(address: string): URL {
+  const text = address.trim()
+  const url = URL.parse(/^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`)
+  if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password)
+    throw new Error('This is not the address of a website.')
+  return url
+}
+
 /**
- * Reads and uses the browser tabs that the user shares with the button of the extension.
+ * Reads and uses the tabs of the browser of the character, and the tabs that the user shares with the button of the
+ * extension.
  *
  * The first use of a website asks the user. After that, a control that can send, pay, or change something asks each
  * time, and so does each download. The user fills secret fields.
@@ -59,14 +104,40 @@ export class LaptopBrowser {
   constructor(private readonly options: {
     connections: BrowserConnections
     confirm: (message: string, detail: string, allow: string) => Promise<boolean>
+    /** Starts the browser of the character if needed, and returns the ID of its connection. */
+    startOwn: () => Promise<string>
     /** The folder of the browser extension, for the setup steps. */
     extensionFolder: string
   }) {}
 
+  /** Opens a page in the browser of the character. The model chooses the address, so a new website asks the user. */
+  async open(input: OpenInput): Promise<string> {
+    if ((input.address === null) === (input.search === null))
+      throw new Error('Give an address or a search, not both.')
+    if (input.address !== null) {
+      const url = parseAddress(input.address)
+      const site = siteOf({ own: true, key: '', url })
+      if (!this.allowed.has(site)) {
+        if (!await this.options.confirm(`Let Elaina open and use ${url.host}?`, `${url.href.slice(0, 300)}\n\nIt opens in her own Brave browser, without your sign-ins. This answer counts until you close Elaina. She asks again before she sends, pays, deletes, or changes something.`, 'Allow'))
+          return 'The user did not allow this website.'
+      }
+      return this.openTrusted(url)
+    }
+    return this.openTrusted(new URL(`${SEARCH_URL}?${new URLSearchParams({ q: input.search ?? '' })}`))
+  }
+
+  /** Opens an address that the model did not choose freely, for example a WSL project. */
+  async openTrusted(url: URL): Promise<string> {
+    const browser = await this.options.startOwn()
+    this.allowed.add(siteOf({ own: true, key: '', url }))
+    const { id, title, url: reached } = parse(tabSchema, await this.options.connections.send(browser, 'open', { url: url.href }))
+    return JSON.stringify({ opened: safeAddress(new URL(reached)), title, tab: `own-${id}`, next: 'Read it with browser_read and this tab.' })
+  }
+
   async read(input: ReadInput): Promise<string> {
     if (input.view === 'tabs') {
       const tabs = await this.tabs()
-      return tabs.length ? JSON.stringify(tabs.map(({ key, title, url }) => ({ tab: key, title, address: safeAddress(url) }))) : this.setup()
+      return tabs.length ? JSON.stringify(tabs.map(({ key, own, title, url }) => ({ tab: key, browser: own ? 'yours' : 'shared by the user', title, address: safeAddress(url) }))) : this.setup()
     }
 
     const tab = await this.find(input.tab)
@@ -82,7 +153,17 @@ export class LaptopBrowser {
     }
 
     const { text, controls } = parse(pageSchema, await this.send(tab, 'page'))
-    return JSON.stringify({ ...about, text, controls: controls.map(({ label, kind, link, secret }, index) => `${index + 1}. ${kind}: ${label || 'no name'}${link ? ` -> ${link}` : ''}${secret ? ' (only the user fills this)' : ''}`) })
+    const texts = splitLines(text)
+    const lists = splitLines(controls.map((control, index) => describeLine(control, index, tab.url)).filter(line => line !== undefined).join('\n'))
+    const count = Math.max(texts.length, lists.length, 1)
+    const part = input.part ?? 1
+    if (part < 1 || part > count)
+      throw new Error(`The page has ${count} parts.`)
+    return [
+      `${tab.title}\n${about.address}\nTab ${tab.key}, part ${part} of ${count}. ${about.notice}`,
+      texts[part - 1] && `TEXT\n${texts[part - 1]}`,
+      lists[part - 1] && `CONTROLS\n${lists[part - 1]}`,
+    ].filter(Boolean).join('\n\n')
   }
 
   async act(input: ActInput): Promise<string> {
@@ -97,9 +178,9 @@ export class LaptopBrowser {
     const control = parse(controlSchema, await this.send(tab, 'describe', { control: input.control }))
     if (control.secret)
       throw new Error('This field is for a password, a card, a code, or a file. The user must fill it.')
-    const site = `${tab.key} ${tab.url.origin}`
+    const site = siteOf(tab)
     if (!this.allowed.has(site)) {
-      if (!await this.options.confirm(`Let Elaina use ${tab.url.host}?`, 'Elaina can click and type in this tab until you stop sharing it. She asks again before she sends, pays, deletes, or changes something.', 'Allow'))
+      if (!await this.options.confirm(`Let Elaina use ${tab.url.host}?`, `Elaina can click and type ${tab.own ? 'on this website in her own browser until you close Elaina' : 'in this tab until you stop sharing it'}. She asks again before she sends, pays, deletes, or changes something.`, 'Allow'))
         return 'The user did not allow it.'
       this.allowed.add(site)
     }
@@ -128,13 +209,14 @@ export class LaptopBrowser {
     const { connections } = this.options
     const lists = await Promise.all(connections.browsers().map(async (browser) => {
       const tabs = await connections.send(browser, 'tabs', {}).then(value => parse(tabsSchema, value), () => [])
-      return tabs.map(tab => ({ key: String(tab.id), browser, id: tab.id, title: tab.title, url: new URL(tab.url) }))
+      const own = browser === connections.own()
+      return tabs.map(tab => ({ key: own ? `own-${tab.id}` : String(tab.id), browser, own, id: tab.id, title: tab.title, url: new URL(tab.url) }))
     }))
     const tabs = lists.flat()
     // A tab that the user shares again starts without permission.
-    const sites = new Set(tabs.map(({ key, url }) => `${key} ${url.origin}`))
+    const sites = new Set(tabs.map(siteOf))
     for (const site of this.allowed) {
-      if (!sites.has(site))
+      if (!site.startsWith('own ') && !sites.has(site))
         this.allowed.delete(site)
     }
     return tabs
@@ -145,10 +227,10 @@ export class LaptopBrowser {
     if (!tabs.length)
       throw new Error(this.setup())
     if (key === null && tabs.length > 1)
-      throw new Error('The user shares more than one tab. Read the view tabs, and give the tab.')
+      throw new Error('There is more than one tab. Read the view tabs, and give the tab.')
     const tab = key === null ? tabs[0] : tabs.find(tab => tab.key === key)
     if (!tab)
-      throw new Error('The user does not share this tab. Read the view tabs.')
+      throw new Error('There is no such tab. Read the view tabs.')
     return tab
   }
 
@@ -164,6 +246,6 @@ export class LaptopBrowser {
   }
 
   private setup(): string {
-    return `The user shares no tab with you. Tell the user: click the "Elaina: share this tab" button in the toolbar of the browser, on the tab that you need. If the button is not there, install it once: open the extensions page of the browser (opera://extensions, chrome://extensions, or edge://extensions), turn on Developer mode, choose "Load unpacked", and select the folder ${this.options.extensionFolder}. Firefox does not work.`
+    return `No tab is open for you. To visit a website yourself, call browser_open. It starts your own Brave browser and sets it up. Only for a page in the browser of the user, for example with their sign-in, tell the user: click the "Elaina: share this tab" button in the toolbar of the browser, on the tab that you need. If the button is not there, install it once: open the extensions page of the browser (opera://extensions, chrome://extensions, or edge://extensions), turn on Developer mode, choose "Load unpacked", and select the folder ${this.options.extensionFolder}. Firefox does not work.`
   }
 }
