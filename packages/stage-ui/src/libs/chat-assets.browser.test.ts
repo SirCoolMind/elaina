@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { chatAssetsRepo } from '../database/repos/chat-assets.repo'
 import { chatSessionsRepo } from '../database/repos/chat-sessions.repo'
 import { storage } from '../database/storage'
-import { chatAssetIdFrom, inlineChatAssets, inlineConversationAssets, MAX_CHAT_ASSET_BYTES, storeChatAsset, storeChatAttachments } from './chat-assets'
+import { chatAssetIdFrom, chatAssetIdsOf, inlineChatAssets, inlineConversationAssets, MAX_CHAT_ASSET_BYTES, storeChatAsset, storeChatAttachments } from './chat-assets'
 
 const meta: ChatSessionRecord['meta'] = { sessionId: 'a', userId: 'local', characterId: 'airi', createdAt: 1, updatedAt: 1 }
 
@@ -84,6 +84,12 @@ describe('chat assets', () => {
 
     expect((await chatAssetsRepo.get(chatAssetIdFrom(shared)!))?.owners).toEqual(['b'])
     expect(await chatAssetsRepo.get(chatAssetIdFrom(dropped)!)).toBeNull()
+  })
+
+  it('finds the picture that the result of a tool names', () => {
+    const id = 'a'.repeat(64)
+    const reply: ChatHistoryItem = { role: 'assistant', id: 'reply', content: '', slices: [], tool_results: [{ id: 'call', result: [{ type: 'text', text: JSON.stringify({ picture: `airi-asset:${id}` }) }] }, { id: 'other', result: 'text' }] }
+    expect([...chatAssetIdsOf([reply])]).toEqual([id])
   })
 
   it('refuses an attachment larger than 50 MB', async () => {

@@ -40,6 +40,12 @@ pages:
         description: Keep Elaina in the tray only. Use the tray menu to open windows or quit. Changes apply immediately.
         load-error: Failed to load the app icon setting.
         save-error: Failed to update the app icon setting.
+    permissions:
+      screen-always:
+        title: Always let Elaina look at the screen
+        description: Elaina takes a picture of the screen when you ask about it, without a question first. The chat keeps the picture. It goes to your Vision model, or to your chat provider if you have none.
+        load-error: Failed to load the screen permission.
+        save-error: Failed to update the screen permission.
     sections:
       section:
         window-shortcuts:

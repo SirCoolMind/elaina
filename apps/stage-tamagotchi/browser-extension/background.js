@@ -9,6 +9,8 @@ const APP_URL = 'ws://127.0.0.1:6148'
 /** True in the browser of Elaina, where the app writes this manifest. There she can use each tab. */
 const own = chrome.runtime.getManifest().host_permissions !== undefined
 const PAGE_TIMEOUT_MS = 15_000
+/** A tab that comes to the front needs this long to draw. */
+const DRAW_MS = 400
 const DOWNLOAD_TIMEOUT_MS = 120_000
 
 let socket
@@ -105,6 +107,27 @@ const commands = {
     await chrome.storage.session.set({ [`controls:${tab}`]: frames.flatMap(({ frameId, result }) => result.controls.map((_, index) => ({ frameId, index }))) })
     return { text: frames.map(({ result }) => result.text).filter(Boolean).join('\n\n').slice(0, 16_000), controls: frames.flatMap(({ result }) => result.controls) }
   },
+  /** Takes a picture of the visible part of a tab. The browser of the user never changes its tab for this. */
+  async picture({ tab: tabId }) {
+    const tab = await sharedTab(tabId)
+    if (!tab.active && !own)
+      throw new Error('The tab is not in front.')
+    // A minimized window draws nothing, and the browser then never answers.
+    if ((await chrome.windows.get(tab.windowId)).state === 'minimized')
+      throw new Error('The window is minimized.')
+    if (!tab.active)
+      await chrome.tabs.update(tabId, { active: true })
+    if (own)
+      await new Promise(resolve => setTimeout(resolve, DRAW_MS))
+    const picture = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 80 })
+    // The user can change the tab at the same moment. Then the picture can show another page. A page can change its own
+    // query, for example a search page.
+    const pageOf = ({ url }) => new URL(url).origin + new URL(url).pathname
+    const after = await sharedTab(tabId)
+    if (!after.active || after.windowId !== tab.windowId || pageOf(after) !== pageOf(tab))
+      throw new Error('The tab changed.')
+    return { picture }
+  },
   async describe({ tab, control }) {
     const { frameId, index } = await locate(tab, control)
     const [answer] = await runIn(tab, describeControl, [index], frameId)
@@ -179,7 +202,7 @@ async function connect() {
       // The app sends a message without an ID to keep this script awake.
       if (!id)
         return
-      const answer = await commands[command](input).then(result => ({ id, result }), error => ({ id, error: error.message }))
+      const answer = await Promise.resolve(input).then(commands[command] ?? (() => Promise.reject(new Error('This version of the extension does not know the command.')))).then(result => ({ id, result }), error => ({ id, error: error.message }))
       if (next.readyState === WebSocket.OPEN)
         next.send(JSON.stringify(answer))
     }

@@ -49,6 +49,7 @@ import { matchesMcpToolId } from '../utils/mcp-tool-id'
 import { computerUseReadImageToolCallWidget } from './chat-tool-renderers/computer-use-read-image-tool-call-widget'
 import { computerUseToolCallWidget } from './chat-tool-renderers/computer-use/widget'
 import { imageJournalToolCallWidget } from './chat-tool-renderers/image-journal-tool-call-widget'
+import { LAPTOP_PICTURE_TOOL_NAMES, laptopPictureToolCallWidget } from './chat-tool-renderers/laptop-picture-tool-call-widget'
 import { weatherToolCallWidget } from './chat-tool-renderers/weather-tool-call-widget'
 
 const props = withDefaults(defineProps<{
@@ -280,6 +281,7 @@ const toolCallWidgets = {
   [WEATHER_TOOL_NAME]: weatherToolCallWidget,
   [COMPUTER_USE_TOOL_NAME]: computerUseToolCallWidget,
   [COMPUTER_USE_READ_IMAGE_TOOL_NAME]: computerUseReadImageToolCallWidget,
+  ...Object.fromEntries(LAPTOP_PICTURE_TOOL_NAMES.map(name => [name, laptopPictureToolCallWidget])),
 } satisfies ChatToolCallWidgetRegistry
 const latestImageEntries = computed(() => {
   if (!windowCharacterId.value)

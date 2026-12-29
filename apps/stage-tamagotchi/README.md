@@ -65,12 +65,15 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Elaina as an app: parts, settings, version, last changes | `src/main/services/airi/laptop/self.ts` and Git |
 
 - To turn a project or a container on or off, AIRI asks in a window each time. Before the first picture of the screen, it asks one time for each start.
+  To allow it always, select **Always allow** in that window or in **Settings → System → Permissions**. There you can also turn it off.
 - Elaina can read text files up to 10 MB, list folders, move, rename, copy, and delete files, and create folders.
   AIRI asks in a window before it replaces or deletes a file, and the old file goes to the Recycle Bin.
   It also asks before it opens or changes a file that looks private, for example a key, a password list, or a file in `AppData`.
   It never changes Windows or program folders, and it refuses network paths.
 - A question never starts a WSL system that is off. AIRI then uses the saved project list.
 - Elaina takes a picture of the screen only when the user asks. No timer takes pictures.
+- The reply shows a picture of the screen, or of a web page that Elaina opened or read. One turn shows one picture of a page.
+  The local chat history keeps the pictures until you delete the message or the chat. The chat provider does not get the picture of a web page.
 - With a model in **Settings → Modules → Vision**, only that model gets the picture, and the chat provider gets its description.
   A vision model in LM Studio keeps the picture on the computer. Without a vision model, the chat provider gets the picture.
 - The other results go to the selected chat provider. The local chat history also keeps them.
@@ -103,6 +106,7 @@ Elaina can read, click, and type in a tab of Opera, Chrome, Edge, or another Chr
 - The extension connects only to `127.0.0.1:6148`. The app accepts only the ID of this extension, which the `key` in the manifest sets.
 - AIRI asks before the first click or text on a website. It asks again for each control that is not clearly harmless, and for each download.
   The label of a control decides this, and a website can write a wrong label. Share only tabs of websites that you trust.
+- The picture of a page shows only the visible part. For a shared tab, that tab must be in front. After an update of the extension, reload it on the extensions page.
 - Elaina cannot fill a field for a password, a card, a code, or a file.
 - The chat provider gets the text of a page. It does not get the part of an address after the path, because that part can hold a sign-in token.
 - A live or protected stream has no file, so Elaina cannot save it. Frames of other websites inside a page are not visible to her.

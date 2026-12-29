@@ -1,5 +1,6 @@
 import type { ExecutableTool } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
-import type { JSONSchema7 } from '@xsai/text'
+import type { ToolAttributionContext } from '@proj-airi/stage-ui/types/chat'
+import type { JSONSchema7, ToolExecuteOptions } from '@xsai/text'
 
 import type { LaptopToolName, SelfSettings } from '../../../shared/eventa/laptop'
 
@@ -18,6 +19,7 @@ import { defineStore } from 'pinia'
 import { toJsonSchema } from 'xsschema'
 
 import { laptopRunTool, laptopTools, plannerDue } from '../../../shared/eventa/laptop'
+import { storeLaptopPicture } from './laptop-picture'
 import { createMicrophoneTool } from './microphone'
 
 /** Reminders that are due wait this long in the notify queue at most, because a late voice confuses the user. */
@@ -75,10 +77,14 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
     }
   }
 
-  async function execute(name: LaptopToolName, input: unknown) {
+  async function execute(name: LaptopToolName, input: unknown, attribution?: ToolAttributionContext) {
     try {
-      const { text, image } = await runTool({ name, input, settings: name === 'about_yourself' || name === 'write_update_request' ? readSettings() : undefined })
-      return image ? [{ type: 'text' as const, text }, { type: 'image' as const, data: image }] : text
+      const { text, image, picture } = await runTool({ name, input, turn: attribution?.turnId, settings: name === 'about_yourself' || name === 'write_update_request' ? readSettings() : undefined })
+      // The picture belongs to a chat. A failure to store it must not lose the answer.
+      const shown = picture && attribution && await storeLaptopPicture(picture, attribution.sessionId).catch(error => console.warn('[laptop] Cannot store a picture:', errorMessageFrom(error)))
+      if (!image && !shown)
+        return text
+      return [{ type: 'text' as const, text }, ...image ? [{ type: 'image' as const, data: image }] : [], ...shown ? [shown] : []]
     }
     catch (error) {
       return JSON.stringify({ error: errorMessageFrom(error) ?? 'The laptop tool failed.' })
@@ -93,7 +99,7 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
         description: laptopTools[name].description,
         inputSchema: await toJsonSchema(laptopTools[name].schema) as JSONSchema7,
         strict: true,
-        execute: input => execute(name, input),
+        execute: (input, options?: ToolExecuteOptions & { attribution?: ToolAttributionContext }) => execute(name, input, options?.attribution),
       }),
       icon: name.startsWith('planner_') ? TOOL_ICONS.planner : fileTools.has(name) ? TOOL_ICONS.files : TOOL_ICONS.computerUse,
       id: `laptop:${name}`,

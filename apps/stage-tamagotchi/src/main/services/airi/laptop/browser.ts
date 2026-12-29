@@ -1,8 +1,10 @@
 import type { InferOutput } from 'valibot'
 
-import type { laptopTools } from '../../../../shared/eventa/laptop'
+import type { LaptopToolResult, laptopTools } from '../../../../shared/eventa/laptop'
 import type { BrowserConnections } from './browser-bridge'
 
+import { errorMessageFrom } from '@moeru/std'
+import { withTimeout } from 'es-toolkit'
 import { array, boolean, nullable, number, object, optional, parse, string } from 'valibot'
 
 import { formatBytes } from './vitals'
@@ -25,11 +27,15 @@ const controlSchema = object({
 const pageSchema = object({ text: string(), controls: array(controlSchema) })
 const mediaSchema = array(object({ url: string(), kind: string(), seconds: nullable(number()), frameId: number() }))
 const resultSchema = object({ done: optional(string()), error: optional(string()) })
+const pictureSchema = object({ picture: string() })
 const savedSchema = object({ file: optional(string()), bytes: optional(number()), error: optional(string()) })
 
 type Control = InferOutput<typeof controlSchema>
 /** `own` is true in the browser that belongs to the character. */
 interface Tab { key: string, browser: string, own: boolean, id: number, title: string, url: URL }
+
+/** A picture is an extra. An older extension does not know the command, so the answer must not wait for it. */
+const PICTURE_TIMEOUT_MS = 5_000
 
 const SEARCH_URL = 'https://search.brave.com/search'
 
@@ -94,12 +100,18 @@ function parseAddress(address: string): URL {
  *
  * The first use of a website asks the user. After that, a control that can send, pay, or change something asks each
  * time, and so does each download. The user fills secret fields.
+ *
+ * An opened page and the first part of a page come with a picture for the user. One turn gives one picture of a page,
+ * until the character uses the page.
  */
 export class LaptopBrowser {
   /** The tabs and websites that the user let the character use. The answer ends with the sharing. */
   private readonly allowed = new Set<string>()
   /** The last media list of each tab. A download takes a number from it, so the model cannot give an address. */
   private readonly media = new Map<string, InferOutput<typeof mediaSchema>>()
+
+  /** The page of the last picture, and the turn that took it. */
+  private pictured: { turn: string, page: string } | undefined
 
   constructor(private readonly options: {
     connections: BrowserConnections
@@ -111,7 +123,7 @@ export class LaptopBrowser {
   }) {}
 
   /** Opens a page in the browser of the character. The model chooses the address, so a new website asks the user. */
-  async open(input: OpenInput): Promise<string> {
+  async open(input: OpenInput, turn?: string): Promise<LaptopToolResult> {
     if ((input.address === null) === (input.search === null))
       throw new Error('Give an address or a search, not both.')
     if (input.address !== null) {
@@ -119,25 +131,29 @@ export class LaptopBrowser {
       const site = siteOf({ own: true, key: '', url })
       if (!this.allowed.has(site)) {
         if (!await this.options.confirm(`Let Elaina open and use ${url.host}?`, `${url.href.slice(0, 300)}\n\nIt opens in her own Brave browser, without your sign-ins. This answer counts until you close Elaina. She asks again before she sends, pays, deletes, or changes something.`, 'Allow'))
-          return 'The user did not allow this website.'
+          return { text: 'The user did not allow this website.' }
       }
-      return this.openTrusted(url)
+      return this.openTrusted(url, turn)
     }
-    return this.openTrusted(new URL(`${SEARCH_URL}?${new URLSearchParams({ q: input.search ?? '' })}`))
+    return this.openTrusted(new URL(`${SEARCH_URL}?${new URLSearchParams({ q: input.search ?? '' })}`), turn)
   }
 
   /** Opens an address that the model did not choose freely, for example a WSL project. */
-  async openTrusted(url: URL): Promise<string> {
+  async openTrusted(url: URL, turn?: string): Promise<LaptopToolResult> {
     const browser = await this.options.startOwn()
     this.allowed.add(siteOf({ own: true, key: '', url }))
     const { id, title, url: reached } = parse(tabSchema, await this.options.connections.send(browser, 'open', { url: url.href }))
-    return JSON.stringify({ opened: safeAddress(new URL(reached)), title, tab: `own-${id}`, next: 'Read it with browser_read and this tab.' })
+    const tab: Tab = { key: `own-${id}`, browser, own: true, id, title, url: new URL(reached) }
+    return {
+      text: JSON.stringify({ opened: safeAddress(tab.url), title, tab: tab.key, next: 'Read it with browser_read and this tab.' }),
+      picture: await this.takePicture(tab, turn),
+    }
   }
 
-  async read(input: ReadInput): Promise<string> {
+  async read(input: ReadInput, turn?: string): Promise<LaptopToolResult> {
     if (input.view === 'tabs') {
       const tabs = await this.tabs()
-      return tabs.length ? JSON.stringify(tabs.map(({ key, own, title, url }) => ({ tab: key, browser: own ? 'yours' : 'shared by the user', title, address: safeAddress(url) }))) : this.setup()
+      return { text: tabs.length ? JSON.stringify(tabs.map(({ key, own, title, url }) => ({ tab: key, browser: own ? 'yours' : 'shared by the user', title, address: safeAddress(url) }))) : this.setup() }
     }
 
     const tab = await this.find(input.tab)
@@ -145,11 +161,11 @@ export class LaptopBrowser {
     if (input.view === 'media') {
       const media = parse(mediaSchema, await this.send(tab, 'media'))
       this.media.set(tab.key, media)
-      return JSON.stringify({
+      return { text: JSON.stringify({
         ...about,
         media: media.map((item, index) => ({ number: index + 1, kind: item.kind, address: item.url.startsWith('blob:') ? 'only in the memory of the page' : safeAddress(new URL(item.url)), seconds: item.seconds ?? undefined })),
         hint: media.length ? undefined : 'Nothing found. The page can load a recording only after it plays, so play it and read media again.',
-      })
+      }) }
     }
 
     const { text, controls } = parse(pageSchema, await this.send(tab, 'page'))
@@ -159,15 +175,17 @@ export class LaptopBrowser {
     const part = input.part ?? 1
     if (part < 1 || part > count)
       throw new Error(`The page has ${count} parts.`)
-    return [
+    const lines = [
       `${tab.title}\n${about.address}\nTab ${tab.key}, part ${part} of ${count}. ${about.notice}`,
       texts[part - 1] && `TEXT\n${texts[part - 1]}`,
       lists[part - 1] && `CONTROLS\n${lists[part - 1]}`,
-    ].filter(Boolean).join('\n\n')
+    ]
+    return { text: lines.filter(Boolean).join('\n\n'), picture: part === 1 ? await this.takePicture(tab, turn) : undefined }
   }
 
   async act(input: ActInput): Promise<string> {
     const tab = await this.find(input.tab)
+    this.pictured = undefined
     if (input.action === 'scroll_down' || input.action === 'scroll_up')
       return this.finish(await this.send(tab, 'scroll', { down: input.action === 'scroll_down' }))
     if (input.control === null)
@@ -203,6 +221,22 @@ export class LaptopBrowser {
     if (saved.error || !saved.file)
       throw new Error(saved.error ?? 'The browser saved no file.')
     return `Saved ${saved.file}${saved.bytes ? `, ${formatBytes(saved.bytes)}` : ''}. The browser put it in its download folder.`
+  }
+
+  /** Takes the picture that the user sees. A page without a picture is still an answer, so no failure stops the tool. */
+  private async takePicture(tab: Tab, turn?: string): Promise<LaptopToolResult['picture']> {
+    const page = `${tab.key} ${tab.url.href}`
+    if (turn && this.pictured?.turn === turn && this.pictured.page === page)
+      return undefined
+    try {
+      const { picture } = parse(pictureSchema, await withTimeout(() => this.send(tab, 'picture'), PICTURE_TIMEOUT_MS))
+      this.pictured = turn ? { turn, page } : undefined
+      return { url: picture, title: tab.title.slice(0, 120) }
+    }
+    catch (error) {
+      console.warn('[laptop] The browser gave no picture of the page:', errorMessageFrom(error))
+      return undefined
+    }
   }
 
   private async tabs(): Promise<Tab[]> {

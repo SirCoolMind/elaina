@@ -31,16 +31,16 @@ function createBrowser(answers: Record<string, unknown> = {}, allow = true, own?
 describe('shared browser tabs', () => {
   it('explains the setup when the user shares no tab', async () => {
     const { browser } = createBrowser({ tabs: [] })
-    expect(await browser.read({ view: 'tabs', tab: null, part: null })).toContain('/home/user/extension')
+    expect((await browser.read({ view: 'tabs', tab: null, part: null })).text).toContain('/home/user/extension')
     await expect(browser.read({ view: 'page', tab: null, part: null })).rejects.toThrow('No tab is open')
   })
 
   it('gives a long page in parts that a brain can take', async () => {
     const controls = Array.from({ length: 150 }, (_, index) => ({ ...button, kind: 'a', label: `Result ${index + 1}`, link: `https://example.org/${'x'.repeat(200)}` }))
     const { browser } = createBrowser({ page: { text: `${'word '.repeat(2000)}\nThe end`, controls: [{ ...button, label: '' }, ...controls] } })
-    const first = await browser.read({ view: 'page', tab: null, part: null })
+    const { text: first } = await browser.read({ view: 'page', tab: null, part: null })
     const count = Number(/part 1 of (\d+)/.exec(first)?.[1])
-    const parts = await Promise.all(Array.from({ length: count }, (_, index) => browser.read({ view: 'page', tab: null, part: index + 1 })))
+    const parts = await Promise.all(Array.from({ length: count }, async (_, index) => (await browser.read({ view: 'page', tab: null, part: index + 1 })).text))
     expect(Math.max(...parts.map(part => part.length))).toBeLessThan(7_500)
     expect(parts.join('\n')).toContain('The end')
     expect(parts.join('\n')).toContain('151. link: Result 150')
@@ -50,7 +50,7 @@ describe('shared browser tabs', () => {
 
   it('keeps the query of an address away from the model', async () => {
     const { browser } = createBrowser({ media: [{ url: 'https://cdn.example.com/call.mp3?signature=secret', kind: 'audio', seconds: 61, frameId: 0 }] })
-    const text = await browser.read({ view: 'media', tab: null, part: null })
+    const { text } = await browser.read({ view: 'media', tab: null, part: null })
     expect(text).toContain('https://cdn.example.com/call.mp3')
     expect(text).not.toContain('secret')
   })
@@ -74,6 +74,24 @@ describe('shared browser tabs', () => {
     await browser.read({ view: 'media', tab: null, part: null })
     expect(await browser.download({ tab: null, number: 1 })).toContain('did not allow')
     expect([...sent('use'), ...sent('download')]).toEqual([])
+  })
+
+  it('gives the user one picture of a page in each turn, and a new one after the character used it', async () => {
+    const picture = 'data:image/jpeg;base64,AA=='
+    const { browser } = createBrowser({ page: { text: 'Hello', controls: [] }, picture: { picture }, scroll: { done: 'Scrolled.' } })
+    const read = async (turn: string) => (await browser.read({ view: 'page', tab: null, part: null }, turn)).picture
+    expect(await read('one')).toEqual({ url: picture, title: 'Calls' })
+    expect(await read('one')).toBeUndefined()
+    await browser.act({ action: 'scroll_down', tab: null, control: null, text: null })
+    expect(await read('one')).toBeDefined()
+    expect(await read('two')).toBeDefined()
+  })
+
+  it('reads a page also when the browser gives no picture', async () => {
+    const { browser } = createBrowser({ page: { text: 'Hello', controls: [] } })
+    const { text, picture } = await browser.read({ view: 'page', tab: null, part: null }, 'one')
+    expect(text).toContain('Hello')
+    expect(picture).toBeUndefined()
   })
 
   it('never fills a secret field', async () => {
@@ -107,7 +125,7 @@ describe('the browser of the character', () => {
 
   it('asks one time for a website, and then lets the character use it', async () => {
     const { browser, confirm, sent } = createBrowser({ ...opened, tabs: [opened.open], describe: { ...button, label: 'Play' } }, true, 'one')
-    const text = await browser.open({ address: 'example.com/a', search: null })
+    const { text } = await browser.open({ address: 'example.com/a', search: null })
     expect(text).toContain('own-9')
     expect(text).not.toContain('secret')
     await browser.open({ address: 'https://example.com/b', search: null })
@@ -125,7 +143,7 @@ describe('the browser of the character', () => {
 
   it('opens nothing without permission, and no address that is not a website', async () => {
     const { browser, sent } = createBrowser(opened, false)
-    expect(await browser.open({ address: 'example.com', search: null })).toContain('did not allow')
+    expect((await browser.open({ address: 'example.com', search: null })).text).toContain('did not allow')
     for (const address of ['file:///C:/secret.txt', 'brave://settings', 'https://user:pass@example.com', 'javascript:alert(1)'])
       await expect(browser.open({ address, search: null })).rejects.toThrow('not the address of a website')
     expect(sent('open')).toEqual([])
@@ -136,7 +154,11 @@ describe('the browser of the character', () => {
     try {
       await writeOwnExtension(resolve('browser-extension'), folder, 6999)
       expect(JSON.parse(await readFile(join(folder, 'own.json'), 'utf8'))).toEqual({ url: 'ws://127.0.0.1:6999/own' })
-      expect(JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'))).toMatchObject({ key: manifest.key, host_permissions: ['http://*/*', 'https://*/*'] })
+      const written = JSON.parse(await readFile(join(folder, 'manifest.json'), 'utf8'))
+      expect(written).toMatchObject({ key: manifest.key, host_permissions: ['<all_urls>'] })
+      // Brave keeps an earlier background script with the same name.
+      expect(written.background.service_worker).toMatch(/^background-[0-9a-f]{12}\.js$/)
+      expect(await readFile(join(folder, written.background.service_worker), 'utf8')).toBe(await readFile(resolve('browser-extension/background.js'), 'utf8'))
       expect(manifest).not.toHaveProperty('host_permissions')
     }
     finally {

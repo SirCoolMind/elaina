@@ -114,10 +114,21 @@ export function chatEventAttachmentsOf(message: ChatHistoryItem | undefined): Ch
   })
 }
 
+const TOOL_ASSET = new RegExp(`"${ASSET_REF_PREFIX}([0-9a-f]{64})"`, 'g')
+
 /** Every asset ID that the messages reference. */
 export function chatAssetIdsOf(messages: readonly ChatHistoryItem[]) {
   const ids = new Set<string>()
   for (const message of messages) {
+    // A tool can store a picture that the reply shows. Its result names the picture.
+    if (message.role === 'assistant') {
+      for (const { result } of message.tool_results ?? []) {
+        for (const part of Array.isArray(result) ? result : []) {
+          if (part.type === 'text')
+            [...part.text.matchAll(TOOL_ASSET)].forEach(([, id]) => ids.add(id))
+        }
+      }
+    }
     if (message.role !== 'user' || !Array.isArray(message.content))
       continue
     for (const part of message.content) {

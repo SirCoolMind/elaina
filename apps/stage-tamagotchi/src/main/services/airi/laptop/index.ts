@@ -11,9 +11,9 @@ import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
 import { format } from 'date-fns'
 import { app, BrowserWindow, clipboard, dialog, powerMonitor, shell } from 'electron'
-import { parse } from 'valibot'
+import { boolean, object, parse } from 'valibot'
 
-import { laptopRunTool, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
+import { laptopRunTool, laptopScreenAlwaysGet, laptopScreenAlwaysSet, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
 import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
@@ -25,7 +25,7 @@ import { findBrave, OwnBrowser } from './own-browser'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
-import { captureScreen } from './screen'
+import { captureScreen, shrinkPicture } from './screen'
 import { describeSelf, saveUpdateRequest } from './self'
 import { readServers } from './ssh'
 import { readVitals } from './vitals'
@@ -39,11 +39,32 @@ async function confirm(message: string, detail: string, allow: string): Promise<
   return response === 0
 }
 
+/** Asks for pictures of the screen. The user can also give the answer for always, as in the permission settings. */
+async function askForScreen(): Promise<'once' | 'always' | 'no'> {
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    title: 'Elaina',
+    message: 'Let Elaina look at your screen?',
+    detail: 'Elaina takes one picture each time you ask about your screen. The chat shows it and keeps it. The picture goes to your Vision model. Without one, it goes to your chat provider.\n\n"Always allow" stays on until you turn it off in Settings > System > Permissions.',
+    buttons: ['Allow until you close Elaina', 'Always allow', 'Do not allow'],
+    defaultId: 2,
+    cancelId: 2,
+    noLink: true,
+  })
+  return (['once', 'always', 'no'] as const)[response] ?? 'no'
+}
+
+/** Shrinks the picture of a page. Without a usable picture, the text stays. */
+function withSmallPicture({ text, picture }: LaptopToolResult): LaptopToolResult {
+  const url = picture && shrinkPicture(picture.url)
+  return url ? { text, picture: { ...picture, url } } : { text }
+}
+
 /**
  * Lets the character read and use the laptop of the user.
  *
  * Tools that only read run at once. A change in WSL asks the user each time. The first picture of the screen asks one
- * time for each run of the app, because the picture goes to the chat provider. {@link LaptopFiles} tells when a file
+ * time for each run of the app, because the picture goes to the chat provider. The user can also always allow it. {@link LaptopFiles} tells when a file
  * needs an answer of the user, and {@link LaptopBrowser} does the same for a browser tab.
  */
 export function setupLaptop(params: { context: ReturnType<typeof createContext>['context'], widgetsManager: WidgetsWindowManager, usage: { read: () => Promise<UsageData> } }) {
@@ -65,11 +86,23 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
   const extensionFolder = join(app.getAppPath(), 'browser-extension')
   const ownBrowser = new OwnBrowser({ bridge, extensionFolder, dataFolder: join(app.getPath('userData'), 'own-browser') })
   const browser = new LaptopBrowser({ connections: bridge, confirm, startOwn: () => ownBrowser.connect(), extensionFolder })
+  const screenConfig = createConfig('screen', 'permission.json', object({ always: boolean() }), { default: { always: false }, autoHeal: true })
+  screenConfig.setup()
   let screenAllowed = false
   // The app runs from its repository, or it is an installed version without source code.
   const root = app.isPackaged ? undefined : resolve(app.getAppPath(), '..', '..')
 
-  async function run(name: LaptopToolName, input: unknown, settings: SelfSettings): Promise<LaptopToolResult> {
+  async function mayLookAtScreen(): Promise<boolean> {
+    if (screenAllowed || screenConfig.get()?.always)
+      return true
+    const answer = await askForScreen()
+    if (answer === 'always')
+      screenConfig.update({ always: true })
+    screenAllowed = answer === 'once'
+    return answer !== 'no'
+  }
+
+  async function run(name: LaptopToolName, input: unknown, settings: SelfSettings, turn?: string): Promise<LaptopToolResult> {
     const json = (value: unknown) => ({ text: JSON.stringify(value) })
     switch (name) {
       case 'laptop_vitals':
@@ -92,18 +125,16 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         const { address, on } = await findProjectAddress(wanted)
         if (!/^https?:\/\/[\w.-]+\.localhost(?::\d+)?\/?$/i.test(address))
           throw new Error('The address of the project is not a local address.')
-        if (findBrave())
-          await browser.openTrusted(new URL(address))
-        else
+        const opened = findBrave() ? withSmallPicture(await browser.openTrusted(new URL(address), turn)) : undefined
+        if (!opened)
           await shell.openExternal(address)
-        return { text: on ? `${address} is open in the browser.` : `${address} is open in the browser, but the project is off, so the page does not work until wsl_switch turns it on.` }
+        return { picture: opened?.picture, text: on ? `${address} is open in the browser.` : `${address} is open in the browser, but the project is off, so the page does not work until wsl_switch turns it on.` }
       }
       case 'look_at_screen': {
-        screenAllowed ||= await confirm('Let Elaina look at your screen?', 'Elaina takes one picture each time you ask about your screen. The picture goes to your Vision model. Without one, it goes to your chat provider. This answer counts until you close Elaina.', 'Allow')
-        if (!screenAllowed)
+        if (!await mayLookAtScreen())
           return { text: 'The user did not allow a picture of the screen.' }
         const { image, note } = await captureScreen()
-        return { text: note, image }
+        return { text: note, image, picture: { url: image, title: '' } }
       }
       case 'read_file':
         return { text: await files.read(parse(laptopTools.read_file.schema, input)) }
@@ -112,9 +143,9 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
       case 'manage_files':
         return { text: await files.change(parse(laptopTools.manage_files.schema, input)) }
       case 'browser_open':
-        return { text: await browser.open(parse(laptopTools.browser_open.schema, input)) }
+        return withSmallPicture(await browser.open(parse(laptopTools.browser_open.schema, input), turn))
       case 'browser_read':
-        return { text: await browser.read(parse(laptopTools.browser_read.schema, input)) }
+        return withSmallPicture(await browser.read(parse(laptopTools.browser_read.schema, input), turn))
       case 'browser_act':
         return { text: await browser.act(parse(laptopTools.browser_act.schema, input)) }
       case 'browser_download':
@@ -151,10 +182,17 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     broadcast(BrowserWindow.getAllWindows(), plannerDue, due)
   }
 
-  defineInvokeHandler(params.context, laptopRunTool, ({ name, input, settings }) => {
+  defineInvokeHandler(params.context, laptopRunTool, ({ name, input, settings, turn }) => {
     // Models leave out an argument that is null, although the schema requires it.
     const missing = Object.fromEntries(Object.keys(laptopTools[name].schema.entries).map(key => [key, null]))
-    return run(name, { ...missing, ...input as object }, settings ?? {})
+    return run(name, { ...missing, ...input as object }, settings ?? {}, turn)
+  })
+  defineInvokeHandler(params.context, laptopScreenAlwaysGet, () => screenConfig.get()?.always ?? false)
+  defineInvokeHandler(params.context, laptopScreenAlwaysSet, (always) => {
+    screenConfig.update({ always })
+    // After the user turns it off, the next picture asks again.
+    screenAllowed = false
+    return always
   })
   defineInvokeHandler(params.context, plannerGet, () => planner.items())
   defineInvokeHandler(params.context, plannerApply, (change) => {

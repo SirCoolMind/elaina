@@ -1,14 +1,14 @@
 import type { BrowserBridge } from './browser-bridge'
 
 import { spawn } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { env } from 'node:process'
 
 /** The start of Brave, or the next try of an extension that lost the connection, which happens each 30 seconds. */
 const CONNECT_TIMEOUT_MS = 40_000
-const SCRIPTS = ['background.js', 'page.js']
 
 export function findBrave(): string | undefined {
   return [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA]
@@ -21,14 +21,21 @@ export function findBrave(): string | undefined {
  * Writes the extension for the browser of the character.
  *
  * It has the same code as the extension of the user. Its manifest gives it all websites, because no person clicks a
- * share button there. `own.json` tells the code where to connect.
+ * share button there. A picture of a tab needs exactly `<all_urls>`. `own.json` tells the code where to connect.
+ *
+ * Brave keeps the background script of an earlier start in its profile, also when the version changes. The name of the
+ * script changes with its content, so Brave loads the new one.
  */
 export async function writeOwnExtension(source: string, target: string, port: number): Promise<void> {
+  const [background, page, manifestText] = await Promise.all(['background.js', 'page.js', 'manifest.json'].map(file => readFile(join(source, file), 'utf8')))
+  const manifest = JSON.parse(manifestText) as { background: object } & Record<string, unknown>
+  const script = `background-${createHash('sha256').update(background).update(page).digest('hex').slice(0, 12)}.js`
+  await rm(target, { recursive: true, force: true })
   await mkdir(target, { recursive: true })
-  const manifest = JSON.parse(await readFile(join(source, 'manifest.json'), 'utf8')) as Record<string, unknown>
   await Promise.all([
-    ...SCRIPTS.map(async file => writeFile(join(target, file), await readFile(join(source, file)))),
-    writeFile(join(target, 'manifest.json'), JSON.stringify({ ...manifest, name: 'Elaina: her own browser', description: 'Lets the Elaina app on this computer use this browser.', host_permissions: ['http://*/*', 'https://*/*'] }, null, 2)),
+    writeFile(join(target, script), background),
+    writeFile(join(target, 'page.js'), page),
+    writeFile(join(target, 'manifest.json'), JSON.stringify({ ...manifest, background: { ...manifest.background, service_worker: script }, name: 'Elaina: her own browser', description: 'Lets the Elaina app on this computer use this browser.', host_permissions: ['<all_urls>'] }, null, 2)),
     writeFile(join(target, 'own.json'), JSON.stringify({ url: `ws://127.0.0.1:${port}/own` })),
   ])
 }
@@ -71,7 +78,8 @@ export class OwnBrowser {
     await writeOwnExtension(extensionFolder, extension, bridge.port)
     const profile = join(dataFolder, 'profile')
     await createProfile(profile)
-    const child = spawn(brave, [`--user-data-dir=${profile}`, `--load-extension=${extension}`, '--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: true, stdio: 'ignore' })
+    // Without the feature flag, Brave stops to draw a window that other windows cover, and it then gives no picture of a page.
+    const child = spawn(brave, [`--user-data-dir=${profile}`, `--load-extension=${extension}`, '--disable-features=CalculateNativeWinOcclusion', '--no-first-run', '--no-default-browser-check', 'about:blank'], { detached: true, stdio: 'ignore' })
     const failed = new Promise<never>((_, reject) => child.once('error', reject))
     child.unref()
     return Promise.race([failed, bridge.waitForOwn(CONNECT_TIMEOUT_MS)])
