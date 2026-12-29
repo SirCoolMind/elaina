@@ -11,7 +11,7 @@ import { useSettings, useSettingsStageModel } from '@proj-airi/stage-ui/stores/s
 import { DropdownMenu, MenuItem, menuItemClasses, MenuRadioItem, MenuSeparator, MenuSwitchItem } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { DropdownMenuPortal, DropdownMenuRadioGroup, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from 'reka-ui'
-import { computed, onMounted, useTemplateRef, watch } from 'vue'
+import { computed, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import {
@@ -75,6 +75,12 @@ const selectedLookId = computed({
   set: (id: string) => {
     looksStore.applyLook(id).catch(error => console.error('Failed to change the outfit and hair:', error))
   },
+})
+/** Whether the menu lists the sets. A click opens the list, and it stays open until the next click or the next menu. */
+const looksExpanded = ref(false)
+watch(open, (opened) => {
+  if (opened)
+    looksExpanded.value = false
 })
 
 // The menu window draws no character, so nothing else loads the models that decide which outfits are here.
@@ -158,8 +164,6 @@ watch(menuSurfaceAnchor, (element, previous) => {
   if (!element && previous)
     emit('closed')
 }, { flush: 'post' })
-const lookSurfaceAnchor = useTemplateRef<HTMLElement>('lookSurfaceAnchor')
-useBackdropSurface(() => lookSurfaceAnchor.value?.closest<HTMLElement>('[role="menu"]'))
 const characterSurfaceAnchor = useTemplateRef<HTMLElement>('characterSurfaceAnchor')
 useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[role="menu"]'))
 </script>
@@ -202,27 +206,31 @@ useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[ro
         </DropdownMenuSubContent>
       </DropdownMenuPortal>
     </DropdownMenuSub>
-    <DropdownMenuSub v-if="looks.length">
-      <DropdownMenuSubTrigger data-testid="controls-island-look" :class="menuItemClasses">
+    <!--
+      The sets open below their row and not in a submenu. A submenu opens under the pointer and closes when the pointer
+      leaves it, so the user had to keep the pointer on the list to try the sets.
+    -->
+    <template v-if="looks.length">
+      <MenuItem
+        data-testid="controls-island-look"
+        :aria-expanded="looksExpanded"
+        @select.prevent="looksExpanded = !looksExpanded"
+      >
         <span :class="['flex-1']">{{ t('tamagotchi.stage.controls-island.look') }}</span>
         <span :class="['max-w-24 truncate text-xs opacity-60']">{{ activeLookName }}</span>
-        <span aria-hidden="true" :class="['i-mingcute:right-line size-4 shrink-0 opacity-60']" />
-      </DropdownMenuSubTrigger>
-      <DropdownMenuPortal>
-        <DropdownMenuSubContent :side-offset="6" :collision-padding="8" :class="subMenuClasses">
-          <span ref="lookSurfaceAnchor" aria-hidden="true" :class="['hidden']" />
-          <DropdownMenuRadioGroup v-model="selectedLookId">
-            <MenuRadioItem v-for="look in looks" :key="look.id" :value="look.id">
-              <span :class="['truncate']">{{ look.name }}</span>
-            </MenuRadioItem>
-          </DropdownMenuRadioGroup>
-          <MenuSeparator />
-          <MenuItem @select="openSettingsAt('/settings/models')">
-            {{ t('tamagotchi.stage.controls-island.customize-look') }}
-          </MenuItem>
-        </DropdownMenuSubContent>
-      </DropdownMenuPortal>
-    </DropdownMenuSub>
+        <span aria-hidden="true" :class="[looksExpanded ? 'i-mingcute:up-line' : 'i-mingcute:down-line', 'size-4 shrink-0 opacity-60']" />
+      </MenuItem>
+      <div v-if="looksExpanded" :class="['pl-3']">
+        <DropdownMenuRadioGroup v-model="selectedLookId" :aria-label="t('tamagotchi.stage.controls-island.look')">
+          <MenuRadioItem v-for="look in looks" :key="look.id" :value="look.id">
+            <span :class="['truncate']">{{ look.name }}</span>
+          </MenuRadioItem>
+        </DropdownMenuRadioGroup>
+        <MenuItem @select="openSettingsAt('/settings/models')">
+          {{ t('tamagotchi.stage.controls-island.customize-look') }}
+        </MenuItem>
+      </div>
+    </template>
     <MenuSwitchItem v-model="characterVisible" data-testid="controls-island-character-visible">
       {{ t('tamagotchi.stage.controls-island.character-visible') }}
     </MenuSwitchItem>
