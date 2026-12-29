@@ -18,7 +18,7 @@ import type {
   WebGLRenderer,
 } from 'three'
 
-import type { MotionDefinition } from '../../composables/vrm/body-motion/motions'
+import type { MotionDefinition, VrmBodyMotionName } from '../../composables/vrm/body-motion/motions'
 import type { VrmHair } from '../../composables/vrm/hair'
 import type {
   VrmDisposeHookContext,
@@ -44,6 +44,7 @@ import {
   Raycaster,
 
   SRGBColorSpace,
+  Vector2,
   Vector3,
 } from 'three'
 import {
@@ -75,7 +76,7 @@ import {
   useBlink,
   useIdleEyeSaccades,
 } from '../../composables/vrm/animation'
-import { findVrmBodyMotion, SilentMouth, VRM_BODY_MOTIONS, VrmBodyMotion } from '../../composables/vrm/body-motion'
+import { aimToward, cursorPointInScene, CursorWatch, findVrmBodyMotion, reachInView, SilentMouth, VRM_BODY_MOTIONS, VrmBodyMotion } from '../../composables/vrm/body-motion'
 import { loadVrm } from '../../composables/vrm/core'
 import { useVRMEmote } from '../../composables/vrm/expression'
 import { applyVrmHair, vrmHairShapes } from '../../composables/vrm/hair'
@@ -211,6 +212,8 @@ const vrmAnimationMixer = ref<AnimationMixer>()
 const { onBeforeRender, stop, start } = useLoop()
 
 const vrmHooks: readonly VrmHook[] = resolveInternalVrmHooks()
+/** The motions that belong to the watched cursor. Any other motion ends the watch. */
+const CURSOR_MOTIONS: ReadonlySet<VrmBodyMotionName> = new Set(['pointLeft', 'pointRight', 'starstruck'])
 type VrmFrameRuntimeHook = (vrm: VRM, delta: number) => void
 const vrmFrameRuntimeHook = shallowRef<VrmFrameRuntimeHook>()
 let disposeBeforeRenderLoop: (() => void | undefined) | undefined
@@ -230,6 +233,9 @@ const vrmEmote = shallowRef<ReturnType<typeof useVRMEmote>>()
 /** Body motion of the active model. shallowRef keeps its bones out of Vue proxies. */
 const bodyMotion = shallowRef<VrmBodyMotion>()
 const silentMouth = new SilentMouth()
+const cursorWatch = new CursorWatch()
+/** Scratch for {@link watchCursor}, so a rendered frame allocates little. */
+const watchScratch = { cursor: new Vector2(), head: new Vector3(), point: new Vector3(), usual: new Vector3() }
 const vrmLipSync = useVRMLipSync(audioContext, connectSpeech, toRef(props, 'speechActive'))
 
 // For sky box update
@@ -472,6 +478,59 @@ function destroyManagedVrmInstanceWithHooks(instance: ManagedVrmInstance | undef
   destroyManagedVrmInstance(instance)
 }
 
+const defaultTookAt = computed(() => new Vector3(0, eyeHeight.value, -100))
+
+const focusPos = useVRMEyeFocusFor({
+  cameraPosition: () => props.cameraPosition,
+  context: () => ({
+    camera: camera.value,
+    raycaster,
+    defaultLookAt: defaultTookAt.value,
+  }),
+  screenBoundingBox: props.screenBoundingBox,
+  source: () => props.cursorPosition,
+  trackingMode: () => props.trackingMode,
+})
+
+/**
+ * Lets her follow a cursor that moves while she is idle. Her eyes go to the cursor here, and the body motion turns
+ * her head and points. Returns the direction of the cursor while it has her attention.
+ */
+function watchCursor(activeVrm: VRM, motion: VrmBodyMotion, delta: number) {
+  const screen = props.screenBoundingBox()
+  const wasWatching = cursorWatch.weight > 0
+  const reaction = cursorWatch.update(delta, {
+    cursor: props.cursorPosition,
+    viewHeight: screen.height,
+    idle: !props.speechActive && !props.silentSpeechActive && !props.thinking && (!motion.playing || CURSOR_MOTIONS.has(motion.playing)),
+  })
+  const weight = cursorWatch.weight
+  const headBone = activeVrm.humanoid?.getNormalizedBoneNode('head')
+  if (weight <= 0 || !props.cursorPosition || !headBone) {
+    if (wasWatching)
+      idleEyeSaccades.instantUpdate(activeVrm, focusPos.value)
+    return undefined
+  }
+
+  const { cursor, head, point, usual } = watchScratch
+  headBone.getWorldPosition(head)
+  cursor.set(
+    ((props.cursorPosition.x - screen.left) / screen.width) * 2 - 1,
+    -((props.cursorPosition.y - screen.top) / screen.height) * 2 + 1,
+  )
+  cursorPointInScene(camera.value, cursor, head, point)
+  const aim = { ...aimToward(activeVrm, head, point), reach: reachInView(camera.value, head, modelHeight.value || 1.6) }
+
+  // The usual target can be 100 meters away, so the blend uses directions and not places.
+  usual.copy(focusPos.value).sub(head).normalize()
+  point.sub(head).normalize().lerp(usual, 1 - weight).add(head)
+  idleEyeSaccades.instantUpdate(activeVrm, point)
+
+  if (reaction)
+    playBodyMotion(reaction === 'point' ? (aim.turn > 0 ? 'pointLeft' : 'pointRight') : reaction)
+  return { aim, weight }
+}
+
 function bindManagedVrmInstanceRenderLoop() {
   disposeBeforeRenderLoop?.()
 
@@ -484,11 +543,13 @@ function bindManagedVrmInstanceRenderLoop() {
     const tracingEnabled = traceStart > 0
 
     const animationMixerMs = measureFrameStep(tracingEnabled, () => {
+      const watch = vrm.value && bodyMotion.value ? watchCursor(vrm.value, bodyMotion.value, delta) : undefined
       bodyMotion.value?.beforeAnimation()
       vrmAnimationMixer.value?.update(delta)
       bodyMotion.value?.afterAnimation(delta, {
         talking: Boolean(props.speechActive || props.silentSpeechActive),
         thinking: Boolean(props.thinking),
+        watch,
       })
     })
     const activeVrm = vrm.value
@@ -657,8 +718,6 @@ function componentCleanUp(
     })
   }
 }
-
-const defaultTookAt = computed(() => new Vector3(0, eyeHeight.value, -100))
 
 function getEyePosition(activeVrm: VRM): number | null {
   const eye = activeVrm.humanoid?.getNormalizedBoneNode('head')
@@ -975,18 +1034,6 @@ async function loadModel() {
   }
 }
 
-const focusPos = useVRMEyeFocusFor({
-  cameraPosition: () => props.cameraPosition,
-  context: () => ({
-    camera: camera.value,
-    raycaster,
-    defaultLookAt: defaultTookAt.value,
-  }),
-  screenBoundingBox: props.screenBoundingBox,
-  source: () => props.cursorPosition,
-  trackingMode: () => props.trackingMode,
-})
-
 onMounted(async () => {
   // watch if the model needs to be reloaded
   // Registered BEFORE the initial load to avoid missing src changes
@@ -1123,6 +1170,13 @@ function headAnchor() {
   return { position: headPosition, radius }
 }
 
+function playBodyMotion(name: VrmBodyMotionName, options?: { expression?: boolean, intensity?: number }) {
+  bodyMotion.value?.play(name)
+  const { expression, duration = 3 }: MotionDefinition = VRM_BODY_MOTIONS[name]
+  if (expression && options?.expression !== false)
+    vrmEmote.value?.setEmotionWithResetAfter(expression, duration * 1000, options?.intensity)
+}
+
 defineExpose({
   headAnchor,
   getInteractionColliders: () => interactionColliders.value?.colliders ?? [],
@@ -1137,10 +1191,7 @@ defineExpose({
     const name = findVrmBodyMotion(cue)
     if (!name || !bodyMotion.value)
       return false
-    bodyMotion.value.play(name)
-    const { expression, duration = 3 }: MotionDefinition = VRM_BODY_MOTIONS[name]
-    if (expression && options?.expression !== false)
-      vrmEmote.value?.setEmotionWithResetAfter(expression, duration * 1000, options?.intensity)
+    playBodyMotion(name, options)
     return true
   },
   // NOTICE: This runtime frame hook is intentionally separate from internal VRM model hooks.

@@ -30,13 +30,23 @@ export interface MotionFrame {
   body?: Partial<BodyOffsets>
 }
 
+/** A direction in radians, relative to the front of the character. */
+export interface BodyAim {
+  /** Positive is to the left of the character. */
+  turn: number
+  /** Positive is down. */
+  nod: number
+  /** How far a pointing hand goes, in arm lengths. A close camera needs a bent arm. */
+  reach?: number
+}
+
 export interface MotionDefinition {
   /** Seconds. A motion without a duration continues until another motion replaces it. */
   duration?: number
   /** The VRM expression that plays with the motion. */
   expression?: 'happy' | 'sad' | 'angry' | 'surprised' | 'relaxed'
-  /** Returns the pose after `seconds` of the motion. */
-  sample: (seconds: number) => MotionFrame
+  /** Returns the pose after `seconds` of the motion. `aim` is the direction of the thing that she watches. */
+  sample: (seconds: number, aim?: BodyAim) => MotionFrame
 }
 
 const TAU = Math.PI * 2
@@ -58,6 +68,28 @@ const foldedAtChest = { left: { ...handAtChest, hand: [-0.04, -0.44, 0.44] }, ri
 const foldedLow = { left: { ...handLowFront, hand: [-0.04, -0.64, 0.5] }, right: { ...handLowFront, hand: [-0.02, -0.58, 0.68] } } satisfies MotionFrame
 const handOnHip: ArmPose = { hand: [0.12, -0.72, 0.06], elbow: [1, 0, -0.7], fingers: [-0.75, -0.5, 0.45], palm: [-0.5, -0.6, -0.4], shape: 'fist' }
 const handAtSide: ArmPose = { hand: [0.44, -0.84, 0.12], elbow: [0.5, 0, -1], fingers: [0.45, -0.85, 0.25], palm: [-1, 0, 0], shape: 'relaxed' }
+
+const FULL_REACH = 0.82
+
+/** She points at the thing that she watches, and bounces a little. */
+function pointWith(side: 'left' | 'right') {
+  return (t: number, aim: BodyAim = { turn: 0, nod: 0 }): MotionFrame => {
+    const outward = side === 'left' ? 1 : -1
+    // The arm does not cross the chest, and it does not go behind the back.
+    const turn = Math.min(1.35, Math.max(0.1, aim.turn * outward * 1.2))
+    const nod = Math.min(0.6, Math.max(-1.1, aim.nod))
+    const direction: ArmPose['fingers'] = [Math.sin(turn) * Math.cos(nod), -Math.sin(nod), Math.cos(turn) * Math.cos(nod)]
+    const straight = aim.reach ?? FULL_REACH
+    const reach = straight + wave(t, 1.5) * 0.05
+    // A close camera sees only the space in front of her, so the hand stays there and the finger points out of the view.
+    const bent = Math.min(1, (FULL_REACH - straight) / 0.35)
+    const near: ArmPose['hand'] = [-0.12 + direction[0] * 0.12, 0.02 + direction[1] * 0.2 + wave(t, 1.5) * 0.02, 0.45]
+    const hand: ArmPose['hand'] = [0, 1, 2].map(axis => direction[axis] * reach * (1 - bent) + near[axis] * bent) as ArmPose['hand']
+    const arm: ArmPose = { hand, elbow: [0.5, -1, 0], fingers: direction, palm: [-0.6, -0.8, 0], shape: 'point' }
+    const body: MotionFrame['body'] = { headZ: outward * -0.12 + wave(t, 0.75) * 0.05, spineZ: outward * -0.04, crouch: landing(t, 1.5) * 0.06, lift: hop(t, 1.5) * 0.014 }
+    return side === 'left' ? { left: arm, right: handAtChest, body } : { right: arm, left: handAtChest, body }
+  }
+}
 
 export const VRM_BODY_MOTIONS = {
   greet: {
@@ -85,6 +117,18 @@ export const VRM_BODY_MOTIONS = {
       return { left: raised, right: raised, body: { headX: -0.12, headZ: wave(t, 1) * 0.12, spineX: -0.04, spineZ: wave(t, 1) * 0.05, crouch: landing(t, 2) * 0.28, lift: hop(t, 2) * 0.07 } }
     },
   },
+  starstruck: {
+    duration: 3,
+    expression: 'happy',
+    sample: (t) => {
+      // She gasps with her hands at her chin first, and then she hops.
+      const joy = ramp(t, 0.35, 0.7)
+      const hands: ArmPose = { hand: [-0.12, -0.08 + hop(t, 2) * 0.05 * joy, 0.42], elbow: [1, -0.8, -0.1], fingers: [-0.3, 1, 0], palm: [-0.9, 0, -0.3], shape: 'fist' }
+      return { left: hands, right: hands, body: { spineX: -0.04, headZ: wave(t, 1) * 0.1 * joy, spineZ: wave(t, 1) * 0.05 * joy, shoulders: 0.08, crouch: landing(t, 2) * 0.25 * joy, lift: hop(t, 2) * 0.07 * joy } }
+    },
+  },
+  pointLeft: { duration: 3, expression: 'happy', sample: pointWith('left') },
+  pointRight: { duration: 3, expression: 'happy', sample: pointWith('right') },
   sad: {
     duration: 4,
     expression: 'sad',

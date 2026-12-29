@@ -1,6 +1,7 @@
 import type { VRM } from '@pixiv/three-vrm'
 import type { Vector3Tuple } from 'three'
 
+import type { BodyMotionState } from '.'
 import type { ArmPose, BodySide } from './arm-pose'
 import type { MotionDefinition } from './motions'
 
@@ -49,7 +50,7 @@ function createVrm(metaVersion: '0' | '1') {
   return { bones, facing, vrm, world }
 }
 
-function run(motion: VrmBodyMotion, seconds: number, state = { talking: false, thinking: false }) {
+function run(motion: VrmBodyMotion, seconds: number, state: BodyMotionState = { talking: false, thinking: false }) {
   for (let frame = 0; frame < seconds / FRAME; frame += 1) {
     motion.beforeAnimation()
     motion.afterAnimation(FRAME, state)
@@ -115,6 +116,20 @@ describe.each(['0', '1'] as const)('vrm body motion on a VRM %s model', (metaVer
     run(motion, 3)
     expect(motion.playing).toBeUndefined()
     expect(world('rightHand').y).toBeLessThan(shoulder.y)
+  })
+
+  it('turns her head to the watched cursor and points at it', () => {
+    const { facing, vrm, world } = createVrm(metaVersion)
+    const motion = new VrmBodyMotion(vrm)
+    const aim = { turn: 0.8, nod: -0.5 }
+
+    motion.play('pointLeft')
+    run(motion, 1.5, { talking: false, thinking: false, watch: { aim, weight: 1 } })
+
+    const arm = world('leftIndexProximal').sub(world('leftUpperArm')).normalize()
+    expect(arm.x * facing).toBeGreaterThan(0.4)
+    expect(arm.y).toBeGreaterThan(0.3)
+    expect(arm.z * facing).toBeGreaterThan(0.3)
   })
 
   it('leans forward for a positive X offset', () => {

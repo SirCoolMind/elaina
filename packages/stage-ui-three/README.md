@@ -50,6 +50,8 @@ The shared driver produces AEIOU weights. The VRM adapter maps these weights to 
 - `silentSpeechActive` also moves the mouth, because a reply without a voice gives no audio for lip sync.
 - `ThreeScene.playMotion(cue)` plays a motion by its name or by a free text cue, for example `waves her hand`.
 
+`CursorWatch` lets an idle character watch a cursor that moves. She follows it with her eyes and her head for 15 seconds, and then she rests for 20 to 40 seconds. She points at the cursor, or she hops when it moves very fast. Speech, thought, and other motions end the watch.
+
 To add a motion, add an entry to `VRM_BODY_MOTIONS`. To let the character choose it, also add it to `vrm-act.ts` in `stage-ui`.
 
 ## Fallback Springs

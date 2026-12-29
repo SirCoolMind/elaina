@@ -3,13 +3,14 @@ import type { VRMHumanBoneName } from '@pixiv/three-vrm-core'
 import type { Object3D, Vector3 } from 'three'
 
 import type { ArmPose, BodySide } from './arm-pose'
-import type { BodyOffsets, MotionDefinition, MotionFrame, VrmBodyMotionName } from './motions'
+import type { BodyAim, BodyOffsets, MotionDefinition, MotionFrame, VrmBodyMotionName } from './motions'
 
 import { Euler, Quaternion } from 'three'
 
 import { FINGER_CURLS, FINGER_SPREADS, FINGERS, solveArmPose } from './arm-pose'
 import { IDLE_FIDGETS, REST_POSES, TALK_GESTURES, THINK_POSES, VRM_BODY_MOTIONS } from './motions'
 
+export { aimToward, cursorPointInScene, CursorWatch, reachInView } from './cursor-watch'
 export { findVrmBodyMotion, VRM_BODY_MOTIONS } from './motions'
 export type { VrmBodyMotionName } from './motions'
 export { SilentMouth } from './silent-mouth'
@@ -19,6 +20,8 @@ export interface BodyMotionState {
   talking: boolean
   /** She waits for the answer of the model. */
   thinking: boolean
+  /** The thing that she watches. `weight` is the part of her attention that it has, from 0 to 1. */
+  watch?: { aim: BodyAim, weight: number }
 }
 
 interface ArmChannel {
@@ -34,6 +37,7 @@ const ARM_BLEND_SECONDS = 0.42
 /** A longer frame is a stall. She continues instead of jumping. */
 const MAX_FRAME_SECONDS = 0.1
 const SPRING_STEP_SECONDS = 1 / 120
+const AIM_FOLLOW_PER_SECOND = 9
 const FINGER_BEND_RADIANS = 1.45
 const OFFSET_KEYS = ['spineX', 'spineY', 'spineZ', 'headX', 'headY', 'headZ', 'shoulders', 'weight', 'crouch', 'lift', 'eyeX', 'eyeY', 'eyelids'] as const satisfies readonly (keyof BodyOffsets)[]
 
@@ -80,6 +84,8 @@ export class VrmBodyMotion {
   private readonly offsets = Object.fromEntries(OFFSET_KEYS.map(key => [key, 0])) as unknown as BodyOffsets
   private readonly velocities = Object.fromEntries(OFFSET_KEYS.map(key => [key, 0])) as unknown as BodyOffsets
   private energy = 0
+  /** The direction of the watched thing. It follows a fast cursor softly, so a pointing arm does not shake. */
+  private readonly aim: BodyAim = { turn: 0, nod: 0 }
 
   /** The pose of the idle animation. The mixer writes only changed values, so each frame starts from this pose. */
   private readonly basePose: { node: Object3D, quaternion: Quaternion }[] = []
@@ -178,7 +184,13 @@ export class VrmBodyMotion {
     this.seconds += delta
     this.selectMotion(state)
 
-    const pose = this.motion.sample(this.seconds - this.motion.startedAt)
+    if (state.watch) {
+      const follow = 1 - Math.exp(-delta * AIM_FOLLOW_PER_SECOND)
+      this.aim.turn += (state.watch.aim.turn - this.aim.turn) * follow
+      this.aim.nod += (state.watch.aim.nod - this.aim.nod) * follow
+      this.aim.reach = state.watch.aim.reach
+    }
+    const pose = this.motion.sample(this.seconds - this.motion.startedAt, this.aim)
     this.updateOffsets(pose, state, delta)
     this.applyBody()
     const quiet = this.quietSample(this.seconds)
@@ -203,7 +215,7 @@ export class VrmBodyMotion {
     }
   }
 
-  private selectMotion({ talking, thinking }: BodyMotionState) {
+  private selectMotion({ talking, thinking, watch }: BodyMotionState) {
     const mode = talking ? 'talk' : thinking ? 'think' : 'rest'
     if (mode !== this.mode) {
       this.mode = mode
@@ -219,7 +231,7 @@ export class VrmBodyMotion {
       this.nextChangeAt = 0
     }
 
-    if (mode === 'rest' && this.seconds >= this.nextFidgetAt) {
+    if (mode === 'rest' && !watch && this.seconds >= this.nextFidgetAt) {
       this.play(IDLE_FIDGETS[Math.floor(Math.random() * IDLE_FIDGETS.length)])
       return
     }
@@ -242,7 +254,7 @@ export class VrmBodyMotion {
     }
   }
 
-  private updateOffsets(pose: MotionFrame, { talking }: BodyMotionState, delta: number) {
+  private updateOffsets(pose: MotionFrame, { talking, watch }: BodyMotionState, delta: number) {
     const t = this.seconds
     this.energy += ((talking ? 1 : 0) - this.energy) * Math.min(1, delta * 4)
 
@@ -256,26 +268,31 @@ export class VrmBodyMotion {
       attention.until = t + (talking ? randomBetween(0.7, 1.7) : randomBetween(2, 4.5))
     }
     // A named motion and the thinking pose bring their own head pose, so only a part of the tilt stays.
-    const free = this.motion.name ? 0.25 : 1
+    const watched = watch?.weight ?? 0
+    const free = (this.motion.name ? 0.25 : 1) * (1 - watched * 0.7)
     const breath = Math.sin(t * 1.75)
     const speech = this.energy
     const look = this.vrm.lookAt
     const gazeTurn = look ? Math.max(-0.35, Math.min(0.35, look.yaw * Math.PI / 180 * 0.35)) : 0
     const gazeNod = look ? Math.max(-0.2, Math.min(0.2, look.pitch * Math.PI / 180 * 0.35)) : 0
 
+    // Her head takes most of the turn to the watched thing and her chest a little. Her eyes do the rest.
+    const watchTurn = Math.max(-1.3, Math.min(1.3, this.aim.turn)) * watched
+    const watchNod = Math.max(-0.8, Math.min(0.8, this.aim.nod)) * watched
+
     const target: BodyOffsets = {
       spineX: breath * 0.012 + Math.sin(t * 2.9) * 0.02 * speech,
-      spineY: attention.turn * 0.45 * free + Math.sin(t * 0.61) * 0.03,
+      spineY: attention.turn * 0.45 * free + watchTurn * 0.25 + Math.sin(t * 0.61) * 0.03,
       spineZ: attention.tilt * 0.4 * free + Math.sin(t * 0.83) * 0.025,
-      headX: attention.nod * free + gazeNod * free + (Math.sin(t * 5.3) * 0.028 + Math.sin(t * 8.1 + 1) * 0.018) * speech,
-      headY: attention.turn * free + gazeTurn * free + Math.sin(t * 0.47 + 2) * 0.03,
+      headX: attention.nod * free + gazeNod * free + watchNod * 0.6 + (Math.sin(t * 5.3) * 0.028 + Math.sin(t * 8.1 + 1) * 0.018) * speech,
+      headY: attention.turn * free + gazeTurn * free + watchTurn * 0.65 + Math.sin(t * 0.47 + 2) * 0.03,
       headZ: attention.tilt * free + Math.sin(t * 0.71 + 1) * 0.025,
       shoulders: breath * 0.012,
       weight: Math.sin(t * 0.83) * 0.03 + attention.tilt * 0.12 * free,
       crouch: 0.03 + breath * 0.008,
       lift: 0,
-      eyeX: Math.sin(Math.floor(t * 0.9) * 12.9898) * 8,
-      eyeY: Math.sin(Math.floor(t * 0.9) * 78.233) * 14,
+      eyeX: Math.sin(Math.floor(t * 0.9) * 12.9898) * 8 * (1 - watched),
+      eyeY: Math.sin(Math.floor(t * 0.9) * 78.233) * 14 * (1 - watched),
       eyelids: 0,
     }
     for (const key of OFFSET_KEYS)
