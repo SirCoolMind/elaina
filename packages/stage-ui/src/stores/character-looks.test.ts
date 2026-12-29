@@ -42,6 +42,12 @@ describe('character looks', () => {
     expect(store.activeLookId).toBe('office')
   })
 
+  it('lists no looks for a character with another model', () => {
+    mocks.selected.value = 'preset-vrm-3'
+
+    expect(useCharacterLooksStore().looks).toEqual([])
+  })
+
   it('changes only the hair when the outfit stays', async () => {
     const store = useCharacterLooksStore()
 

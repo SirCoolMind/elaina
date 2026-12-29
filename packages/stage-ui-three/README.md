@@ -52,13 +52,6 @@ The shared driver produces AEIOU weights. The VRM adapter maps these weights to 
 
 To add a motion, add an entry to `VRM_BODY_MOTIONS`. To let the character choose it, also add it to `vrm-act.ts` in `stage-ui`.
 
-## Gene Converter
-
-`scripts/gene-to-vrm` converts the MMD model "Gene" to VRM 1.0. Use `build:gene` with the unpacked source repository, as the [Gene README](../stage-ui/src/assets/vrm/models/Gene/README.md) describes.
-
-- `pmx.mjs` reads a PMX file, and `glb.mjs` writes a binary glTF file. Both work for other models.
-- `profile.mjs` contains the values for Gene: the bone names, the expressions, the springs, and the materials.
-
 ## Fallback Springs
 
 Some converted game models have no spring bones, so their hair, skirt, and straps are stiff. `composables/vrm/fallback-springs.ts` adds springs to the loaded scene of such a model.

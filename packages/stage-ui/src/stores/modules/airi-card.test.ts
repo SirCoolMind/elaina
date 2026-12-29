@@ -10,7 +10,7 @@ import { trashRepo } from '../../database/repos/trash.repo'
 import { storage } from '../../database/storage'
 import { splitCard } from '../../libs/character-card-sync'
 import { useDisplayModelCloudStore } from '../display-model-cloud'
-import { useDisplayModelsStore } from '../display-models'
+import { DisplayModelFormat, useDisplayModelsStore } from '../display-models'
 import { useSettingsStageModel } from '../settings/stage-model'
 import { useAiriCardStore } from './airi-card'
 import { useConsciousnessStore } from './consciousness'
@@ -553,6 +553,41 @@ describe('airi-card store', () => {
     await cardStore.activateCard(starterCardId)
     await cardStore.activateCard(cardId)
     expect(useSettingsStageModel(testPinia).stageModelSelected).toBe('preset-live2d-1')
+  })
+
+  it('gives the Elaina card the Elaina model once, and removes the cards Gene and Perlica', async () => {
+    const displayModels = useDisplayModelsStore()
+    // The model files are only on some devices, so the test does not read the list of this device.
+    vi.spyOn(displayModels, 'getDisplayModel').mockImplementation(async id => (
+      { id, format: DisplayModelFormat.VRM, type: 'url', url: '', name: id, importedAt: 0 }
+    ))
+    const cardStore = useAiriCardStore()
+    await cardStore.initialize()
+    const elainaId = cardStore.activeCardId
+    await cardStore.updateCard(elainaId, { ...cardStore.getCard(elainaId)!, description: 'Your name is Elaina, pronounced as /x/.' })
+    const perlicaId = await cardStore.addCard({ name: 'Perlica', version: '1.0.0' }, 'scratch', 'preset-vrm-5')
+    await cardStore.addCard({ name: 'Gene', version: '1.0.0' }, 'scratch', 'preset-vrm-4')
+    const ownId = await cardStore.addCard({ name: 'Friend', version: '1.0.0' }, 'scratch', 'preset-vrm-5')
+    await cardStore.activateCard(perlicaId)
+
+    await cardStore.applyElainaModel()
+
+    const shownModel = (card?: AiriCard) => card?.extensions.airi.avatarModels.find(model => model.id === card.extensions.airi.defaultAvatarModelId)?.displayModelId
+    expect([...cardStore.cards.values()].map(card => [card.name, shownModel(card)])).toEqual([
+      ['Elaina', 'preset-vrm-6'],
+      ['Friend', 'preset-vrm-6'],
+      ['Victoria Rubin', 'preset-vrm-3'],
+    ])
+    expect([...cardStore.cards.values()].find(card => card.name === 'Victoria Rubin')?.description).toBe('Your name is Victoria Rubin.')
+    expect(cardStore.cards.has(ownId)).toBe(true)
+    expect(cardStore.activeCardId).toBe(elainaId)
+    expect(useSettingsStageModel(testPinia).stageModelSelected).toBe('preset-vrm-6')
+
+    // The user can choose the first model again.
+    await cardStore.setActiveCardDefaultAvatarModel('preset-vrm-3')
+    await cardStore.applyElainaModel()
+    expect(shownModel(cardStore.activeCard)).toBe('preset-vrm-3')
+    expect(cardStore.cards.size).toBe(3)
   })
 
   it('selects an available model after deleting the built-in default', async () => {

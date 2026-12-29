@@ -81,7 +81,10 @@ export const useCharacterLooksStore = defineStore('character-looks', () => {
   const selectedHair = useProfileSetting<VrmHair | null>(() => modelScopedSettingKey(stageModelSelected.value, VRM_HAIR_SETTING), null)
 
   const builtInLooks = computed<CharacterLook[]>(() => BUILT_IN_LOOKS.map(({ nameKey, ...look }) => ({ ...look, name: t(nameKey) })))
+  /** The sets that the user can select now. Another character has none, because a set replaces the model of the active card. */
   const looks = computed(() => {
+    if (!FILE_HAIR[stageModelSelected.value])
+      return []
     const modelIds = new Set(displayModelsStore.displayModels.map(model => model.id))
     return [...builtInLooks.value, ...savedLooks.value].filter(look => modelIds.has(look.modelId))
   })

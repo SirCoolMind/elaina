@@ -49,12 +49,6 @@ const presetVrmAvatarBUrl = new URL('../assets/vrm/models/AvatarSample-B/AvatarS
 const presetVrmAvatarBPreview = new URL('../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
 const presetVrmVictoriaUrl = new URL('../assets/vrm/models/Victoria-Rubin/Victoria_Rubin.vrm', import.meta.url).href
 const presetVrmVictoriaPreview = new URL('../assets/vrm/models/Victoria-Rubin/preview.png', import.meta.url).href
-// A script creates this file on the device, so a build can lack it. The glob is empty then, and the list has no Gene.
-const [presetVrmGeneUrl] = Object.values(import.meta.glob<string>('../assets/vrm/models/Gene/Gene.vrm', { eager: true, import: 'default', query: '?url' }))
-const presetVrmGenePreview = new URL('../assets/vrm/models/Gene/preview.png', import.meta.url).href
-// The license of this model does not permit redistribution. Git ignores its folder, and only a device with the files lists it.
-const [presetVrmPerlicaUrl] = Object.values(import.meta.glob<string>('../assets/vrm/models/Perlica/Perlica.vrm', { eager: true, import: 'default', query: '?url' }))
-const [presetVrmPerlicaPreview] = Object.values(import.meta.glob<string>('../assets/vrm/models/Perlica/preview.png', { eager: true, import: 'default', query: '?url' }))
 // The license of these outfits does not permit redistribution. Git ignores their folder, and each outfit shows only with its file.
 const presetVrmElainaFiles = import.meta.glob<string>('../assets/vrm/models/Elaina/*.{vrm,png}', { eager: true, import: 'default', query: '?url' })
 const presetVrmElainaOutfits = [
@@ -97,8 +91,6 @@ const displayModelsPresets: DisplayModel[] = [
   { id: 'preset-vrm-1', format: DisplayModelFormat.VRM, type: 'url', url: presetVrmAvatarAUrl, name: 'AvatarSample_A', previewImage: presetVrmAvatarAPreview, importedAt: 1733113886840 },
   { id: 'preset-vrm-2', format: DisplayModelFormat.VRM, type: 'url', url: presetVrmAvatarBUrl, name: 'AvatarSample_B', previewImage: presetVrmAvatarBPreview, importedAt: 1733113886840 },
   { id: 'preset-vrm-3', format: DisplayModelFormat.VRM, type: 'url', url: presetVrmVictoriaUrl, name: 'Victoria Rubin', previewImage: presetVrmVictoriaPreview, importedAt: 1733113886840 },
-  ...(presetVrmGeneUrl ? [{ id: 'preset-vrm-4', format: DisplayModelFormat.VRM, type: 'url' as const, url: presetVrmGeneUrl, name: 'Gene', previewImage: presetVrmGenePreview, importedAt: 1733113886840 }] : []),
-  ...(presetVrmPerlicaUrl ? [{ id: 'preset-vrm-5', format: DisplayModelFormat.VRM, type: 'url' as const, url: presetVrmPerlicaUrl, name: 'Perlica', previewImage: presetVrmPerlicaPreview, importedAt: 1733113886840 }] : []),
   ...presetVrmElainaOutfits.flatMap(({ id, file, name }) => {
     const url = presetVrmElainaFiles[`../assets/vrm/models/Elaina/${file}.vrm`]
     const previewImage = presetVrmElainaFiles[`../assets/vrm/models/Elaina/${file}.png`]

@@ -288,9 +288,11 @@ function createFullStageRuntime() {
     async initialize() {
       await displayModelsStore.initialize()
       await cardStore.initialize()
-      // Selects the local chat brain and voice when the user has not chosen one.
-      if (syncedPinia.isLeader())
+      if (syncedPinia.isLeader()) {
+        // Selects the local chat brain and voice when the user has not chosen one.
         await cardStore.applyLocalDefaults()
+        await cardStore.applyElainaModel()
+      }
 
       await displayModelsStore.loadDisplayModelsFromIndexedDB()
       await settingsStore.initializeStageModel()

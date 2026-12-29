@@ -154,6 +154,12 @@ const legacyModuleDefaultsJsonSchema = pipe(string(), parseJson(), object({
 const BUILT_IN_DISPLAY_MODEL_ID = 'preset-live2d-1'
 /** The bundled 3D model of a new character. */
 const STARTER_DISPLAY_MODEL_ID = 'preset-vrm-3'
+/** The office outfit of the Elaina model. Only a device with the model files lists it. */
+const ELAINA_DISPLAY_MODEL_ID = 'preset-vrm-6'
+/** The presets Gene and Perlica, which the app no longer has. */
+const REMOVED_DISPLAY_MODEL_IDS = ['preset-vrm-4', 'preset-vrm-5']
+/** Records that this profile has the Elaina model on the Elaina card. The user can change the cards after that. */
+const ELAINA_MODEL_APPLIED_SETTING_KEY = defineProfileSetting('card', 'elaina-model-applied', { syncGroup: 'none' })
 /** Global Stage model choice that versions before PR #2458 stored outside any card. */
 const LEGACY_STAGE_MODEL_SETTING_KEY = defineProfileSetting('stage', 'legacy-model', { syncGroup: 'none' })
 const ACTIVE_CARD_ID_SETTING_KEY = defineProfileSetting('card', 'active-id', { syncGroup: 'none' })
@@ -251,6 +257,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
   const starterSeed = useProfileSetting<StarterSeed | null>(STARTER_SEED_SETTING_KEY, null, { deserialize: deserializeStarterSeed })
   /** Whether this profile created a starter card once. A data reset clears it, so a fresh start creates one again. */
   const starterCreated = useProfileSetting<boolean>(STARTER_CREATED_SETTING_KEY, false)
+  const elainaModelApplied = useProfileSetting<boolean>(ELAINA_MODEL_APPLIED_SETTING_KEY, false)
   const activeCardId = shallowRef(readPersistedActiveCardId())
   // The active Avatar Model is runtime state. Pinia replicates it between
   // windows, but the Character configuration remains its only durable owner.
@@ -1543,6 +1550,41 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     return true
   }
 
+  /**
+   * Gives the Elaina card the Elaina model, and moves its first model to a card named Victoria Rubin.
+   * It also moves the cards Gene and Perlica to the recycle bin, because the app no longer has their models.
+   *
+   * It runs once for each profile, and only on a device with the Elaina model. The Elaina card keeps its ID,
+   * so its chats and memory stay. Call it in the synchronization leader, after `initialize`.
+   */
+  async function applyElainaModel() {
+    if (elainaModelApplied.value || !await displayModels.getDisplayModel(ELAINA_DISPLAY_MODEL_ID))
+      return
+
+    const elaina = [...cards.value].find(([, card]) => card.name === builtInCard.value.name
+      && resolveDefaultAvatarModel(card)?.displayModelId === STARTER_DISPLAY_MODEL_ID)
+    if (elaina) {
+      const [elainaId, elainaCard] = elaina
+      if (![...cards.value.values()].some(card => card.name === 'Victoria Rubin')) {
+        await addCard({
+          ...toRaw(elainaCard),
+          name: 'Victoria Rubin',
+          description: elainaCard.description?.replace(/Elaina, pronounced as [^.]+/, 'Victoria Rubin').replaceAll('Elaina', 'Victoria Rubin'),
+        }, 'template', STARTER_DISPLAY_MODEL_ID)
+      }
+      await activateCard(elainaId)
+      await setActiveCardDefaultAvatarModel(ELAINA_DISPLAY_MODEL_ID)
+    }
+
+    for (const [id, card] of [...cards.value]) {
+      const hasRemovedModel = card.extensions.airi.avatarModels.some(model => REMOVED_DISPLAY_MODEL_IDS.includes(model.displayModelId))
+      if (hasRemovedModel && ['Gene', 'Perlica'].includes(card.name))
+        await removeCard(id)
+    }
+    await removeDeletedAvatarModels(REMOVED_DISPLAY_MODEL_IDS, [ELAINA_DISPLAY_MODEL_ID])
+    elainaModelApplied.value = true
+  }
+
   async function selectAvatarModel(id: string | undefined) {
     if (id && !activeAvatarModels.value.some(model => model.id === id))
       return false
@@ -1781,6 +1823,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     softDeleteProfileSetting(HELD_CARDS_SETTING_KEY)
     // A data reset starts the profile over, so the next start creates the first character again.
     starterCreated.value = false
+    elainaModelApplied.value = false
   }
 
   return {
@@ -1822,6 +1865,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
     initialize,
     activateCard,
     applyLocalDefaults,
+    applyElainaModel,
     clearProviderSelections,
     clearUnavailableProviderSelections,
 
@@ -1838,6 +1882,7 @@ export const useAiriCardStore = defineStore('airi-card', () => {
       'addCard',
       'initialize',
       'applyLocalDefaults',
+      'applyElainaModel',
       'clearProviderSelections',
       'clearUnavailableProviderSelections',
       'removeCard',
