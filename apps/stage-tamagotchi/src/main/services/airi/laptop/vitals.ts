@@ -25,7 +25,7 @@ export function formatBytes(bytes: number): string {
 }
 
 /** Runs a fixed PowerShell command that writes JSON. No text of the model gets into the command. */
-async function queryPowerShell(command: string): Promise<unknown[]> {
+export async function queryPowerShell(command: string): Promise<unknown[]> {
   const result = await runCommand('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `[Console]::OutputEncoding=[Text.Encoding]::UTF8; ConvertTo-Json -Compress @(${command})`], { timeoutMs: 20_000 })
   if (result.code !== 0)
     throw new Error(result.stderr.trim().split('\n')[0] || 'PowerShell failed.')

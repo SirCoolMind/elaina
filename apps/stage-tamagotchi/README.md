@@ -56,7 +56,7 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Disk writes for each app and day | The database of Vitals, read-only |
 | Projects, workers, and containers in WSL | The `devbox` and `docker` commands that WSL Launch Manager uses |
 | Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
-| The screen | One picture of the display with the mouse |
+| The screen, the window in front, or one app | One picture of the display with the mouse, or of one window |
 | Text files and folders | Windows and WSL, through `src/main/services/airi/laptop/files.ts` |
 | Websites: text, controls, audio, and video | The Brave browser of Elaina, or a tab that the user shares |
 | The microphone: off, on, or its state | The microphone switch of the dock |
@@ -71,6 +71,7 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
   It also asks before it opens or changes a file that looks private, for example a key, a password list, or a file in `AppData`.
   It never changes Windows or program folders, and it refuses network paths.
 - A question never starts a WSL system that is off. AIRI then uses the saved project list.
+- For the window in front, Elaina skips her own windows. She can take a picture of a window that other windows cover, but not of a minimized one.
 - Elaina takes a picture of the screen only when the user asks. No timer takes pictures.
 - The reply shows a picture of the screen, or of a web page that Elaina opened or read. One turn shows one picture of a page.
   The local chat history keeps the pictures until you delete the message or the chat. The chat provider does not get the picture of a web page.

@@ -25,7 +25,7 @@ import { findBrave, OwnBrowser } from './own-browser'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
-import { captureScreen, shrinkPicture } from './screen'
+import { capture, shrinkPicture } from './screen'
 import { describeSelf, saveUpdateRequest } from './self'
 import { readServers } from './ssh'
 import { readVitals } from './vitals'
@@ -45,7 +45,7 @@ async function askForScreen(): Promise<'once' | 'always' | 'no'> {
     type: 'question',
     title: 'Elaina',
     message: 'Let Elaina look at your screen?',
-    detail: 'Elaina takes one picture each time you ask about your screen. The chat shows it and keeps it. The picture goes to your Vision model. Without one, it goes to your chat provider.\n\n"Always allow" stays on until you turn it off in Settings > System > Permissions.',
+    detail: 'Elaina takes one picture of the screen, or of one window, each time you ask about it. The chat shows it and keeps it. The picture goes to your Vision model. Without one, it goes to your chat provider.\n\n"Always allow" stays on until you turn it off in Settings > System > Permissions.',
     buttons: ['Allow until you close Elaina', 'Always allow', 'Do not allow'],
     defaultId: 2,
     cancelId: 2,
@@ -133,8 +133,8 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
       case 'look_at_screen': {
         if (!await mayLookAtScreen())
           return { text: 'The user did not allow a picture of the screen.' }
-        const { image, note } = await captureScreen()
-        return { text: note, image, picture: { url: image, title: '' } }
+        const { image, title, note } = await capture(parse(laptopTools.look_at_screen.schema, { ...input as object, view: (input as { view?: unknown }).view ?? 'screen' }))
+        return { text: note, image, picture: { url: image, title } }
       }
       case 'read_file':
         return { text: await files.read(parse(laptopTools.read_file.schema, input)) }
