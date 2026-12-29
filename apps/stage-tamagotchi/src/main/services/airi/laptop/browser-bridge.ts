@@ -1,0 +1,126 @@
+import type { Peer } from 'crossws'
+
+import { createServer } from 'node:http'
+
+import nodeAdapter from 'crossws/adapters/node'
+
+import { errorMessageFrom } from '@moeru/std'
+import { nanoid } from 'nanoid'
+import { looseObject, optional, safeParse, string, unknown } from 'valibot'
+
+/** The port that `browser-extension/background.js` connects to. */
+export const BROWSER_BRIDGE_PORT = 6148
+/** The ID that a browser derives from the `key` in `browser-extension/manifest.json`. */
+export const BROWSER_EXTENSION_ORIGIN = 'chrome-extension://blmgbldpocmfhdldckgfjplcmkgkggcc'
+
+const ANSWER_TIMEOUT_MS = 130_000
+/** A browser stops the script of an extension after 30 seconds without a message. */
+const KEEP_AWAKE_MS = 20_000
+
+const answerSchema = looseObject({ id: string(), result: optional(unknown()), error: optional(string()) })
+
+/** Sends commands to the browsers whose extension is connected. A browser connects while the user shares a tab. */
+export interface BrowserConnections {
+  /** The IDs of the connected browsers. */
+  browsers: () => string[]
+  send: (browser: string, command: string, input: Record<string, unknown>) => Promise<unknown>
+}
+
+/**
+ * Listens for the browser extension.
+ *
+ * A website can also open a socket to this computer. The browser sets the origin of a socket, and a website cannot
+ * change it, so only the extension gets through.
+ */
+export class BrowserBridge implements BrowserConnections {
+  private readonly peers = new Map<string, Peer>()
+  private readonly waiting = new Map<string, { browser: string, resolve: (value: unknown) => void, reject: (error: Error) => void }>()
+  private readonly server = createServer((_, response) => response.writeHead(404).end())
+  private timer: ReturnType<typeof setInterval> | undefined
+
+  async start(port = BROWSER_BRIDGE_PORT): Promise<number> {
+    const adapter = nodeAdapter({
+      hooks: {
+        upgrade: (request) => {
+          if (request.headers.get('origin') !== BROWSER_EXTENSION_ORIGIN)
+            throw new Response(null, { status: 403 })
+        },
+        open: (peer) => {
+          this.peers.set(peer.id, peer)
+        },
+        message: (_, message) => this.receive(message.text()),
+        close: peer => this.forget(peer.id),
+        error: peer => this.forget(peer.id),
+      },
+    })
+    this.server.on('upgrade', (request, socket, head) => {
+      void adapter.handleUpgrade(request, socket, head)
+    })
+    await new Promise<void>((resolve, reject) => {
+      this.server.once('error', reject)
+      this.server.listen(port, '127.0.0.1', resolve)
+    })
+    this.timer = setInterval(() => this.peers.forEach(peer => peer.send('{}')), KEEP_AWAKE_MS)
+    const address = this.server.address()
+    return typeof address === 'object' && address ? address.port : port
+  }
+
+  stop() {
+    clearInterval(this.timer)
+    for (const [id, peer] of this.peers) {
+      peer.terminate()
+      this.forget(id)
+    }
+    this.server.close()
+  }
+
+  browsers() {
+    return [...this.peers.keys()]
+  }
+
+  async send(browser: string, command: string, input: Record<string, unknown>): Promise<unknown> {
+    const peer = this.peers.get(browser)
+    if (!peer)
+      throw new Error('The browser is not connected.')
+    const id = nanoid()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    try {
+      return await new Promise<unknown>((resolve, reject) => {
+        this.waiting.set(id, { browser, resolve, reject })
+        timer = setTimeout(() => reject(new Error('The browser did not answer.')), ANSWER_TIMEOUT_MS)
+        peer.send(JSON.stringify({ ...input, id, command }))
+      })
+    }
+    finally {
+      clearTimeout(timer)
+      this.waiting.delete(id)
+    }
+  }
+
+  private receive(text: string) {
+    let message: unknown
+    try {
+      message = JSON.parse(text)
+    }
+    catch (error) {
+      console.warn('[laptop] The browser sent a broken message:', errorMessageFrom(error))
+      return
+    }
+    const { success, output } = safeParse(answerSchema, message)
+    if (!success)
+      return
+    const request = this.waiting.get(output.id)
+    if (output.error)
+      request?.reject(new Error(output.error))
+    else
+      request?.resolve(output.result)
+  }
+
+  private forget(browser: string) {
+    this.peers.delete(browser)
+    for (const request of this.waiting.values()) {
+      if (request.browser === browser)
+        request.reject(new Error('The browser closed the connection.'))
+    }
+  }
+}

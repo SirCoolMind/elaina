@@ -58,6 +58,7 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
 | The screen | One picture of the display with the mouse |
 | Text files and folders | Windows and WSL, through `src/main/services/airi/laptop/files.ts` |
+| A browser tab: text, controls, audio, and video | The extension in `browser-extension`, only for a tab that the user shares |
 | Tasks, notes, and reminders | The planner of AIRI |
 | Usage of each day: tokens, costs, memory | `usage-days.json` in the user data folder |
 | Elaina as an app: parts, settings, version, last changes | `src/main/services/airi/laptop/self.ts` and Git |
@@ -77,6 +78,22 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 - AIRI cannot run a command on a saved server.
 - To open the planner, ask the character or select **Open Tasks and Reminders...** in the tray menu.
 - The character speaks a reminder and Windows shows a notification. AIRI must run at that time. A missed reminder comes at the next start.
+
+### Share a browser tab
+
+Elaina can read, click, and type in a tab of Opera, Chrome, Edge, or another Chromium browser, and save audio and video from it.
+
+1. Open the extensions page of the browser, for example `opera://extensions` or `chrome://extensions`.
+2. Turn on **Developer mode**, select **Load unpacked**, and choose the folder `apps/stage-tamagotchi/browser-extension`.
+3. Open the tab, and click **Elaina: share this tab** in the toolbar. The button shows `ON`. Click it again to stop.
+
+- The extension has no access to a website until the user clicks the button. The access ends when the tab goes to another website.
+- The extension connects only to `127.0.0.1:6148`. The app accepts only the ID of this extension, which the `key` in the manifest sets.
+- AIRI asks before the first click or text on a website. It asks again for each control that is not clearly harmless, and for each download.
+  The label of a control decides this, and a website can write a wrong label. Share only tabs of websites that you trust.
+- Elaina cannot fill a field for a password, a card, a code, or a file.
+- The chat provider gets the text of a page. It does not get the part of an address after the path, because that part can hold a sign-in token.
+- A live or protected stream has no file, so Elaina cannot save it. Frames of other websites inside a page are not visible to her.
 
 ## Usage and costs
 

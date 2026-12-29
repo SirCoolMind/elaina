@@ -17,6 +17,8 @@ import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
 import { reportUsage } from '../usage/log'
+import { LaptopBrowser } from './browser'
+import { BrowserBridge } from './browser-bridge'
 import { LaptopFiles } from './files'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
@@ -40,7 +42,7 @@ async function confirm(message: string, detail: string, allow: string): Promise<
  *
  * Tools that only read run at once. A change in WSL asks the user each time. The first picture of the screen asks one
  * time for each run of the app, because the picture goes to the chat provider. {@link LaptopFiles} tells when a file
- * needs an answer of the user.
+ * needs an answer of the user, and {@link LaptopBrowser} does the same for a browser tab.
  */
 export function setupLaptop(params: { context: ReturnType<typeof createContext>['context'], widgetsManager: WidgetsWindowManager, usage: { read: () => Promise<UsageData> } }) {
   const log = useLogg('laptop').useGlobalConfig()
@@ -55,6 +57,9 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     },
   })
   const files = new LaptopFiles({ confirm, trash: path => shell.trashItem(path) })
+  const bridge = new BrowserBridge()
+  bridge.start().catch(error => log.withError(error).warn('Cannot listen for the browser extension.'))
+  const browser = new LaptopBrowser({ connections: bridge, confirm, extensionFolder: join(app.getAppPath(), 'browser-extension') })
   let screenAllowed = false
   // The app runs from its repository, or it is an installed version without source code.
   const root = app.isPackaged ? undefined : resolve(app.getAppPath(), '..', '..')
@@ -98,6 +103,12 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         return json(await files.list(parse(laptopTools.list_dir.schema, input)))
       case 'manage_files':
         return { text: await files.change(parse(laptopTools.manage_files.schema, input)) }
+      case 'browser_read':
+        return { text: await browser.read(parse(laptopTools.browser_read.schema, input)) }
+      case 'browser_act':
+        return { text: await browser.act(parse(laptopTools.browser_act.schema, input)) }
+      case 'browser_download':
+        return { text: await browser.download(parse(laptopTools.browser_download.schema, input)) }
       case 'planner_list':
         return json({ now: format(new Date(), 'EEEE yyyy-MM-dd HH:mm'), items: planner.items().map(({ createdAt: _, dueAt, ...item }) => ({ ...item, due: dueAt === null ? undefined : format(dueAt, 'EEEE yyyy-MM-dd HH:mm') })) })
       case 'planner_change': {
@@ -143,5 +154,8 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
 
   const timer = setInterval(remind, REMINDER_CHECK_MS)
   powerMonitor.on('resume', remind)
-  app.once('before-quit', () => clearInterval(timer))
+  app.once('before-quit', () => {
+    clearInterval(timer)
+    bridge.stop()
+  })
 }
