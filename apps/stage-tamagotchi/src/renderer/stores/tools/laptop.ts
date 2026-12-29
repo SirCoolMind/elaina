@@ -18,6 +18,7 @@ import { defineStore } from 'pinia'
 import { toJsonSchema } from 'xsschema'
 
 import { laptopRunTool, laptopTools, plannerDue } from '../../../shared/eventa/laptop'
+import { createMicrophoneTool } from './microphone'
 
 /** Reminders that are due wait this long in the notify queue at most, because a late voice confuses the user. */
 const REMINDER_TTL_MS = 10 * 60_000
@@ -98,7 +99,7 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
       id: `laptop:${name}`,
     } satisfies ExecutableTool)))
     // The same id replaces an earlier registration.
-    llmToolsStore.addTools(...tools)
+    llmToolsStore.addTools(...tools, await createMicrophoneTool())
 
     stopReminders?.()
     stopReminders = context.value.on(plannerDue, ({ body }) => {

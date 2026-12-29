@@ -51,7 +51,7 @@ const { isLeft, isTop, motionPhase } = placement
 const settingsAudioDeviceStore = useSettingsAudioDevice()
 const settingsStore = useSettings()
 const context = useElectronEventaContext()
-const { enabled, listening, off: microphoneOff } = storeToRefs(settingsAudioDeviceStore)
+const { listening } = storeToRefs(settingsAudioDeviceStore)
 const { alwaysOnTop, controlsIslandIconSize } = storeToRefs(settingsStore)
 const setAlwaysOnTop = useElectronEventaInvoke(electronWindowSetAlwaysOnTop)
 
@@ -131,30 +131,16 @@ const microphoneLabel = computed(() => listening.value
 /**
  * Turns listening on, or turns the microphone off. The button is on while AIRI listens.
  *
- * Off is the microphone switch, so no feature can record until the microphone is on again. The listening preference
- * stays, so the next press listens again without a permission request.
- * On turns the microphone on. Only a first listening press asks for permission. A refusal opens Hearing controls,
- * which show the reason from the device store. The Hearing input mode still decides when the microphone captures.
+ * A refused permission opens Hearing controls, which show the reason from the device store.
+ * The Hearing input mode still decides when the microphone captures.
  */
 async function toggleMicrophone() {
   if (microphonePending.value)
     return
-  if (listening.value) {
-    microphoneOff.value = true
-    return
-  }
-
-  microphoneOff.value = false
-  if (enabled.value)
-    return
-
   microphonePending.value = true
   try {
-    if (await settingsAudioDeviceStore.askPermission()) {
-      enabled.value = true
-      return
-    }
-    setOverlay('hearing', true)
+    if (!await settingsAudioDeviceStore.setListening(!listening.value))
+      setOverlay('hearing', true)
   }
   finally {
     microphonePending.value = false

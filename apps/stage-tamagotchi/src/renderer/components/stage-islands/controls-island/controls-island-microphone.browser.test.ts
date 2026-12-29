@@ -33,6 +33,11 @@ vi.mock('@moeru/eventa', async importOriginal => ({
   defineInvoke: () => vi.fn(),
 }))
 
+/** A silent microphone. The device store needs a stream with a live track. */
+function createMicrophoneStream() {
+  return new AudioContext().createMediaStreamDestination().stream
+}
+
 /** `transitions` renders Vue transitions instead of stubs, so a test sees the elements that a user sees. */
 function mountControlsIsland(options: { transitions?: boolean } = {}) {
   const pinia = createPinia()
@@ -53,8 +58,8 @@ function mountControlsIsland(options: { transitions?: boolean } = {}) {
     },
   })
   const device = useSettingsAudioDevice(pinia)
-  // The Island only asks the device store. The store owns the browser permission request, which a test cannot answer.
-  const askPermission = vi.spyOn(device, 'askPermission')
+  // The device store asks the browser for the microphone. A test cannot answer that request, so it replaces the browser.
+  const askPermission = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
 
   return { screen, device, askPermission }
 }
@@ -73,7 +78,7 @@ describe('controls Island microphone', () => {
   // The Island button must close the microphone for every feature, not only stop listening.
   it('starts listening after permission, then turns the microphone off without opening Hearing controls', async () => {
     const { screen, device, askPermission } = mountControlsIsland()
-    askPermission.mockResolvedValue(true)
+    askPermission.mockResolvedValue(createMicrophoneStream())
     const microphone = screen.getByTestId('controls-island-microphone')
 
     await expect.element(microphone).toHaveAccessibleName('Turn on microphone')
@@ -111,7 +116,7 @@ describe('controls Island microphone', () => {
 
   it('ignores presses while the permission prompt is pending', async () => {
     const { screen, device, askPermission } = mountControlsIsland()
-    const permission = Promise.withResolvers<boolean>()
+    const permission = Promise.withResolvers<MediaStream>()
     askPermission.mockReturnValue(permission.promise)
     const microphone = screen.getByTestId('controls-island-microphone')
 
@@ -122,7 +127,7 @@ describe('controls Island microphone', () => {
     expect(askPermission).toHaveBeenCalledOnce()
     expect(device.enabled).toBe(false)
 
-    permission.resolve(true)
+    permission.resolve(createMicrophoneStream())
 
     await expect.element(microphone).toBeEnabled()
     await expect.element(microphone).toHaveAttribute('aria-pressed', 'true')
@@ -131,7 +136,7 @@ describe('controls Island microphone', () => {
 
   it('opens Hearing controls when the permission request fails', async () => {
     const { screen, device, askPermission } = mountControlsIsland()
-    askPermission.mockResolvedValue(false)
+    askPermission.mockRejectedValue(new DOMException('Permission denied', 'NotAllowedError'))
 
     await screen.getByTestId('controls-island-microphone').click()
 
@@ -154,7 +159,7 @@ describe('controls Island microphone', () => {
     // A taller line makes a moved baseline visible as a moved button.
     document.documentElement.style.lineHeight = '2'
     const { screen, askPermission } = mountControlsIsland({ transitions: true })
-    askPermission.mockResolvedValue(true)
+    askPermission.mockResolvedValue(createMicrophoneStream())
     const microphone = screen.getByTestId('controls-island-microphone')
     await expect.element(microphone).toBeVisible()
     const before = microphone.element().getBoundingClientRect().top

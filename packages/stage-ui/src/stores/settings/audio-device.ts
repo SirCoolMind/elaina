@@ -111,6 +111,22 @@ export const useSettingsAudioDevice = defineStore('settings-audio-devices', () =
     }
   }
 
+  /**
+   * Turns listening on, or turns the microphone off. It reports whether AIRI now has the requested state.
+   *
+   * Off is the microphone switch, so no feature can record until the microphone is on again. The listening preference
+   * stays, so the next start needs no permission request. Only the first start asks for permission.
+   */
+  async function setListening(on: boolean): Promise<boolean> {
+    off.value = !on
+    if (!on || enabled.value)
+      return true
+    if (!await askPermission())
+      return false
+    enabled.value = true
+    return true
+  }
+
   function resetState() {
     error.value = undefined
     selectedAudioInput.reset()
@@ -143,6 +159,7 @@ export const useSettingsAudioDevice = defineStore('settings-audio-devices', () =
     unprocessedInput: device.unprocessedInput,
     source: device.source,
     askPermission,
+    setListening,
     initialize,
     resetState,
   }

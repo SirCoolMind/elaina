@@ -59,6 +59,7 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | The screen | One picture of the display with the mouse |
 | Text files and folders | Windows and WSL, through `src/main/services/airi/laptop/files.ts` |
 | A browser tab: text, controls, audio, and video | The extension in `browser-extension`, only for a tab that the user shares |
+| The microphone: off, on, or its state | The microphone switch of the dock |
 | Tasks, notes, and reminders | The planner of AIRI |
 | Usage of each day: tokens, costs, memory | `usage-days.json` in the user data folder |
 | Elaina as an app: parts, settings, version, last changes | `src/main/services/airi/laptop/self.ts` and Git |
