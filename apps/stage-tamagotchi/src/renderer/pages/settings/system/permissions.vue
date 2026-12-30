@@ -6,12 +6,15 @@ import { onMounted, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { toast } from 'vue-sonner'
 
-import { laptopScreenAlwaysGet, laptopScreenAlwaysSet } from '../../../../shared/eventa/laptop'
+import { laptopBrowserAlwaysGet, laptopBrowserAlwaysSet, laptopScreenAlwaysGet, laptopScreenAlwaysSet } from '../../../../shared/eventa/laptop'
 
 const { t } = useI18n()
 const getScreenAlways = useElectronEventaInvoke(laptopScreenAlwaysGet)
 const setScreenAlways = useElectronEventaInvoke(laptopScreenAlwaysSet)
 const screenAlways = shallowRef<boolean>()
+const getBrowserAlways = useElectronEventaInvoke(laptopBrowserAlwaysGet)
+const setBrowserAlways = useElectronEventaInvoke(laptopBrowserAlwaysSet)
+const browserAlways = shallowRef<boolean>()
 
 onMounted(async () => {
   try {
@@ -19,6 +22,12 @@ onMounted(async () => {
   }
   catch {
     toast.error(t('tamagotchi.settings.pages.system.permissions.screen-always.load-error'))
+  }
+  try {
+    browserAlways.value = await getBrowserAlways()
+  }
+  catch {
+    toast.error(t('tamagotchi.settings.pages.system.permissions.browser-always.load-error'))
   }
 })
 
@@ -28,6 +37,15 @@ async function updateScreenAlways(always: boolean) {
   }
   catch {
     toast.error(t('tamagotchi.settings.pages.system.permissions.screen-always.save-error'))
+  }
+}
+
+async function updateBrowserAlways(always: boolean) {
+  try {
+    browserAlways.value = await setBrowserAlways(always)
+  }
+  catch {
+    toast.error(t('tamagotchi.settings.pages.system.permissions.browser-always.save-error'))
   }
 }
 </script>
@@ -44,6 +62,15 @@ async function updateScreenAlways(always: boolean) {
         :label="t('tamagotchi.settings.pages.system.permissions.screen-always.title')"
         :description="t('tamagotchi.settings.pages.system.permissions.screen-always.description')"
         @update:model-value="updateScreenAlways"
+      />
+    </SettingsCard>
+
+    <SettingsCard v-if="browserAlways !== undefined">
+      <FieldCheckbox
+        :model-value="browserAlways"
+        :label="t('tamagotchi.settings.pages.system.permissions.browser-always.title')"
+        :description="t('tamagotchi.settings.pages.system.permissions.browser-always.description')"
+        @update:model-value="updateBrowserAlways"
       />
     </SettingsCard>
 

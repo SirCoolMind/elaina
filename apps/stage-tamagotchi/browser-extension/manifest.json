@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Elaina: share this tab",
-  "version": "1.1.0",
-  "description": "Shares one tab with the Elaina app on this computer. Click the button to start, and click it again to stop.",
+  "name": "Elaina: use this browser",
+  "version": "1.2.0",
+  "description": "Lets the Elaina app on this computer use the tabs of this browser. Click the button to start, and click it again to stop.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA2Ff15XsvwsQEp/s2R/AqcoKk5r1VCVX9J0XHRttlrMdmWxd4PB+I/DoyeOFuHf5uPu/O4u6Vq48c9aWmk/pCLQ9OXeFAGXRBx1bEvGQMos+dc21nhJtWRUyYZNDHXulWBrwstKESz0eS7eIFYH7O+AO1Q9OA0cy2dSo0GvJuqGDrYT6JoFGzgRgflHlY8LTl2EdMyKtGfY+ETWQ5ouv1YdQxsnG5O5ddosswpt6aLhKTaXbhe58CDiMA8++l4GVSpPXiR6UDJTm73sqGVwmrElJGtHcSCF5yztc+zDQL4SKtnf8LA/453BGcQFeLTfXWTZl/nULbX16oIqiI1D9hawIDAQAB",
   "minimum_chrome_version": "116",
   "permissions": [
@@ -12,11 +12,14 @@
     "scripting",
     "storage"
   ],
+  "optional_host_permissions": [
+    "<all_urls>"
+  ],
   "background": {
     "service_worker": "background.js",
     "type": "module"
   },
   "action": {
-    "default_title": "Share this tab with Elaina"
+    "default_title": "Let Elaina use this browser"
   }
 }

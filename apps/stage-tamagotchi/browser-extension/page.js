@@ -6,28 +6,55 @@
 
 /** Reads the visible text and numbers the controls. The page keeps the controls for {@link describeControl} and {@link useControl}. */
 export function readPage() {
-  const selector = 'a[href], button, input, select, textarea, summary, audio, video, [contenteditable="true"], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="switch"], [role="option"]'
+  const native = 'a[href], button, input, select, textarea, summary, audio, video, [contenteditable="true"]'
+  const roles = ['button', 'link', 'tab', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'checkbox', 'radio', 'switch', 'option', 'treeitem', 'combobox', 'textbox', 'slider']
+  const selector = [native, ...roles.map(role => `[role="${role}"]`), '[onclick]', '[tabindex]:not([tabindex^="-"])'].join(', ')
   const controls = []
-  const collect = (root) => {
-    for (const element of root.querySelectorAll('*')) {
-      if (element.shadowRoot)
-        collect(element.shadowRoot)
-      const box = element.matches(selector) && element.getBoundingClientRect()
-      const visible = box && ((box.width > 0 && box.height > 0 && element.checkVisibility({ visibilityProperty: true })) || element.matches('audio, video'))
-      if (visible && element.type !== 'hidden' && controls.length < 150)
+  const limit = 300
+  const isVisible = (element) => {
+    const box = element.getBoundingClientRect()
+    return box.width > 0 && box.height > 0 && element.checkVisibility({ visibilityProperty: true })
+  }
+  // Many websites build a button from a plain element, and only the hand cursor shows it. The children inherit that
+  // cursor, so only the outer element counts. A hand over half of the window, or over a row of equal parts, is an area
+  // with smaller controls. A click on a part also reaches the area, so the smaller controls are always safe.
+  const looksClickable = (element) => {
+    if (getComputedStyle(element).cursor !== 'pointer')
+      return false
+    const parts = new Map()
+    for (const child of element.children) {
+      const look = `${child.tagName} ${child.getAttribute('class') ?? ''}`
+      parts.set(look, (parts.get(look) ?? 0) + 1)
+    }
+    if (Math.max(0, ...parts.values()) >= 3)
+      return false
+    const { width, height } = element.getBoundingClientRect()
+    return width * height < innerWidth * innerHeight / 2 && isVisible(element)
+  }
+  const collect = (parent, inside) => {
+    for (const element of parent.children) {
+      if (controls.length >= limit)
+        return
+      const isControl = element.matches(selector)
+        ? element.type !== 'hidden' && (element.matches('audio, video') || isVisible(element))
+        : !inside && looksClickable(element)
+      if (isControl)
         controls.push(element)
+      if (element.shadowRoot)
+        collect(element.shadowRoot, inside || isControl)
+      collect(element, inside || isControl)
     }
   }
-  collect(document)
+  collect(document, false)
 
   const describe = (element) => {
     const tag = element.tagName.toLowerCase()
     const type = (element.getAttribute('type') ?? '').toLowerCase()
-    const names = [element.getAttribute('aria-label'), element.labels?.[0]?.innerText, tag === 'select' ? '' : element.innerText, element.getAttribute('title'), element.getAttribute('placeholder'), element.getAttribute('alt'), ['submit', 'button', 'reset'].includes(type) ? element.value : '', element.getAttribute('name')]
+    const names = [element.getAttribute('aria-label'), element.labels?.[0]?.innerText, tag === 'select' ? '' : element.innerText, element.getAttribute('title'), element.getAttribute('placeholder'), element.getAttribute('alt'), element.querySelector('img[alt]:not([alt=""])')?.alt, ['submit', 'button', 'reset'].includes(type) ? element.value : '', element.getAttribute('name')]
     const hints = `${element.getAttribute('autocomplete') ?? ''} ${element.getAttribute('name') ?? ''} ${element.id}`.toLowerCase()
     return {
       label: (names.find(name => name?.trim()) ?? '').trim().replaceAll(/\s+/g, ' ').slice(0, 100),
-      kind: element.isContentEditable ? 'text box' : tag === 'input' ? `input ${type || 'text'}` : element.getAttribute('role') || tag,
+      kind: element.isContentEditable ? 'text box' : tag === 'input' ? `input ${type || 'text'}` : element.getAttribute('role') || (element.matches('a, button, select, textarea, summary, audio, video') ? tag : 'clickable'),
       link: tag === 'a' && element.origin !== 'null' ? element.origin + element.pathname : null,
       expands: element.hasAttribute('aria-expanded') || tag === 'summary',
       submits: Boolean(element.form) && (type === 'submit' || (tag === 'button' && type !== 'button' && type !== 'reset')),
@@ -53,7 +80,7 @@ export async function useControl(index, label, text) {
     return { error: 'The page changed. Read the page again.' }
   if (element.disabled)
     return { error: 'This control is off now.' }
-  element.scrollIntoView({ block: 'center' })
+  element.scrollIntoView({ block: 'center', behavior: 'instant' })
 
   if (text === null) {
     if (element.matches('audio, video')) {
@@ -64,9 +91,17 @@ export async function useControl(index, label, text) {
       // A browser can refuse to play a sound before the user clicked something on the page.
       return await element.play().then(() => ({ done: 'It plays now.' }), () => ({ error: 'The browser did not let it play. The user must press play.' }))
     }
+    // A plain element can listen on one of its parts, so the click goes to the part in its middle, as a real click does.
+    const box = element.getBoundingClientRect()
+    const place = { clientX: box.x + box.width / 2, clientY: box.y + box.height / 2 }
+    const middle = page.describe(element).kind === 'clickable' ? element.getRootNode().elementFromPoint(place.clientX, place.clientY) : null
+    const target = middle && element.contains(middle) ? middle : element
     for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup'])
-      element.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, { bubbles: true, cancelable: true, composed: true }))
-    element.click()
+      target.dispatchEvent(new (type.startsWith('pointer') ? PointerEvent : MouseEvent)(type, { bubbles: true, cancelable: true, composed: true, ...place }))
+    if (target instanceof HTMLElement)
+      target.click()
+    else
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, composed: true, ...place }))
     return { done: 'Clicked.' }
   }
 
@@ -95,6 +130,54 @@ export async function useControl(index, label, text) {
   element.dispatchEvent(new Event('input', { bubbles: true }))
   element.dispatchEvent(new Event('change', { bubbles: true }))
   return { done: 'Typed.' }
+}
+
+/**
+ * Draws a border around the page, so the user sees which page the character uses. It ends after `ms`.
+ *
+ * The page cannot click it, and its closed shadow root keeps it out of the text of the page.
+ */
+export function showBorder(label, ms) {
+  if (!(document.documentElement instanceof HTMLElement))
+    return
+  let border = globalThis.elainaBorder
+  if (!border?.host.isConnected) {
+    const host = document.createElement('elaina-border')
+    host.setAttribute('aria-hidden', 'true')
+    host.style.cssText = 'all: initial !important; position: fixed !important; inset: 0 !important; z-index: 2147483647 !important; pointer-events: none !important; opacity: 0; transition: opacity 250ms linear !important'
+    const glow = document.createElement('div')
+    glow.style.cssText = 'position: absolute; inset: 0; box-shadow: inset 0 0 0 3px #f97316, inset 0 0 28px 4px rgb(249 115 22 / 60%)'
+    const text = document.createElement('div')
+    text.style.cssText = 'position: absolute; bottom: 16px; left: 50%; transform: translateX(-50%); padding: 6px 14px; border-radius: 999px; background: #f97316; color: #1c1917; font: 600 13px/1.4 system-ui, sans-serif; white-space: nowrap'
+    host.attachShadow({ mode: 'closed' }).append(glow, text)
+    document.documentElement.append(host)
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches)
+      glow.animate({ opacity: [1, 0.6, 1] }, { duration: 2400, iterations: Infinity, easing: 'ease-in-out' })
+    border = globalThis.elainaBorder = { host, text }
+    // The browser needs a first value to fade from.
+    void getComputedStyle(host).opacity
+  }
+  border.text.textContent = label
+  border.host.style.opacity = '1'
+  clearTimeout(border.timer)
+  border.timer = setTimeout(() => {
+    border.host.style.opacity = '0'
+    border.timer = setTimeout(() => border.host.remove(), 300)
+  }, ms)
+}
+
+/** Removes the border, and waits until the page is drawn without it. */
+export async function hideBorder() {
+  const border = globalThis.elainaBorder
+  if (!border?.host.isConnected)
+    return
+  clearTimeout(border.timer)
+  border.host.remove()
+  // A page in the background draws no frame, so the wait also has an end.
+  await Promise.race([
+    new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+    new Promise(resolve => setTimeout(resolve, 200)),
+  ])
 }
 
 export function scrollPage(down) {

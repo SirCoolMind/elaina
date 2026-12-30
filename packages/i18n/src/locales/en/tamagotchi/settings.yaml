@@ -46,6 +46,11 @@ pages:
         description: Elaina takes a picture of the screen or of one app when you ask about it, without a question first. The chat keeps the picture. It goes to your Vision model, or to your chat provider if you have none.
         load-error: Failed to load the screen permission.
         save-error: Failed to update the screen permission.
+      browser-always:
+        title: Always let Elaina use every website
+        description: Elaina opens, reads, and closes browser tabs, clicks, and types without a question for each website. The text of a page that she reads goes to your chat provider. She still asks before she sends, pays, deletes, or downloads. In your own browser, also click the button of her extension one time.
+        load-error: Failed to load the browser permission.
+        save-error: Failed to update the browser permission.
     sections:
       section:
         window-shortcuts:

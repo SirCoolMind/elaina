@@ -16,14 +16,14 @@ import { writeOwnExtension } from './own-browser'
 
 const button = { label: 'Save', kind: 'button', link: null, expands: false, submits: false, secret: false }
 
-function createBrowser(answers: Record<string, unknown> = {}, allow = true, own?: string) {
+function createBrowser(answers: Record<string, unknown> = {}, allow = true, own?: string, trusted = false) {
   const send = vi.fn<BrowserConnections['send']>(async (_, command) => ({
     tabs: [{ id: 7, title: 'Calls', url: 'https://example.com/calls?token=secret' }],
     use: { done: 'Clicked.' },
     ...answers,
   })[command])
   const confirm = vi.fn(async (_message: string, _detail: string, _allow: string) => allow)
-  const browser = new LaptopBrowser({ connections: { browsers: () => ['one'], own: () => own, send }, confirm, startOwn: async () => 'one', extensionFolder: '/home/user/extension' })
+  const browser = new LaptopBrowser({ connections: { browsers: () => ['one'], own: () => own, send }, confirm, askForSite: (message, detail) => confirm(message, detail, 'Allow'), trusted: () => trusted, startOwn: async () => 'one', extensionFolder: '/home/user/extension' })
   const sent = (command: string) => send.mock.calls.filter(call => call[1] === command).map(call => call[2])
   return { browser, confirm, sent }
 }
@@ -120,15 +120,59 @@ describe('shared browser tabs', () => {
   })
 })
 
+describe('the permission for every website', () => {
+  const page = { open: { id: 9, title: 'Example', url: 'https://example.com/a' }, close: { done: 'The tab is closed.' } }
+  const click = { action: 'click', tab: null, control: 1, text: null } as const
+
+  it('opens, clicks, and closes without a question', async () => {
+    const { browser, confirm, sent } = createBrowser({ ...page, describe: { ...button, kind: 'clickable', label: '100 Day 20' } }, false, undefined, true)
+    expect((await browser.open({ address: 'example.com/a', search: null, browser: 'user' })).text).toContain('"tab":"9"')
+    await browser.act(click)
+    expect(await browser.changeTab({ action: 'close', tab: '7' })).toBe('The tab is closed.')
+    expect(confirm).not.toHaveBeenCalled()
+    expect(sent('use')).toHaveLength(1)
+  })
+
+  it('still asks before a control that sends or pays, and before a download', async () => {
+    const { browser, confirm, sent } = createBrowser({ describe: { ...button, label: 'Pay now' }, media: [{ url: 'https://example.com/a.mp3', kind: 'audio', seconds: null, frameId: 0 }] }, false, undefined, true)
+    expect(await browser.act(click)).toContain('did not allow')
+    await browser.read({ view: 'media', tab: null, part: null })
+    expect(await browser.download({ tab: null, number: 1 })).toContain('did not allow')
+    expect(confirm).toHaveBeenCalledTimes(2)
+    expect([...sent('use'), ...sent('download')]).toEqual([])
+  })
+
+  it.each([
+    [{ label: '100 Day 20', kind: 'clickable' }, false],
+    [{ label: '', kind: 'clickable' }, true],
+    [{ label: 'x'.repeat(100), kind: 'clickable' }, true],
+    [{ label: 'Search', submits: true }, true],
+    [{ label: 'Delete account', link: 'https://example.com/delete' }, true],
+  ])('decides whether %o still needs a question', (control, expected) => {
+    expect(needsQuestion({ ...button, ...control }, true)).toBe(expected)
+  })
+
+  it('asks before it closes a tab of the user without this permission', async () => {
+    const { browser, sent } = createBrowser(page, false)
+    expect(await browser.changeTab({ action: 'close', tab: '7' })).toContain('did not allow')
+    expect(sent('close')).toEqual([])
+  })
+
+  it('names the steps when the browser of the user is not connected', async () => {
+    const { browser } = createBrowser(page, true, 'one')
+    await expect(browser.open({ address: 'example.com', search: null, browser: 'user' })).rejects.toThrow('/home/user/extension')
+  })
+})
+
 describe('the browser of the character', () => {
   const opened = { open: { id: 9, title: 'Example', url: 'https://example.com/a?token=secret' } }
 
   it('asks one time for a website, and then lets the character use it', async () => {
     const { browser, confirm, sent } = createBrowser({ ...opened, tabs: [opened.open], describe: { ...button, label: 'Play' } }, true, 'one')
-    const { text } = await browser.open({ address: 'example.com/a', search: null })
+    const { text } = await browser.open({ address: 'example.com/a', search: null, browser: null })
     expect(text).toContain('own-9')
     expect(text).not.toContain('secret')
-    await browser.open({ address: 'https://example.com/b', search: null })
+    await browser.open({ address: 'https://example.com/b', search: null, browser: null })
     await browser.act({ action: 'click', tab: 'own-9', control: 1, text: null })
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(sent('open')).toEqual([{ url: 'https://example.com/a' }, { url: 'https://example.com/b' }])
@@ -136,16 +180,16 @@ describe('the browser of the character', () => {
 
   it('searches without a question', async () => {
     const { browser, confirm, sent } = createBrowser(opened)
-    await browser.open({ address: null, search: 'cats & dogs' })
+    await browser.open({ address: null, search: 'cats & dogs', browser: null })
     expect(confirm).not.toHaveBeenCalled()
     expect(sent('open')).toEqual([{ url: 'https://search.brave.com/search?q=cats+%26+dogs' }])
   })
 
   it('opens nothing without permission, and no address that is not a website', async () => {
     const { browser, sent } = createBrowser(opened, false)
-    expect((await browser.open({ address: 'example.com', search: null })).text).toContain('did not allow')
+    expect((await browser.open({ address: 'example.com', search: null, browser: null })).text).toContain('did not allow')
     for (const address of ['file:///C:/secret.txt', 'brave://settings', 'https://user:pass@example.com', 'javascript:alert(1)'])
-      await expect(browser.open({ address, search: null })).rejects.toThrow('not the address of a website')
+      await expect(browser.open({ address, search: null, browser: null })).rejects.toThrow('not the address of a website')
     expect(sent('open')).toEqual([])
   })
 

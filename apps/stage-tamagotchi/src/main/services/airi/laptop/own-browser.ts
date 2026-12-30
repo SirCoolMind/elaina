@@ -28,7 +28,7 @@ export function findBrave(): string | undefined {
  */
 export async function writeOwnExtension(source: string, target: string, port: number): Promise<void> {
   const [background, page, manifestText] = await Promise.all(['background.js', 'page.js', 'manifest.json'].map(file => readFile(join(source, file), 'utf8')))
-  const manifest = JSON.parse(manifestText) as { background: object } & Record<string, unknown>
+  const { optional_host_permissions: _, ...manifest } = JSON.parse(manifestText) as { background: object } & Record<string, unknown>
   const script = `background-${createHash('sha256').update(background).update(page).digest('hex').slice(0, 12)}.js`
   await rm(target, { recursive: true, force: true })
   await mkdir(target, { recursive: true })

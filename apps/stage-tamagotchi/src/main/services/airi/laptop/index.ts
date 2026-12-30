@@ -13,7 +13,7 @@ import { format } from 'date-fns'
 import { app, BrowserWindow, clipboard, dialog, powerMonitor, shell } from 'electron'
 import { boolean, object, parse } from 'valibot'
 
-import { laptopRunTool, laptopScreenAlwaysGet, laptopScreenAlwaysSet, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
+import { laptopBrowserAlwaysGet, laptopBrowserAlwaysSet, laptopRunTool, laptopScreenAlwaysGet, laptopScreenAlwaysSet, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
 import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
@@ -54,6 +54,21 @@ async function askForScreen(): Promise<'once' | 'always' | 'no'> {
   return (['once', 'always', 'no'] as const)[response] ?? 'no'
 }
 
+/** Asks for one website. The user can also allow all websites, as in the permission settings. */
+async function askForSite(message: string, detail: string): Promise<'once' | 'always' | 'no'> {
+  const { response } = await dialog.showMessageBox({
+    type: 'question',
+    title: 'Elaina',
+    message,
+    detail: `${detail}\n\n"Always allow every website" lets Elaina open, read, and close tabs, click, and type without this question. A page that she reads goes to your chat provider. She still asks before she sends, pays, deletes, or downloads. Turn it off in Settings > System > Permissions.`,
+    buttons: ['Allow this website until you close Elaina', 'Always allow every website', 'Do not allow'],
+    defaultId: 2,
+    cancelId: 2,
+    noLink: true,
+  })
+  return (['once', 'always', 'no'] as const)[response] ?? 'no'
+}
+
 /** Shrinks the picture of a page. Without a usable picture, the text stays. */
 function withSmallPicture({ text, picture }: LaptopToolResult): LaptopToolResult {
   const url = picture && shrinkPicture(picture.url)
@@ -85,7 +100,21 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
   bridge.start(Number(env.BROWSER_BRIDGE_PORT) || BROWSER_BRIDGE_PORT).catch(error => log.withError(error).warn('Cannot listen for the browser extension.'))
   const extensionFolder = join(app.getAppPath(), 'browser-extension')
   const ownBrowser = new OwnBrowser({ bridge, extensionFolder, dataFolder: join(app.getPath('userData'), 'own-browser') })
-  const browser = new LaptopBrowser({ connections: bridge, confirm, startOwn: () => ownBrowser.connect(), extensionFolder })
+  const browserConfig = createConfig('browser', 'permission.json', object({ always: boolean() }), { default: { always: false }, autoHeal: true })
+  browserConfig.setup()
+  const browser = new LaptopBrowser({
+    connections: bridge,
+    confirm,
+    askForSite: async (message, detail) => {
+      const answer = await askForSite(message, detail)
+      if (answer === 'always')
+        browserConfig.update({ always: true })
+      return answer !== 'no'
+    },
+    trusted: () => browserConfig.get()?.always ?? false,
+    startOwn: () => ownBrowser.connect(),
+    extensionFolder,
+  })
   const screenConfig = createConfig('screen', 'permission.json', object({ always: boolean() }), { default: { always: false }, autoHeal: true })
   screenConfig.setup()
   let screenAllowed = false
@@ -144,6 +173,8 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
         return { text: await files.change(parse(laptopTools.manage_files.schema, input)) }
       case 'browser_open':
         return withSmallPicture(await browser.open(parse(laptopTools.browser_open.schema, input), turn))
+      case 'browser_tab':
+        return { text: await browser.changeTab(parse(laptopTools.browser_tab.schema, input)) }
       case 'browser_read':
         return withSmallPicture(await browser.read(parse(laptopTools.browser_read.schema, input), turn))
       case 'browser_act':
@@ -192,6 +223,14 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     screenConfig.update({ always })
     // After the user turns it off, the next picture asks again.
     screenAllowed = false
+    return always
+  })
+  defineInvokeHandler(params.context, laptopBrowserAlwaysGet, () => browserConfig.get()?.always ?? false)
+  defineInvokeHandler(params.context, laptopBrowserAlwaysSet, (always) => {
+    browserConfig.update({ always })
+    // After the user turns it off, each website asks again.
+    if (!always)
+      browser.forgetSites()
     return always
   })
   defineInvokeHandler(params.context, plannerGet, () => planner.items())

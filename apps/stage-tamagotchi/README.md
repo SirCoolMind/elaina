@@ -90,24 +90,29 @@ Elaina uses Brave as her own browser. Ask her to open a website or to search the
 
 - The app starts Brave with the profile `own-browser/profile` in the user data folder. This profile has none of the sign-ins, history, and tabs of the user.
 - The app writes its extension to `own-browser/extension` and loads it at each start. The user installs nothing.
-- AIRI asks before Elaina opens a new website by its address, and the answer counts until the app closes. A web search does not ask.
+- AIRI asks before Elaina opens a new website by its address. The answer counts until the app closes, or for always and every website. A web search does not ask.
   She can also follow a link from a page without a question.
 - Local pages of WSL projects also open in this browser. Without Brave, they open in the default browser of Windows.
 - To erase this browser, close it and delete the folder `own-browser`.
 
-### Share a tab of another browser
+### Let Elaina use another browser
 
-Elaina can read, click, and type in a tab of Opera, Chrome, Edge, or another Chromium browser, and save audio and video from it.
+Elaina can use the tabs of Opera, Chrome, Edge, or another Chromium browser. She opens, reads, switches, and closes tabs, clicks, types, and saves audio and video.
 
 1. Open the extensions page of the browser, for example `opera://extensions` or `chrome://extensions`.
 2. Turn on **Developer mode**, select **Load unpacked**, and choose the folder `apps/stage-tamagotchi/browser-extension`.
-3. Open the tab, and click **Elaina: share this tab** in the toolbar. The button shows `ON`. Click it again to stop.
+3. Click the Elaina button in the toolbar, and allow all websites. The browser asks one time. The button shows `ON`. Click it again to stop.
 
-- This extension has no access to a website until the user clicks the button. The access ends when the tab goes to another website.
+- If you refuse all websites, the click shares only the tab in front. That access ends when the tab goes to another website.
+- An orange border shows the page that Elaina reads or uses. It ends 8 seconds after her last step. The pictures that she takes do not have it.
+- AIRI asks before the first click or text on a website. Choose **Always allow every website** to stop these questions, also in her own browser.
+  Settings > System > Permissions has the same switch.
+- AIRI always asks before a control that can send, pay, or delete, before a control without a clear label, and before a download.
+  The label of a control decides this, and a website can write a wrong label.
+- With this access, Elaina can read each open website, also one with your sign-in. The text goes to the chat provider.
 - The extension connects only to `127.0.0.1:6148`. The app accepts only the ID of this extension, which the `key` in the manifest sets.
-- AIRI asks before the first click or text on a website. It asks again for each control that is not clearly harmless, and for each download.
-  The label of a control decides this, and a website can write a wrong label. Share only tabs of websites that you trust.
-- The picture of a page shows only the visible part. For a shared tab, that tab must be in front. After an update of the extension, reload it on the extensions page.
+- Elaina also finds controls that a website builds from plain elements, if they show the hand cursor. She does not see a control without that sign.
+- The picture of a page shows only the visible part. In your browser, that tab must be in front. After an update of the extension, reload it on the extensions page.
 - Elaina cannot fill a field for a password, a card, a code, or a file.
 - The chat provider gets the text of a page. It does not get the part of an address after the path, because that part can hold a sign-in token.
 - A live or protected stream has no file, so Elaina cannot save it. Frames of other websites inside a page are not visible to her.
