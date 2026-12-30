@@ -1,7 +1,9 @@
-# Local Whisper Turbo for Elaina: requirements
+# Local speech server for Elaina: requirements
 
 Elaina can listen through a speech-to-text server on this laptop. The server must follow the rules below.
 Elaina needs no code change. She already has a provider for servers that follow the OpenAI format.
+
+Two engines are tested: TinyASR and Whisper Turbo. The local server GlobalSTT has both at the same address, and TinyASR is its default.
 
 ## Short version
 
@@ -39,12 +41,29 @@ She also sends the header `Authorization: Bearer <API key>`. A local server can 
    - Send `Access-Control-Allow-Headers: content-type, authorization`.
 6. Keep the model loaded between requests. A load for each sentence makes every answer slow.
 7. Return an error status, for example 400 or 500, when it fails. Do not return an empty `text`.
+8. For silence or noise, return status 200 with an empty `text`. For `verbose_json`, return an empty `segments` list too.
 
 Elaina finds the start and the end of your speech herself. The server needs no streaming and no microphone access.
 
 With `Access-Control-Allow-Origin: *`, a website in your browser can also call the server while it runs. The server has no private data, so the risk is low.
 
-## Laptop requirements
+## TinyASR and Whisper
+
+| | TinyASR | Whisper Turbo |
+| --- | --- | --- |
+| Best for | Malay, and Malay mixed with English | English, and languages that TinyASR does not have |
+| Languages that it detects | English, Malay, Korean | About 100 |
+| Languages only on request | Indonesian, Spanish, Italian, Portuguese | None |
+| Audio | WAV only | WAV |
+
+Elaina always sends WAV, so both engines can read her recordings.
+
+Two settings in **Settings → Modules → Hearing** need care with TinyASR:
+
+- **Languages you speak:** name all of them, for example `Malay, English, Korean`. With only `English`, the server reads Malay as English and returns nonsense or no text. A language that TinyASR does not have gives status 400.
+- **Confidence Threshold:** keep it disabled, or use `-1.5` or lower. In a test with 26 casual recordings, `-1` removed two good sentences, and `-1.5` removed none.
+
+## Laptop requirements for Whisper
 
 | Item | Need | This laptop |
 | --- | --- | --- |
@@ -55,7 +74,7 @@ With `Access-Control-Allow-Origin: *`, a website in your browser can also call t
 Her voice (Kokoro), her 3D body, and LM Studio use the same graphics memory. The small model leaves more room for them.
 Whisper Turbo understands English and Malay.
 
-## Recommended server: whisper.cpp
+## Whisper server: whisper.cpp
 
 `whisper-server` from [whisper.cpp](https://github.com/ggml-org/whisper.cpp) meets each rule above, when the address is set as below. It needs no Python and no Docker.
 
@@ -87,7 +106,7 @@ The answer must contain your words in `text`.
 2. Set the API key to any text, for example `local`. The field cannot be empty.
 3. Set the base URL to `http://127.0.0.1:8178/v1/`. Keep the last `/`.
 4. Open **Settings → Modules → Hearing** and select **OpenAI Compatible**.
-5. Set the model to `whisper-large-v3-turbo`. whisper.cpp ignores the name, but the field cannot be empty.
+5. Set the model to `tinyasr` or `whisper-large-v3-turbo`. Both servers ignore the name, but the field cannot be empty.
 6. Turn on the microphone and select the input mode **Always on**.
 
 The server must run each time you want to talk to her.
