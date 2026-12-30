@@ -12,6 +12,7 @@ import type { PresenceBubblePalette, PresenceBubbleState } from '@proj-airi/stag
 import type { TresContext } from '@tresjs/core'
 import type { DirectionalLight, SphericalHarmonics3, Texture, WebGLRenderer, WebGLRenderTarget } from 'three'
 
+import type { MirrorPose } from '../composables/vrm/body-motion/mirror'
 import type { VrmInteractionTarget } from '../composables/vrm/interaction'
 import type { SceneBootstrap, ScenePhase, Vec3 } from '../stores/model-store'
 import type { VrmLifecycleReason } from '../trace'
@@ -75,6 +76,8 @@ const props = withDefaults(defineProps<{
   /** Whether she waits for the answer of the model. */
   thinking?: boolean
   cursorPosition?: { x: number, y: number }
+  /** Gives the pose of the person in front of the camera. She mirrors it. */
+  mirrorPose?: () => MirrorPose | undefined
   /**
    * Scene painted behind the model, inside this canvas rather than under it, so one
    * readback answers for the whole stage.
@@ -1127,6 +1130,7 @@ defineExpose({
         :silent-speech-active="props.silentSpeechActive"
         :thinking="props.thinking"
         :cursor-position="props.cursorPosition"
+        :mirror-pose="props.mirrorPose"
         :last-committed-model-id="lastCommittedModelId"
         :model-id="requestedModelIdentity?.modelId ?? props.modelId"
         :model-src="requestedModelIdentity?.modelSrc"

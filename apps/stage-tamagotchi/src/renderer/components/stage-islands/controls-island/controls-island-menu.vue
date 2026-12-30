@@ -24,6 +24,7 @@ import {
 import { characterViewRequested, getModelSettingsRuntimeContext } from '../../../../shared/model-settings-runtime'
 import { createPlaybackSpeakingReader } from '../../../composables/playback-speaking-reader'
 import { useControlsIslandStore } from '../../../stores/controls-island'
+import { useWebcamMirrorStore } from '../../../stores/webcam-mirror'
 
 const props = defineProps<{
   /** The menu opens beside the Island, away from the screen corner that the Island docks to. */
@@ -101,6 +102,9 @@ const views: { id: CharacterView, labelKey: string }[] = [
 function showView(view: CharacterView) {
   getModelSettingsRuntimeContext().emit(characterViewRequested, { view }).catch(error => console.error('Failed to change the view of the character:', error))
 }
+
+// The main window owns the camera. It turns the switch off again when the camera does not work.
+const { enabled: webcamMirror } = storeToRefs(useWebcamMirrorStore())
 
 // Muting also publishes a stop request, so it clears the queued and the playing speech on its way.
 // The main window plays the speech, so this window asks it whether the character speaks.
@@ -267,6 +271,13 @@ useBackdropSurface(() => characterSurfaceAnchor.value?.closest<HTMLElement>('[ro
     </MenuSwitchItem>
     <MenuSwitchItem v-model="characterVoice" data-testid="controls-island-character-voice">
       {{ t('tamagotchi.stage.controls-island.character-voice') }}
+    </MenuSwitchItem>
+    <MenuSwitchItem
+      v-if="stageModelRenderer === 'vrm' && characterVisible"
+      v-model="webcamMirror"
+      data-testid="controls-island-webcam-mirror-switch"
+    >
+      {{ t('tamagotchi.stage.controls-island.webcam-mirror.title') }}
     </MenuSwitchItem>
     <MenuItem data-testid="controls-island-hearing-controls" @select="emit('action', 'open-hearing')">
       {{ t('tamagotchi.stage.controls-island.microphone-settings') }}

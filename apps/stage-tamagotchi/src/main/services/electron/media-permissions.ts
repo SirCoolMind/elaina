@@ -43,6 +43,22 @@ function isAudioMediaPermission(permission: ElectronPermission, details?: Electr
 }
 
 /**
+ * Checks whether the main window asks for a camera, and for a camera only.
+ *
+ * The character mirrors the user there. No other window needs a camera, so the other windows cannot get one. The main
+ * window is the only page of the app without a route.
+ */
+function isStageCameraPermission(webContents: LocalAppWebContents | null, permission: ElectronPermission, details?: ElectronPermissionDetails): boolean {
+  if (permission !== 'media' || !details?.isMainFrame)
+    return false
+  const isCamera = 'mediaTypes' in details
+    ? details.mediaTypes?.length === 1 && details.mediaTypes[0] === 'video'
+    : 'mediaType' in details && details.mediaType === 'video'
+  const page = webContents?.getURL()
+  return isCamera && !!page && isLocalAppURL(page) && ['', '#/'].includes(new URL(page).hash)
+}
+
+/**
  * Checks whether Electron described a desktop capture operation of any kind.
  *
  * Electron routes desktop capture through the `media` permission and only appends `audio` or `video` to
@@ -145,6 +161,7 @@ export function shouldGrantAudioCapturePermission(
  * - All explicit frame, security, and embedding origins must identify local AIRI pages
  * - Electron reports desktop capture through the `media` permission instead of `display-capture`
  * - Desktop capture is only ever requested by AIRI's own selected-source flow
+ * - Only the main window can use a camera, for the mirror mode of the character
  *
  * Returns:
  * - Whether the requested permission is allowlisted, locally owned, and authorized for desktop capture
@@ -158,6 +175,9 @@ export function shouldGrantElectronPermission(
 ): boolean {
   if (shouldGrantAudioCapturePermission(webContents, permission, requestingOrigin, details))
     return true
+
+  if (isStageCameraPermission(webContents, permission, details))
+    return shouldGrantLocalAppPermission(webContents, requestingOrigin, details)
 
   // Desktop capture arrives as a `media` operation, so it has to be resolved back to the reviewed
   // `display-capture` entry before the allowlist is consulted. Camera and microphone operations keep

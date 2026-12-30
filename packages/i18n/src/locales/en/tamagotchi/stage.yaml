@@ -63,6 +63,13 @@ docs:
     bust: Bust
     hair: Hair
   'character-voice': Character voice
+  'webcam-mirror':
+    title: Mirror me (webcam)
+    'turn-off': Turn off the camera
+    'no-camera': No camera found. Connect one, then turn on Mirror me again.
+    blocked: The camera is blocked. Allow desktop apps to use the camera in the privacy settings of Windows.
+    busy: Another app uses the camera. Close that app, then turn on Mirror me again.
+    failed: 'The mirror stopped: {reason}'
   'microphone-settings': Microphone settings…
   'keep-on-top': Keep on top
   'settings': Settings…

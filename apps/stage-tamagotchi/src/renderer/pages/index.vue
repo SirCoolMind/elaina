@@ -49,6 +49,7 @@ import { provideFullscreenLayout } from '../composables/use-fullscreen-layout'
 import { usePushToTalkShortcut } from '../composables/use-push-to-talk-shortcut'
 import { useScreenAmbientLight } from '../composables/use-screen-ambient-light'
 import { stageOpaqueAttribute } from '../composables/use-stage-painted-mask'
+import { useWebcamMirror } from '../composables/use-webcam-mirror'
 import { useControlsIslandStore } from '../stores/controls-island'
 import { useFullscreenStore } from '../stores/fullscreen'
 import { useStageWindowLifecycleStore } from '../stores/stage-window-lifecycle'
@@ -720,6 +721,11 @@ onMounted(() => {
     openOnboarding()
 })
 
+const webcamMirror = useWebcamMirror({
+  available: () => stageModelRenderer.value === 'vrm' && characterVisible.value && !stagePaused.value,
+  onError: message => toast.error(message),
+})
+
 const cursorPosition = computed(() => ({
   x: relativeMouseX.value,
   y: relativeMouseY.value,
@@ -773,6 +779,7 @@ const cursorPosition = computed(() => ({
           v-model:state="componentStateStage"
           class="h-full w-full flex-1"
           :cursor-position="cursorPosition"
+          :mirror-pose="webcamMirror.pose"
           :paused="stagePaused"
           @error="handleStageRenderError"
           @reset="handleStageReset"

@@ -12,11 +12,23 @@ import type {
 
 import type { MocapBackend, MocapConfig, MocapJob, PerceptionPartial, VisionTaskModule, VisionTaskWasmFileset } from '../types'
 
+import { errorMessageFrom } from '@moeru/std'
 import { Semaphore } from 'es-toolkit'
 
-import { visionTaskAssets, visionTaskWasmRoot } from '../../tasks/tasks'
+import { visionTaskAssets, visionTaskWasmModule, visionTaskWasmRoot } from '../../tasks/tasks'
 
-export function createMediaPipeBackend(): MocapBackend {
+export interface MediaPipeBackendOptions {
+  /** Uses the loader for module workers. The default loader adds a script to the page. */
+  moduleWorker?: boolean
+  /**
+   * Runs the models on the graphics card. The processor does the work when the graphics card cannot.
+   *
+   * @default false
+   */
+  preferGpu?: boolean
+}
+
+export function createMediaPipeBackend(options: MediaPipeBackendOptions = {}): MocapBackend {
   const semaphore = new Semaphore(1)
   let busy = false
   let config: MocapConfig | undefined
@@ -27,6 +39,33 @@ export function createMediaPipeBackend(): MocapBackend {
   let handLandmarker: HandLandmarker | undefined
   let faceLandmarker: FaceLandmarker | undefined
 
+  // NOTICE:
+  // Each landmarker takes the global `ModuleFactory` of the WASM loader and removes it.
+  // `@mediapipe/tasks-vision` imports the loader again for the next landmarker, but a module runs only once, so the
+  // second landmarker fails with "ModuleFactory not set.".
+  // Source: `Xh` and `Uh` in `vision_bundle.mjs` of @mediapipe/tasks-vision 1.5.0.
+  // Remove when one module worker can create two landmarkers without this.
+  async function restoreModuleFactory() {
+    if (!options.moduleWorker)
+      return
+    const loader = await import(/* @vite-ignore */ visionTaskWasmModule.wasmLoaderPath)
+    Object.assign(globalThis, { ModuleFactory: loader.default })
+  }
+
+  async function createLandmarker<T>(create: (delegate: 'CPU' | 'GPU') => Promise<T>) {
+    await restoreModuleFactory()
+    if (!options.preferGpu)
+      return await create('CPU')
+    try {
+      return await create('GPU')
+    }
+    catch (error) {
+      console.warn('Motion capture runs on the processor because the graphics card failed:', errorMessageFrom(error))
+      await restoreModuleFactory()
+      return await create('CPU')
+    }
+  }
+
   async function init(nextConfig: MocapConfig) {
     config = nextConfig
 
@@ -35,7 +74,7 @@ export function createMediaPipeBackend(): MocapBackend {
 
     if (!vision) {
       const { FilesetResolver } = tasksVision
-      vision = await FilesetResolver.forVisionTasks(visionTaskWasmRoot)
+      vision = options.moduleWorker ? visionTaskWasmModule : await FilesetResolver.forVisionTasks(visionTaskWasmRoot)
     }
   }
 
@@ -48,11 +87,11 @@ export function createMediaPipeBackend(): MocapBackend {
       return poseLandmarker
 
     const { PoseLandmarker } = tasksVision!
-    poseLandmarker = await PoseLandmarker.createFromOptions(vision!, {
-      baseOptions: { modelAssetPath: visionTaskAssets.pose },
+    poseLandmarker = await createLandmarker(delegate => PoseLandmarker.createFromOptions(vision!, {
+      baseOptions: { modelAssetPath: visionTaskAssets.pose, delegate },
       runningMode: 'VIDEO',
       numPoses: 1,
-    })
+    }))
 
     return poseLandmarker
   }
@@ -62,11 +101,11 @@ export function createMediaPipeBackend(): MocapBackend {
       return handLandmarker
 
     const { HandLandmarker } = tasksVision!
-    handLandmarker = await HandLandmarker.createFromOptions(vision!, {
-      baseOptions: { modelAssetPath: visionTaskAssets.hands },
+    handLandmarker = await createLandmarker(delegate => HandLandmarker.createFromOptions(vision!, {
+      baseOptions: { modelAssetPath: visionTaskAssets.hands, delegate },
       runningMode: 'VIDEO',
       numHands: 2,
-    })
+    }))
 
     return handLandmarker
   }
@@ -76,11 +115,13 @@ export function createMediaPipeBackend(): MocapBackend {
       return faceLandmarker
 
     const { FaceLandmarker } = tasksVision!
-    faceLandmarker = await FaceLandmarker.createFromOptions(vision!, {
-      baseOptions: { modelAssetPath: visionTaskAssets.face },
+    faceLandmarker = await createLandmarker(delegate => FaceLandmarker.createFromOptions(vision!, {
+      baseOptions: { modelAssetPath: visionTaskAssets.face, delegate },
       runningMode: 'VIDEO',
       numFaces: 1,
-    })
+      outputFaceBlendshapes: true,
+      outputFacialTransformationMatrixes: true,
+    }))
 
     return faceLandmarker
   }
@@ -127,6 +168,7 @@ export function createMediaPipeBackend(): MocapBackend {
             return {
               handedness: handed,
               landmarks2d: lm,
+              worldLandmarks: res.worldLandmarks?.[i],
               score,
             }
           })
@@ -138,6 +180,8 @@ export function createMediaPipeBackend(): MocapBackend {
           partial.face = {
             hasFace: firstFace.length > 0,
             landmarks2d: firstFace,
+            blendshapes: Object.fromEntries((res.faceBlendshapes?.[0]?.categories ?? []).map(({ categoryName, score }) => [categoryName, score])),
+            transform: res.facialTransformationMatrixes?.[0]?.data,
           }
         }
       }

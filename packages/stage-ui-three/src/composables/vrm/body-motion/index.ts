@@ -3,14 +3,17 @@ import type { VRMHumanBoneName } from '@pixiv/three-vrm-core'
 import type { Object3D, Vector3 } from 'three'
 
 import type { ArmPose, BodySide } from './arm-pose'
+import type { MirrorPose } from './mirror'
 import type { BodyAim, BodyOffsets, MotionDefinition, MotionFrame, VrmBodyMotionName } from './motions'
 
 import { Euler, Quaternion } from 'three'
 
 import { FINGER_CURLS, FINGER_SPREADS, FINGERS, solveArmPose } from './arm-pose'
+import { MirrorFollow } from './mirror'
 import { IDLE_FIDGETS, REST_POSES, TALK_GESTURES, THINK_POSES, VRM_BODY_MOTIONS } from './motions'
 
 export { aimToward, cursorPointInScene, CursorWatch, reachInView } from './cursor-watch'
+export type { MirrorPose } from './mirror'
 export { findVrmBodyMotion, VRM_BODY_MOTIONS } from './motions'
 export type { VrmBodyMotionName } from './motions'
 export { SilentMouth } from './silent-mouth'
@@ -22,6 +25,8 @@ export interface BodyMotionState {
   thinking: boolean
   /** The thing that she watches. `weight` is the part of her attention that it has, from 0 to 1. */
   watch?: { aim: BodyAim, weight: number }
+  /** The pose of the person in front of the camera, while she mirrors the person. */
+  mirror?: MirrorPose
 }
 
 interface ArmChannel {
@@ -39,6 +44,8 @@ const MAX_FRAME_SECONDS = 0.1
 const SPRING_STEP_SECONDS = 1 / 120
 const AIM_FOLLOW_PER_SECOND = 9
 const FINGER_BEND_RADIANS = 1.45
+/** Degrees of the eye offset for one radian. Most models turn the eyes by a small part of the offset. */
+const MIRROR_EYE_DEGREES = 90
 const OFFSET_KEYS = ['spineX', 'spineY', 'spineZ', 'headX', 'headY', 'headZ', 'shoulders', 'weight', 'crouch', 'lift', 'eyeX', 'eyeY', 'eyelids'] as const satisfies readonly (keyof BodyOffsets)[]
 
 const euler = new Euler()
@@ -86,6 +93,7 @@ export class VrmBodyMotion {
   private energy = 0
   /** The direction of the watched thing. It follows a fast cursor softly, so a pointing arm does not shake. */
   private readonly aim: BodyAim = { turn: 0, nod: 0 }
+  private readonly mirror = new MirrorFollow()
 
   /** The pose of the idle animation. The mixer writes only changed values, so each frame starts from this pose. */
   private readonly basePose: { node: Object3D, quaternion: Quaternion }[] = []
@@ -155,6 +163,11 @@ export class VrmBodyMotion {
     return Math.min(1, Math.max(0, this.offsets.eyelids))
   }
 
+  /** The face of the mirrored person, and how much she copies it from 0 to 1. */
+  get mirroredFace() {
+    return { ...this.mirror.pose.face, weight: this.mirror.weight }
+  }
+
   /** Plays a motion at the time of the last rendered frame. A motion that plays already continues. */
   play(name: VrmBodyMotionName) {
     if (this.oneShot?.name === name && this.seconds - this.oneShot.startedAt < this.oneShot.duration * 0.6)
@@ -185,6 +198,7 @@ export class VrmBodyMotion {
 
     const delta = Math.min(MAX_FRAME_SECONDS, Math.max(0, deltaSeconds))
     this.seconds += delta
+    this.mirror.update(delta, state.mirror)
     const started = this.selectMotion(state)
 
     if (state.watch) {
@@ -220,7 +234,7 @@ export class VrmBodyMotion {
   }
 
   /** Chooses the pose. Returns a motion that she starts by herself. */
-  private selectMotion({ talking, thinking, watch }: BodyMotionState): VrmBodyMotionName | undefined {
+  private selectMotion({ talking, thinking, watch, mirror }: BodyMotionState): VrmBodyMotionName | undefined {
     const mode = talking ? 'talk' : thinking ? 'think' : 'rest'
     if (mode !== this.mode) {
       this.mode = mode
@@ -236,7 +250,7 @@ export class VrmBodyMotion {
       this.nextChangeAt = 0
     }
 
-    if (mode === 'rest' && !watch && this.seconds >= this.nextFidgetAt) {
+    if (mode === 'rest' && !watch && !mirror && this.seconds >= this.nextFidgetAt) {
       const fidget = IDLE_FIDGETS[Math.floor(Math.random() * IDLE_FIDGETS.length)]
       this.play(fidget)
       return fidget
@@ -275,7 +289,9 @@ export class VrmBodyMotion {
     }
     // A named motion and the thinking pose bring their own head pose, so only a part of the tilt stays.
     const watched = watch?.weight ?? 0
-    const free = (this.motion.name ? 0.25 : 1) * (1 - watched * 0.7)
+    const mirrored = this.mirror.weight
+    const { head, body, gaze } = this.mirror.pose
+    const free = (this.motion.name ? 0.25 : 1) * (1 - watched * 0.7) * (1 - mirrored)
     const breath = Math.sin(t * 1.75)
     const speech = this.energy
     const look = this.vrm.lookAt
@@ -297,12 +313,22 @@ export class VrmBodyMotion {
       weight: Math.sin(t * 0.83) * 0.03 + attention.tilt * 0.12 * free,
       crouch: 0.03 + breath * 0.008,
       lift: 0,
-      eyeX: Math.sin(Math.floor(t * 0.9) * 12.9898) * 8 * (1 - watched),
-      eyeY: Math.sin(Math.floor(t * 0.9) * 78.233) * 14 * (1 - watched),
+      eyeX: Math.sin(Math.floor(t * 0.9) * 12.9898) * 8 * (1 - watched) * (1 - mirrored),
+      eyeY: Math.sin(Math.floor(t * 0.9) * 78.233) * 14 * (1 - watched) * (1 - mirrored),
       eyelids: 0,
     }
     for (const key of OFFSET_KEYS)
-      target[key] += pose.body?.[key] ?? 0
+      target[key] += (pose.body?.[key] ?? 0) * (1 - mirrored)
+
+    // The neck sits on the turned chest, so the head adds only the rest of its turn.
+    target.spineY += body.turn * mirrored
+    target.spineZ += body.tilt * mirrored
+    target.weight += body.sway * mirrored
+    target.headX += head.nod * mirrored
+    target.headY += (head.turn - body.turn) * mirrored
+    target.headZ += (head.tilt - body.tilt) * mirrored
+    target.eyeX += gaze.nod * MIRROR_EYE_DEGREES * mirrored
+    target.eyeY += gaze.turn * MIRROR_EYE_DEGREES * mirrored
 
     for (const key of OFFSET_KEYS) {
       // Jumps and eyes must follow at once. The rest moves like a soft body with a small overshoot.
@@ -360,6 +386,14 @@ export class VrmBodyMotion {
         bone.node.quaternion.copy(rotation.copy(bone.from).slerp(bone.node.quaternion, progress))
       bone.shown.copy(bone.node.quaternion)
     }
+
+    // `shown` keeps her own pose. She goes back to it when the camera loses the arm.
+    const mirrored = this.mirror.arm(side)
+    if (!mirrored)
+      return
+    this.writeArmPose(side, arm, mirrored.pose)
+    for (const bone of arm.bones)
+      bone.node.quaternion.copy(rotation.copy(bone.shown).slerp(bone.node.quaternion, mirrored.weight))
   }
 
   private writeArmPose(side: BodySide, arm: ArmChannel, pose: ArmPose) {

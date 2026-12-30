@@ -2,6 +2,7 @@
 import type { CaptionChannelEvent, PresenceBubbleState } from '@proj-airi/stage-shared'
 import type { VrmInteractionTarget } from '@proj-airi/stage-ui-three'
 import type { VrmBodyMotionName } from '@proj-airi/stage-ui-three/body-motions'
+import type { MirrorPose } from '@proj-airi/stage-ui-three/mirror'
 
 import type { EmotionPayload } from '../../constants/emotions'
 
@@ -57,6 +58,8 @@ import { useVoiceStore } from '../../stores/voice'
 
 const props = withDefaults(defineProps<{
   cursorPosition?: { x: number, y: number }
+  /** Gives the pose of the person in front of the camera. A VRM character mirrors it. */
+  mirrorPose?: () => MirrorPose | undefined
   enableOrbitControls?: boolean
   paused?: boolean
   /**
@@ -743,6 +746,7 @@ defineExpose({
         :enable-orbit-controls="props.enableOrbitControls"
         :audio-context="audioContext"
         :connect-speech="connectSpeech"
+        :mirror-pose="props.mirrorPose"
         :speech-active="nowSpeaking"
         :silent-speech-active="silentSpeech.speaking.value"
         :thinking="chatSending"

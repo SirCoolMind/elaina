@@ -16,9 +16,11 @@
   },
   "exports": {
     ".": "./src/index.ts",
+    "./mirror": "./src/mirror/index.ts",
     "./types": "./src/types.ts"
   },
   "scripts": {
+    "test:run": "vitest run",
     "typecheck": "tsc --noEmit",
     "postinstall": "tsx ./tasks/prepare-tasks.ts"
   },
@@ -26,12 +28,14 @@
     "@mediapipe/tasks-vision": "catalog:",
     "@moeru/std": "catalog:",
     "@pixiv/three-vrm": "catalog:",
+    "@proj-airi/stage-ui-three": "workspace:*",
     "es-toolkit": "catalog:",
     "three": "catalog:"
   },
   "devDependencies": {
     "@types/three": "catalog:",
     "ofetch": "catalog:",
-    "tsx": "catalog:"
+    "tsx": "catalog:",
+    "vitest": "catalog:vitest"
   }
 }

@@ -23,6 +23,7 @@ import {
   electronStartDraggingWindow,
   electronWindowSetAlwaysOnTop,
 } from '../../../../shared/eventa'
+import { useWebcamMirrorStore } from '../../../stores/webcam-mirror'
 import { isControlsIslandConcealed } from './controls-island-visibility'
 import { useControlsIslandPlacement } from './use-controls-island-placement'
 
@@ -52,6 +53,7 @@ const settingsStore = useSettings()
 const context = useElectronEventaContext()
 const { listening } = storeToRefs(settingsAudioDeviceStore)
 const { alwaysOnTop, controlsIslandIconSize } = storeToRefs(settingsStore)
+const { enabled: webcamMirrorEnabled } = storeToRefs(useWebcamMirrorStore())
 const setAlwaysOnTop = useElectronEventaInvoke(electronWindowSetAlwaysOnTop)
 
 const islandElement = useTemplateRef<HTMLElement>('island')
@@ -296,6 +298,17 @@ const startDraggingWindow = linuxWindow ? undefined : defineInvoke(context.value
           <IndicatorMicVolume v-if="listening" color-class="" :class="iconClass" />
           <span v-else :class="['i-mingcute:mic-off-line', iconClass]" />
         </Transition>
+      </DockButton>
+
+      <!-- The button shows only while the camera is on, so the user always sees that and can turn it off with one click. -->
+      <DockButton
+        v-if="webcamMirrorEnabled"
+        data-testid="controls-island-webcam-mirror"
+        :label="t('tamagotchi.stage.controls-island.webcam-mirror.turn-off')"
+        pressed
+        @click="webcamMirrorEnabled = false"
+      >
+        <span :class="['i-mingcute:computer-camera-line', iconClass]" />
       </DockButton>
 
       <ControlsIslandChatButton :icon-class="iconClass" />

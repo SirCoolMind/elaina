@@ -112,6 +112,7 @@
     "@proj-airi/input-gamepad-vueuse": "workspace:^",
     "@proj-airi/lobe-icons": "catalog:",
     "@proj-airi/model-driver-lipsync": "workspace:^",
+    "@proj-airi/model-driver-mediapipe": "workspace:^",
     "@proj-airi/pipelines-audio": "workspace:^",
     "@proj-airi/plugin-sdk": "workspace:^",
     "@proj-airi/plugin-sdk-tamagotchi": "workspace:^",

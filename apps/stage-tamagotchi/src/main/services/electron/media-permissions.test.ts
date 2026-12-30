@@ -298,14 +298,31 @@ describe('media permissions', () => {
     )).toBe(false)
   })
 
-  it('keeps camera requests denied now that screen capture shares the media permission', () => {
-    expect(shouldGrantElectronPermission(
-      localWebContents,
+  describe('camera', () => {
+    const requestCamera = (page: string, details: Partial<MediaAccessPermissionRequest> = {}) => shouldGrantElectronPermission(
+      { getURL: () => page },
       'media',
       undefined,
-      createMediaRequestDetails({ mediaTypes: ['video'], securityOrigin: 'file:///app/index.html' }),
+      createMediaRequestDetails({ mediaTypes: ['video'], securityOrigin: 'file:///app/index.html', ...details }),
       () => true,
-    )).toBe(false)
+    )
+
+    it('allows the main window, where the character mirrors the user', () => {
+      expect(requestCamera('file:///app/index.html')).toBe(true)
+      expect(requestCamera('file:///app/index.html?synced-leader=true#/')).toBe(true)
+    })
+
+    it('denies other windows, frames, and sites', () => {
+      expect(requestCamera('file:///app/index.html#/chat')).toBe(false)
+      expect(requestCamera('file:///app/index.html#/settings')).toBe(false)
+      expect(requestCamera('file:///app/index.html#/', { isMainFrame: false })).toBe(false)
+      expect(requestCamera('https://example.com/')).toBe(false)
+      expect(requestCamera('file:///app/index.html#/', { securityOrigin: 'https://example.com' })).toBe(false)
+    })
+
+    it('denies a camera together with a microphone', () => {
+      expect(requestCamera('file:///app/index.html#/', { mediaTypes: ['audio', 'video'] })).toBe(false)
+    })
   })
 
   /** @example Local AIRI pages retain sanitized clipboard writes used by chat copy actions. */

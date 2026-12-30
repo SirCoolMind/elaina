@@ -4,7 +4,7 @@ Scope: `packages/model-driver-mediapipe/**`
 
 ## Intent
 
-This package is an experimental single-person mocap pipeline for stage-web devtools.
+This package is a single-person mocap pipeline for the stage-web devtools and for the webcam mirror of stage-tamagotchi.
 
 `camera frame` → `@mediapipe/tasks-vision` → `PerceptionState` → `overlay`
 
@@ -25,6 +25,8 @@ This package is an experimental single-person mocap pipeline for stage-web devto
 - `src/types.ts`: middle-layer contract (`PerceptionState`, config types)
 - `src/engine.ts`: scheduling + dropped-frame policy + partial merge (FP)
 - `src/backends/mediapipe.ts`: MediaPipe Tasks Vision adapter (sync `detectForVideo`)
+- `src/worker/`: the same backend in a module worker
+- `src/mirror/index.ts`: `PerceptionState` to the mirrored pose of the character. It has no DOM and no MediaPipe import.
 - `src/overlay.ts`: debug overlay renderer (points + connectors)
 - `references/tasks-vision-api.md`: minimal upstream API notes
 

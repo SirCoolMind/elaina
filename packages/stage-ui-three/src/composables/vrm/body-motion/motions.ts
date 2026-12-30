@@ -67,7 +67,7 @@ const handLowFront: ArmPose = { hand: [-0.04, -0.64, 0.54], elbow: [1, 0, -0.5],
 const foldedAtChest = { left: { ...handAtChest, hand: [-0.04, -0.44, 0.44] }, right: { ...handAtChest, hand: [-0.02, -0.36, 0.64] } } satisfies MotionFrame
 const foldedLow = { left: { ...handLowFront, hand: [-0.04, -0.64, 0.5] }, right: { ...handLowFront, hand: [-0.02, -0.58, 0.68] } } satisfies MotionFrame
 const handOnHip: ArmPose = { hand: [0.12, -0.72, 0.06], elbow: [1, 0, -0.7], fingers: [-0.75, -0.5, 0.45], palm: [-0.5, -0.6, -0.4], shape: 'fist' }
-const handAtSide: ArmPose = { hand: [0.44, -0.84, 0.12], elbow: [0.5, 0, -1], fingers: [0.45, -0.85, 0.25], palm: [-1, 0, 0], shape: 'relaxed' }
+export const handAtSide: ArmPose = { hand: [0.44, -0.84, 0.12], elbow: [0.5, 0, -1], fingers: [0.45, -0.85, 0.25], palm: [-1, 0, 0], shape: 'relaxed' }
 
 const FULL_REACH = 0.82
 

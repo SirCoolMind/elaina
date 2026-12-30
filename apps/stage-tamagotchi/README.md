@@ -160,6 +160,21 @@ A key with limited access needs `text_to_speech` to speak and `speech_to_text` t
 Without `voices_read`, the voice list shows only the standard voices of ElevenLabs.
 Then select ElevenLabs in **Settings → Modules → Speech** or **Settings → Modules → Hearing**.
 
+## Mirror the webcam
+
+Elaina can copy the person in front of the webcam: head, eyes, mouth, smile, surprise, shoulders, arms, and hands.
+
+1. Open the menu of the controls island, and turn on "Mirror me (webcam)".
+2. Look straight ahead for the first second. She takes this direction as the front.
+3. To stop, press the camera button in the controls island.
+
+- The switch is off after each start of the app, so the camera never turns on by itself.
+- The camera is on only while a VRM character is in view. It stops when you hide the character.
+- The pictures stay on this computer. The app does not store or send them, and the brain does not see them.
+- Only the main window can use the camera. Other windows and web pages cannot.
+- When nobody is in front of the camera, she moves by herself again.
+- She does not copy the legs.
+
 ## Hide the character
 
 To use the chat and the voice without a character, turn off **Show character** in the menu of the Controls Island.

@@ -16,12 +16,18 @@ export interface PoseState {
 export interface HandState {
   handedness: 'Left' | 'Right'
   landmarks2d: Landmark2D[]
+  /** The hand in meters, from its own center. */
+  worldLandmarks?: Landmark3D[]
   score?: number
 }
 
 export interface FaceState {
   hasFace?: boolean
   landmarks2d?: Landmark2D[]
+  /** The strength of each face movement from 0 to 1, by its name, for example `jawOpen`. */
+  blendshapes?: Record<string, number>
+  /** The 4x4 transform of the head in the camera space, column by column. +X is right in the image, +Y is up, and +Z is to the camera. */
+  transform?: number[]
 }
 
 export interface PerceptionQuality {

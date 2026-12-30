@@ -18,6 +18,7 @@ import type {
   WebGLRenderer,
 } from 'three'
 
+import type { MirrorPose } from '../../composables/vrm/body-motion/mirror'
 import type { MotionDefinition, VrmBodyMotionName } from '../../composables/vrm/body-motion/motions'
 import type { VrmHair } from '../../composables/vrm/hair'
 import type {
@@ -126,6 +127,8 @@ const props = withDefaults(defineProps<{
   /** Whether she waits for the answer of the model. */
   thinking?: boolean
   cursorPosition?: { x: number, y: number }
+  /** Gives the pose of the person in front of the camera. Each frame calls it. She mirrors the pose until it gives `undefined`. */
+  mirrorPose?: () => MirrorPose | undefined
   /** The stable identity of the last model that completed scene binding. */
   lastCommittedModelId?: string
   /** Stable display model identity. Runtime resource URLs can change across reloads. */
@@ -531,6 +534,27 @@ function watchCursor(activeVrm: VRM, motion: VrmBodyMotion, delta: number) {
   return { aim, weight }
 }
 
+let showsMirroredFace = false
+
+/** Copies the face of the mirrored person. Her own speech keeps the mouth. */
+function showMirroredFace(activeVrm: VRM, motion: VrmBodyMotion, isSpeaking: boolean) {
+  const { blinkLeft, blinkRight, mouthOpen, smile, surprise, weight } = motion.mirroredFace
+  const expressions = activeVrm.expressionManager
+  // One more pass after the end puts the values back to 0.
+  if (!expressions || (weight <= 0 && !showsMirroredFace))
+    return
+  showsMirroredFace = weight > 0
+
+  expressions.setValue('blink', (expressions.getValue('blink') ?? 0) * (1 - weight))
+  // A smile already closes the eyes of many models a little, so it stays below its full strength.
+  expressions.setValue('happy', smile * 0.6 * weight)
+  expressions.setValue('surprised', surprise * 0.7 * (1 - smile) * weight)
+  expressions.setValue('blinkLeft', blinkLeft * weight)
+  expressions.setValue('blinkRight', blinkRight * weight)
+  if (!isSpeaking)
+    expressions.setValue('aa', mouthOpen * weight)
+}
+
 function bindManagedVrmInstanceRenderLoop() {
   disposeBeforeRenderLoop?.()
 
@@ -543,13 +567,15 @@ function bindManagedVrmInstanceRenderLoop() {
     const tracingEnabled = traceStart > 0
 
     const animationMixerMs = measureFrameStep(tracingEnabled, () => {
-      const watch = vrm.value && bodyMotion.value ? watchCursor(vrm.value, bodyMotion.value, delta) : undefined
+      const mirror = props.mirrorPose?.()
+      const watch = !mirror && vrm.value && bodyMotion.value ? watchCursor(vrm.value, bodyMotion.value, delta) : undefined
       bodyMotion.value?.beforeAnimation()
       vrmAnimationMixer.value?.update(delta)
       const started = bodyMotion.value?.afterAnimation(delta, {
         talking: Boolean(props.speechActive || props.silentSpeechActive),
         thinking: Boolean(props.thinking),
         watch,
+        mirror,
       })
       // A face from the conversation stays.
       if (started && !vrmEmote.value?.isEmoteActive.value)
@@ -611,6 +637,15 @@ function bindManagedVrmInstanceRenderLoop() {
       const eyelids = bodyMotion.value?.eyelids ?? 0
       if (isEmoteActive && eyelids > 0.01)
         activeVrm?.expressionManager?.setValue('blink', eyelids)
+      if (activeVrm && bodyMotion.value && !isEmoteActive) {
+        showMirroredFace(activeVrm, bodyMotion.value, isLipSyncActive)
+      }
+      else if (showsMirroredFace) {
+        // The emote owns the face now. It does not know the single eyes, so they open here.
+        showsMirroredFace = false
+        activeVrm?.expressionManager?.setValue('blinkLeft', 0)
+        activeVrm?.expressionManager?.setValue('blinkRight', 0)
+      }
     })
     const expressionMs = measureFrameStep(tracingEnabled, () => {
       activeVrm?.expressionManager?.update()
