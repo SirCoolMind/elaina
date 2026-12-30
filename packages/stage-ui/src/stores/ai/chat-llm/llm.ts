@@ -1,6 +1,6 @@
 import type { Conversation, StreamOptions } from '@proj-airi/core-agent'
 import type { GenerationProvider } from '@proj-airi/provider-inference'
-import type { Tool } from '@xsai/text'
+import type { ExecutableTool, Tool } from '@xsai/text'
 
 import type { ModelUsage } from '../../../libs/usage'
 import type { DescribeToolImage } from './tool-images'
@@ -20,6 +20,8 @@ export { isContentArrayRelatedError, isToolRelatedError } from '@proj-airi/core-
 export interface LlmStreamOptions extends StreamOptions {
   /** Reads the images in tool results as text. See {@link resolveLlmTools}. */
   describeToolImage?: DescribeToolImage
+  /** Wraps every tool of the request. See {@link resolveLlmTools}. */
+  guardTool?: (tool: ExecutableTool) => ExecutableTool
   /**
    * The only tools of a task beside the chat, for example the icon search of a tool card. The request gets them in
    * place of the tools of the chat, and without the tools of the provider, so a task runs nothing else.
@@ -41,7 +43,7 @@ export const useLLM = defineStore('llm', () => {
     let key = modelKey(model, chatProvider.generation(model))
     let toolExecutionStarted = false
     let hasOpenRequest = false
-    const { tools: customTools, describeToolImage, taskTools, usage: usageOwner, ...streamOptions } = options ?? {}
+    const { tools: customTools, describeToolImage, guardTool, taskTools, usage: usageOwner, ...streamOptions } = options ?? {}
     const owner = { task: 'chat' as const, provider: streamOptions.providerId ?? 'unknown', ...usageOwner, model }
     const correlation = streamOptions.requestCorrelation
     const attribution = correlation?.conversationId
@@ -53,6 +55,7 @@ export const useLLM = defineStore('llm', () => {
     const resolveTools = async () => taskTools ?? await resolveLlmTools({
       customTools,
       describeImage: describeToolImage,
+      guardTool,
       attribution,
     })
     const builtinToolsResolver = resolveTools

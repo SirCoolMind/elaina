@@ -9,6 +9,7 @@ import { useElectronEventaContext, useElectronEventaInvoke } from '@proj-airi/el
 import { useLlmToolsStore } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
 import { useCharacterOrchestratorStore } from '@proj-airi/stage-ui/stores/character'
 import { useCharacterRuntimeConfig } from '@proj-airi/stage-ui/stores/character/runtime-config'
+import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
 import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
@@ -18,7 +19,7 @@ import { nanoid } from 'nanoid'
 import { defineStore } from 'pinia'
 import { toJsonSchema } from 'xsschema'
 
-import { laptopRunTool, laptopTools, plannerDue } from '../../../shared/eventa/laptop'
+import { laptopAnswer, laptopQuestion, laptopRunTool, laptopTools, plannerDue } from '../../../shared/eventa/laptop'
 import { storeLaptopPicture } from './laptop-picture'
 import { createMicrophoneTool } from './microphone'
 
@@ -56,6 +57,7 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
   const orchestrator = useCharacterOrchestratorStore()
   const context = useElectronEventaContext()
   const runTool = useElectronEventaInvoke(laptopRunTool)
+  const answer = useElectronEventaInvoke(laptopAnswer)
   let stopReminders: (() => void) | undefined
 
   /** Reads the settings that explain how the character works now. Addresses and keys stay out. */
@@ -78,8 +80,20 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
   }
 
   async function execute(name: LaptopToolName, input: unknown, attribution?: ToolAttributionContext) {
+    const chat = useChatStore()
+    const subChat = attribution && chat.isSubChatSession(attribution.sessionId) ? attribution.sessionId : undefined
+    // Several sub-chats can ask at the same time, so their questions show in the main chat, each with its sub-chat.
+    const asks = subChat ? nanoid() : undefined
+    const stopQuestions = subChat === undefined
+      ? undefined
+      : context.value.on(laptopQuestion, ({ body }) => {
+          if (!body || body.asks !== asks)
+            return
+          const { id, message, detail, buttons, cancel } = body
+          void chat.askInSubChat(subChat, { id, message, detail, buttons, cancel }).then(choice => answer({ id, choice })).catch(error => console.warn('[laptop] Cannot answer a question:', errorMessageFrom(error)))
+        })
     try {
-      const { text, image, picture } = await runTool({ name, input, turn: attribution?.turnId, settings: name === 'about_yourself' || name === 'write_update_request' ? readSettings() : undefined })
+      const { text, image, picture } = await runTool({ name, input, asks, turn: attribution?.turnId, settings: name === 'about_yourself' || name === 'write_update_request' ? readSettings() : undefined })
       // The picture belongs to a chat. A failure to store it must not lose the answer.
       const shown = picture && attribution && await storeLaptopPicture(picture, attribution.sessionId).catch(error => console.warn('[laptop] Cannot store a picture:', errorMessageFrom(error)))
       if (!image && !shown)
@@ -88,6 +102,9 @@ export const useTamagotchiLaptopStore = defineStore('tamagotchi-laptop-tools', (
     }
     catch (error) {
       return JSON.stringify({ error: errorMessageFrom(error) ?? 'The laptop tool failed.' })
+    }
+    finally {
+      stopQuestions?.()
     }
   }
 

@@ -13,7 +13,7 @@ import { format } from 'date-fns'
 import { app, BrowserWindow, clipboard, dialog, powerMonitor, shell } from 'electron'
 import { boolean, object, parse } from 'valibot'
 
-import { laptopBrowserAlwaysGet, laptopBrowserAlwaysSet, laptopRunTool, laptopScreenAlwaysGet, laptopScreenAlwaysSet, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
+import { laptopAnswer, laptopBrowserAlwaysGet, laptopBrowserAlwaysSet, laptopQuestion, laptopRunTool, laptopScreenAlwaysGet, laptopScreenAlwaysSet, laptopTools, plannerApply, plannerChanged, plannerDue, plannerGet, plannerSchema } from '../../../../shared/eventa/laptop'
 import { showNotification } from '../../../libs/electron/notification'
 import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
@@ -25,6 +25,7 @@ import { findBrave, OwnBrowser } from './own-browser'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
 import { findProgram, openProgram } from './programs'
+import { LaptopQuestions } from './questions'
 import { readText } from './read-text'
 import { capture, shrinkPicture } from './screen'
 import { describeSelf, saveUpdateRequest } from './self'
@@ -34,38 +35,24 @@ import { findProjectAddress, readProjectReadme, readWsl, switchInWsl } from './w
 
 const REMINDER_CHECK_MS = 10_000
 
-/** Asks the user in a window of the operating system. The model cannot answer it. */
-async function confirm(message: string, detail: string, allow: string): Promise<boolean> {
-  const { response } = await dialog.showMessageBox({ type: 'question', title: 'Elaina', message, detail, buttons: [allow, 'Do not allow'], defaultId: 1, cancelId: 1, noLink: true })
-  return response === 0
-}
-
 /** Asks for pictures of the screen. The user can also give the answer for always, as in the permission settings. */
-async function askForScreen(): Promise<'once' | 'always' | 'no'> {
-  const { response } = await dialog.showMessageBox({
-    type: 'question',
-    title: 'Elaina',
+async function askForScreen(questions: LaptopQuestions): Promise<'once' | 'always' | 'no'> {
+  const response = await questions.ask({
     message: 'Let Elaina look at your screen?',
     detail: 'Elaina takes one picture of the screen, or of one window, each time you ask about it. The chat shows it and keeps it. The picture goes to your Vision model. Without one, it goes to your chat provider.\n\nTo read exact text or numbers, Elaina copies the visible text on this computer and sends that text to your chat provider. She hides text that looks like a key or a password, but she can miss some.\n\n"Always allow" stays on until you turn it off in Settings > System > Permissions.',
     buttons: ['Allow until you close Elaina', 'Always allow', 'Do not allow'],
-    defaultId: 2,
-    cancelId: 2,
-    noLink: true,
+    cancel: 2,
   })
   return (['once', 'always', 'no'] as const)[response] ?? 'no'
 }
 
 /** Asks for one website. The user can also allow all websites, as in the permission settings. */
-async function askForSite(message: string, detail: string): Promise<'once' | 'always' | 'no'> {
-  const { response } = await dialog.showMessageBox({
-    type: 'question',
-    title: 'Elaina',
+async function askForSite(questions: LaptopQuestions, message: string, detail: string): Promise<'once' | 'always' | 'no'> {
+  const response = await questions.ask({
     message,
     detail: `${detail}\n\n"Always allow every website" lets Elaina open, read, and close tabs, click, and type without this question. A page that she reads goes to your chat provider. She still asks before she sends, pays, deletes, or downloads. Turn it off in Settings > System > Permissions.`,
     buttons: ['Allow this website until you close Elaina', 'Always allow every website', 'Do not allow'],
-    defaultId: 2,
-    cancelId: 2,
-    noLink: true,
+    cancel: 2,
   })
   return (['once', 'always', 'no'] as const)[response] ?? 'no'
 }
@@ -86,6 +73,12 @@ function withSmallPicture({ text, picture }: LaptopToolResult): LaptopToolResult
 export function setupLaptop(params: { context: ReturnType<typeof createContext>['context'], widgetsManager: WidgetsWindowManager, usage: { read: () => Promise<UsageData> } }) {
   const log = useLogg('laptop').useGlobalConfig()
   const broadcast = createWindowBroadcast(error => log.withError(error).warn('Cannot reach a window.'))
+  const questions = new LaptopQuestions({
+    showDialog: async ({ message, detail, buttons, cancel }) => (await dialog.showMessageBox({ type: 'question', title: 'Elaina', message, detail, buttons, defaultId: cancel, cancelId: cancel, noLink: true })).response,
+    send: question => broadcast(BrowserWindow.getAllWindows(), laptopQuestion, question),
+  })
+  /** Asks the user before a change. The model cannot answer it. */
+  const confirm = async (message: string, detail: string, allow: string) => await questions.ask({ message, detail, buttons: [allow, 'Do not allow'], cancel: 1 }) === 0
   const config = createConfig('planner', 'items.json', plannerSchema, { default: { items: [] } })
   config.setup()
   const planner = new Planner({
@@ -107,7 +100,7 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     connections: bridge,
     confirm,
     askForSite: async (message, detail) => {
-      const answer = await askForSite(message, detail)
+      const answer = await askForSite(questions, message, detail)
       if (answer === 'always')
         browserConfig.update({ always: true })
       return answer !== 'no'
@@ -125,7 +118,7 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
   async function mayLookAtScreen(): Promise<boolean> {
     if (screenAllowed || screenConfig.get()?.always)
       return true
-    const answer = await askForScreen()
+    const answer = await askForScreen(questions)
     if (answer === 'always')
       screenConfig.update({ always: true })
     screenAllowed = answer === 'once'
@@ -222,11 +215,12 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
     broadcast(BrowserWindow.getAllWindows(), plannerDue, due)
   }
 
-  defineInvokeHandler(params.context, laptopRunTool, ({ name, input, settings, turn }) => {
+  defineInvokeHandler(params.context, laptopRunTool, ({ name, input, settings, turn, asks }) => {
     // Models leave out an argument that is null, although the schema requires it.
     const missing = Object.fromEntries(Object.keys(laptopTools[name].schema.entries).map(key => [key, null]))
-    return run(name, { ...missing, ...input as object }, settings ?? {}, turn)
+    return questions.during(asks, () => run(name, { ...missing, ...input as object }, settings ?? {}, turn))
   })
+  defineInvokeHandler(params.context, laptopAnswer, ({ id, choice }) => questions.answer(id, choice))
   defineInvokeHandler(params.context, laptopScreenAlwaysGet, () => screenConfig.get()?.always ?? false)
   defineInvokeHandler(params.context, laptopScreenAlwaysSet, (always) => {
     screenConfig.update({ always })

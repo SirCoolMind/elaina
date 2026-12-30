@@ -3,6 +3,7 @@ import { MANAGE_CHATS_TOOL_NAME } from './manage-chats'
 import { FORGET_MEMORY_TOOL_NAME, READ_MEMORY_TOOL_NAME, WRITE_MEMORY_TOOL_NAME } from './memory'
 import { PROPOSE_RECIPE_TOOL_NAME } from './propose-recipe'
 import { SEARCH_ICONS_TOOL_NAME } from './search-icons'
+import { MANAGE_SUB_CHATS_TOOL_NAME, START_SUB_CHATS_TOOL_NAME } from './sub-chats'
 import { USE_RECIPE_TOOL_NAME } from './use-recipe'
 
 // UnoCSS generates an icon only for a class that a scanned file writes out. Every app scans stage-ui, but only some of
@@ -29,6 +30,7 @@ export const TOOL_ICONS = {
   memory: 'i-tabler:book-2',
   wakeWords: 'i-tabler:microphone',
   chats: 'i-tabler:messages',
+  subChats: 'i-tabler:subtask',
   spark: 'i-tabler:send',
   /** A search, for example of the icons that a card names. */
   search: 'i-tabler:search',
@@ -50,6 +52,8 @@ const SEND_TOOL_ICONS: Record<string, string> = {
   [FORGET_MEMORY_TOOL_NAME]: TOOL_ICONS.memory,
   configure_wake_words: TOOL_ICONS.wakeWords,
   [MANAGE_CHATS_TOOL_NAME]: TOOL_ICONS.chats,
+  [START_SUB_CHATS_TOOL_NAME]: TOOL_ICONS.subChats,
+  [MANAGE_SUB_CHATS_TOOL_NAME]: TOOL_ICONS.subChats,
   [SEARCH_ICONS_TOOL_NAME]: TOOL_ICONS.search,
   builtIn_mcpListTools: TOOL_ICONS.mcp,
   builtIn_mcpCallTool: TOOL_ICONS.mcp,

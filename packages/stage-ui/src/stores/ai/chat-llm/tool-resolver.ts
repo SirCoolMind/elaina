@@ -65,6 +65,8 @@ export interface ResolveLlmToolsOptions {
    * @default images stay in tool results
    */
   describeImage?: DescribeToolImage
+  /** Wraps every tool of the request, for example to count and limit the calls of a sub-chat. */
+  guardTool?: (tool: ExecutableTool) => ExecutableTool
   /**
    * Request-level invocation attribution context.
    * Bound to tools in the request's execution closure.
@@ -201,7 +203,7 @@ export async function resolveLlmTools(options: ResolveLlmToolsOptions = {}): Pro
       ...activeTools,
     ].toReversed(),
     tool => toolNameFrom(tool) ?? tool,
-  ).toReversed().map(tool => withToolAttribution(tool, options.attribution)).map(withCallSummary)
+  ).toReversed().map(tool => options.guardTool && 'execute' in tool ? options.guardTool(tool as ExecutableTool) : tool).map(tool => withToolAttribution(tool, options.attribution)).map(withCallSummary)
 
   const describeImage = options.describeImage
   return (describeImage ? tools.map(tool => withDescribedImages(tool as ExecutableTool, describeImage)) : tools) as ExecutableTool[]

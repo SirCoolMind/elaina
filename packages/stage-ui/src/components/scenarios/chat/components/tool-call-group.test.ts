@@ -2,7 +2,8 @@ import type { ChatSlices } from '../../../../types/chat'
 
 import { describe, expect, it } from 'vitest'
 
-import { formatToolPayload, groupToolCallSlices, summarizeToolCallGroup, toolDisplayName } from './tool-call-group'
+import { toolDisplayName } from '../../../../stores/ai/chat-llm/tool-call-summary'
+import { formatToolPayload, groupToolCallSlices, summarizeToolCallGroup } from './tool-call-group'
 
 function call(toolCallId: string, toolName = 'web_search'): ChatSlices {
   return { type: 'tool-call', toolCall: { toolCallId, toolCallType: 'function', toolName, args: '{}' } }

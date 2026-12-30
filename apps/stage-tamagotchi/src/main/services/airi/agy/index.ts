@@ -28,6 +28,8 @@ import { AgyTurn } from './turn'
 const BUILT_IN_TOOLS = ['command(*)', 'read_file(*)', 'write_file(*)', 'read_url(*)', 'execute_url(*)']
 /** A process without messages ends after this time, because it holds memory. */
 const IDLE_LIMIT_MS = 15 * 60_000
+/** An idle process answers the next message of its chat sooner, but it holds memory, so only the newest ones stay. */
+const MAX_IDLE = 2
 const NOT_INSTALLED = 'The Antigravity CLI (agy.exe) is not installed.'
 
 function hashOf(text: string): string {
@@ -44,8 +46,9 @@ interface Host {
   /** The session, the model, and the tools. A change of one needs a new process. */
   key: string
   process: AgyProcess
-  /** The turn that receives the tool calls. */
+  /** The turn that receives the tool calls. A host without a turn is idle. */
   turn?: AgyTurn
+  idleTimer?: NodeJS.Timeout
   close: () => Promise<void>
 }
 
@@ -56,7 +59,8 @@ type OnText = (text: string) => void
  *
  * The CLI owns the account. This service only starts the program and reads its output, and never reads credentials.
  * Each chat session continues one CLI conversation, so a turn sends only the messages that the CLI does not know.
- * The process of the newest chat stays open, so the next answer starts sooner. A one-off request has its own process.
+ * Each chat has its own process, so several chats can work at the same time, for example sub-chats. The processes of the
+ * newest chats stay open, so the next answer starts sooner. A one-off request has its own process.
  * The CLI calls the tools of the app through MCP. Its own file, command, and web tools are off.
  */
 export class AgyService {
@@ -71,8 +75,8 @@ export class AgyService {
   /** What receives the words of each turn. Each request of a turn sets its own. */
   private readonly readers = new Map<AgyTurn, OnText>()
   private readonly history: AgyHistory
-  private host: Host | undefined
-  private idle: NodeJS.Timeout | undefined
+  /** The open process of each session. The session that was used last is at the end. */
+  private readonly hosts = new Map<string, Host>()
 
   constructor(private readonly dataDirectory: string) {
     this.history = new AgyHistory(join(dataDirectory, 'assistant_history.json'))
@@ -105,12 +109,26 @@ export class AgyService {
     this.running.get(requestId)?.cancel()
   }
 
-  /** Ends the open process. */
+  /** Ends all open processes. */
   async dispose(): Promise<void> {
-    clearTimeout(this.idle)
-    const host = this.host
-    this.host = undefined
+    await Promise.all([...this.hosts.keys()].map(sessionId => this.closeHost(sessionId)))
+  }
+
+  private async closeHost(sessionId: string): Promise<void> {
+    const host = this.hosts.get(sessionId)
+    this.hosts.delete(sessionId)
+    clearTimeout(host?.idleTimer)
     await host?.close()
+  }
+
+  /** Keeps the process of a session for its next message, and ends the idle processes that are too old. */
+  private async rest(sessionId: string, host: Host): Promise<void> {
+    if (this.hosts.get(sessionId) !== host)
+      return
+    host.idleTimer = setTimeout(() => void this.closeHost(sessionId), IDLE_LIMIT_MS)
+    host.idleTimer.unref()
+    const idle = [...this.hosts].filter(([, host]) => !host.turn).map(([sessionId]) => sessionId)
+    await Promise.all(idle.slice(0, -MAX_IDLE).map(sessionId => this.closeHost(sessionId)))
   }
 
   async forget(sessionIds: string[]): Promise<void> {
@@ -216,16 +234,18 @@ export class AgyService {
     }
   }
 
-  /** Returns the open process when it fits this request. Otherwise it ends that process and starts another one. */
-  private async openHost(path: string, input: AgyAskInput, conversationId: string | undefined, turn: AgyTurn): Promise<Host> {
-    const key = hashOf(JSON.stringify([input.sessionId, input.model, input.tools]))
-    const current = this.host
+  /** Returns the open process of the session when it fits this request. Otherwise it ends that process and starts another one. */
+  private async openHost(path: string, sessionId: string, input: AgyAskInput, conversationId: string | undefined, turn: AgyTurn): Promise<Host> {
+    const key = hashOf(JSON.stringify([input.model, input.tools]))
+    const current = this.hosts.get(sessionId)
     if (current && !current.process.ended && current.key === key && conversationId && current.process.conversationId === conversationId) {
-      clearTimeout(this.idle)
+      clearTimeout(current.idleTimer)
       current.turn = turn
+      this.hosts.delete(sessionId)
+      this.hosts.set(sessionId, current)
       return current
     }
-    await this.dispose()
+    await this.closeHost(sessionId)
     const host: Partial<Host> = { key, turn }
     const workspace = await this.openWorkspace(input, (tool, args) => {
       if (!host.turn)
@@ -233,14 +253,15 @@ export class AgyService {
       return host.turn.call(tool, args)
     })
     const process = openAgyProcess(path, { ...workspace.options, model: input.model, conversationId })
-    this.host = Object.assign(host, {
+    const opened = Object.assign(host, {
       process,
       close: async () => {
         process.close()
         await workspace.close()
       },
     }) as Host
-    return this.host
+    this.hosts.set(sessionId, opened)
+    return opened
   }
 
   private async converse(path: string, sessionId: string, input: AgyAskInput, turn: AgyTurn, signal: AbortSignal): Promise<AgyReply> {
@@ -249,7 +270,7 @@ export class AgyService {
     const added = thread?.conversation_id ? newMessages(thread.messages, input.messages) : undefined
     const startedAt = performance.now()
     const send = async (conversationId: string | undefined, prompt: string) => {
-      const host = await this.openHost(path, input, conversationId, turn)
+      const host = await this.openHost(path, sessionId, input, conversationId, turn)
       try {
         const reply = await host.process.ask(prompt, { signal, onText: delta => this.readers.get(turn)?.(delta) })
         return { ...reply, conversationId: reply.conversationId ?? host.process.conversationId }
@@ -257,11 +278,7 @@ export class AgyService {
       finally {
         if (host.turn === turn)
           host.turn = undefined
-        if (this.host === host) {
-          clearTimeout(this.idle)
-          this.idle = setTimeout(() => void this.dispose(), IDLE_LIMIT_MS)
-          this.idle.unref()
-        }
+        await this.rest(sessionId, host)
       }
     }
     const startNew = () => send(undefined, composePrompt({ instructions, messages: input.messages }))

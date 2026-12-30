@@ -13,7 +13,7 @@ import { defineProfileSetting, useProfileSetting } from '@proj-airi/stage-shared
 import { bundledTerminalServerName } from '@proj-airi/stage-shared/terminal-approval'
 import { ChatBackgroundTasks, ChatHistory } from '@proj-airi/stage-ui/components'
 import { NoCharacterState } from '@proj-airi/stage-ui/components/scenarios/characters'
-import { ChatApprovalCard, ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerImages, ChatComposerItemRow, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, ChatSendFlight, ChatTaskContextPanel, useChatComposer, useChatImages, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { ChatApprovalCard, ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerImages, ChatComposerItemRow, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, ChatSendFlight, ChatSubChatsPanel, ChatTaskContextPanel, useChatComposer, useChatImages, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { LIST_ROW_TRANSITION, useAnalytics, useListReorderMotion } from '@proj-airi/stage-ui/composables'
 import { useLlmToolsStore } from '@proj-airi/stage-ui/stores/ai/chat-llm/tools'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
@@ -649,6 +649,7 @@ defineExpose({
           ]"
         >
           <ChatBackgroundTasks :tasks="backgroundTasks" @stop="task => chatStore.stopBackgroundTask(task.sessionId)" @dismiss="task => chatStore.dismissBackgroundTask(task.sessionId)" />
+          <ChatSubChatsPanel />
           <div ref="voice-attachment" :class="['px-2']" />
           <!-- Journal Preview Chips -->
           <ChatComposerItemRow v-slot="{ item: entry }" :items="latestImageEntries" :item-key="entry => entry.id" :class="['px-2 py-1']">

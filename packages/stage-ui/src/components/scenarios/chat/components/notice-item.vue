@@ -14,6 +14,7 @@ import ChatNoticeTerminalCard from './notice-terminal-card.vue'
 import { extractMessageText } from '../../../../libs/chat-sync'
 import { backgroundTaskNameOf, readBackgroundTaskNotice } from '../../../../stores/chat/background-task-notice'
 import { cardNoticeNameOf } from '../../../../stores/chat/card-runtime'
+import { SUB_CHATS_NOTICE_SOURCE } from '../../../../stores/chat/sub-chats'
 
 /**
  * A stored notice, for example a finished background task. The owner did not write it, so it shows as a pill in the
@@ -62,6 +63,8 @@ const label = computed(() => {
   // A card reports from its place in the chat, at once. Its pill names the card, so it does not read as a background run.
   if (cardName.value !== undefined)
     return t('stage.chat.notice.card', { name: cardName.value })
+  if (props.message.notice?.source === SUB_CHATS_NOTICE_SOURCE)
+    return t('stage.chat.notice.sub-chats')
   return t('stage.chat.notice.label', { name: sourceName.value })
 })
 </script>

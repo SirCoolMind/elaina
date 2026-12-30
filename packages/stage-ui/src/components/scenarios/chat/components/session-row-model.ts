@@ -1,11 +1,20 @@
 import type { SessionSearchMatch } from '../../../../stores/chat/session-search'
-import type { ChatSessionMeta } from '../../../../types/chat-session'
+import type { ChatSessionMeta, ChatSessionTaskStatus } from '../../../../types/chat-session'
 
 /**
  * The height of a row in px, without the gap under it: a compact row and a full row. The title and the last message of a
  * row each take one line, so every row has this height. The list gives it to the rows that it has not drawn yet.
  */
 export const SESSION_ROW_HEIGHT = { compact: 50, full: 80 } as const
+
+/** A sub-chat under the row of its main chat. */
+export interface SubChatRow {
+  sessionId: string
+  title: string
+  status: ChatSessionTaskStatus
+  /** The window shows this sub-chat. */
+  isActive: boolean
+}
 
 /** A conversation preview that the session owner prepares for the conversation list. */
 export interface SessionRow {
@@ -24,4 +33,6 @@ export interface SessionRow {
   characterName: string
   /** Why the conversation matches the search of the list. Set only while the list searches. */
   match?: SessionSearchMatch
+  /** The sub-chats of the conversation, the oldest first. Missing when it has none. */
+  subChats?: SubChatRow[]
 }

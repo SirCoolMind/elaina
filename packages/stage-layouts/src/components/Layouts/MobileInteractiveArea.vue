@@ -5,7 +5,7 @@ import type { ChatHistoryItem } from '@proj-airi/stage-ui/types/chat'
 import { useThreeViewControl } from '@proj-airi/stage-ui-three'
 import { CharacterRail, ChatBackgroundTasks, ChatHistory, Swipeable } from '@proj-airi/stage-ui/components'
 import { NoCharacterState } from '@proj-airi/stage-ui/components/scenarios/characters'
-import { ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerAddMenu, ChatComposerImages, ChatComposerVoiceInput, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSessionsDrawer, useChatImages, useStartVoiceCall, VoiceCallCapsule, VoicePresence } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerAddMenu, ChatComposerImages, ChatComposerVoiceInput, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSessionsDrawer, ChatSubChatsPanel, useChatImages, useStartVoiceCall, VoiceCallCapsule, VoicePresence } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { ModelPlacementPanel, ModelPlacementSurface } from '@proj-airi/stage-ui/components/scenarios/settings/model-settings'
 import { useAudioAnalyzer } from '@proj-airi/stage-ui/composables'
 import { useActiveChatName } from '@proj-airi/stage-ui/composables/use-active-chat-name'
@@ -588,6 +588,7 @@ onUnmounted(() => {
             @cancel="handleCancelReply"
           />
           <ChatBackgroundTasks :tasks="backgroundTasks" @stop="task => chatOrchestrator.stopBackgroundTask(task.sessionId)" @dismiss="task => chatOrchestrator.dismissBackgroundTask(task.sessionId)" />
+          <ChatSubChatsPanel />
           <ChatComposerImages :images="composerImages" :class="[voiceCovering && 'invisible']" @remove="removeImage" />
           <div ref="voiceAttachment" :class="['px-2', voiceCovering && 'invisible']" />
           <TransitionVertical>

@@ -33,8 +33,8 @@ The default chat provider is the official Google Antigravity CLI (`agy.exe`) of 
 It never reads tokens or cookies, and it calls no private endpoint. The code is in `src/main/services/airi/agy`.
 
 - **Settings → Providers → Antigravity CLI** shows the sign-in status. **Sign in** opens a PowerShell window with `agy login`.
-- The CLI process of the newest chat stays open for the next message, and its words stream to the chat and the voice.
-  Another chat, another model, or 15 minutes without a message ends it. The next message then starts a new process.
+- Each chat that works has its own CLI process, so sub-chats run at the same time. The words stream to the chat and the voice.
+  The two newest idle processes stay open. Another model or 15 minutes without a message ends one. The next message starts a new process.
 - Each chat continues one CLI conversation. A new process uses `--resume`. An edited message starts a new conversation with the full history.
 - `%LOCALAPPDATA%\airi\assistant_history.json` keeps the conversation IDs. The app writes it only after a reply or a deletion.
 - The CLI receives the tools of AIRI through its MCP support, from a server on `127.0.0.1` with a new secret address for each process.
@@ -119,6 +119,7 @@ Elaina can use the tabs of Opera, Chrome, Edge, or another Chromium browser. She
 - Elaina also finds controls that a website builds from plain elements, if they show the hand cursor. She does not see a control without that sign.
 - The picture of a page shows only the visible part. In your browser, that tab must be in front. After an update of the extension, reload it on the extensions page.
 - Elaina cannot fill a field for a password, a card, a code, or a file.
+- Some websites check for a human, for example with a CAPTCHA. Elaina does not pass such a check. She uses another website and tells the user.
 - The chat provider gets the text of a page. It does not get the part of an address after the path, because that part can hold a sign-in token.
 - A live or protected stream has no file, so Elaina cannot save it. Frames of other websites inside a page are not visible to her.
 

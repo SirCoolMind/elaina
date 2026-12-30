@@ -11,7 +11,7 @@ import { useHostEventaInvoke } from '@proj-airi/stage-host-context'
 import { useChatInterruption } from '@proj-airi/stage-layouts/composables/use-chat-interruption'
 import { defineProfileSetting, useProfileSetting } from '@proj-airi/stage-shared/storage'
 import { ChatBackgroundTasks, ChatHistory } from '@proj-airi/stage-ui/components'
-import { ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerImages, ChatComposerItemRow, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, useChatComposer, useChatImages, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
+import { ChatArchivedSessionCallout, ChatCommandMenu, ChatComposerImages, ChatComposerItemRow, chatOwnerSendKey, ChatProviderSetupCallout, ChatReplyPreview, ChatSendButton, ChatSubChatsPanel, useChatComposer, useChatImages, VoiceInputButton } from '@proj-airi/stage-ui/components/scenarios/chat'
 import { useBackgroundStore } from '@proj-airi/stage-ui/stores/background'
 import { useWindowCharacterStore } from '@proj-airi/stage-ui/stores/character'
 import { useChatStore } from '@proj-airi/stage-ui/stores/chat'
@@ -468,6 +468,7 @@ defineExpose({
           ]"
         >
           <ChatBackgroundTasks :tasks="backgroundTasks" @stop="task => chatStore.stopBackgroundTask(task.sessionId)" @dismiss="task => chatStore.dismissBackgroundTask(task.sessionId)" />
+          <ChatSubChatsPanel />
           <div ref="voice-attachment" :class="['px-2']" />
           <!-- Journal Preview Chips -->
           <ChatComposerItemRow v-slot="{ item: entry }" :items="latestImageEntries" :item-key="entry => entry.id" :class="['px-2 py-1']">

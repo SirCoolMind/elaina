@@ -8,15 +8,32 @@ export interface StoredVoiceInterruption extends Omit<VoiceInterruptionEvent, 'p
 }
 
 /**
- * Where a background task stands. `interrupted` means the owner stopped it or the app closed while it ran.
+ * Where a background task stands. A sub-chat is `queued` while the most sub-chats already run.
+ * `interrupted` means the owner stopped it or the app closed while it ran.
  */
-export type ChatSessionTaskStatus = 'running' | 'done' | 'failed' | 'interrupted'
+export type ChatSessionTaskStatus = 'queued' | 'running' | 'done' | 'failed' | 'interrupted'
 
 export interface ChatSessionTask {
   status: ChatSessionTaskStatus
   /** When the task started. */
   startedAt: number
   endedAt?: number
+  /** Only for a sub-chat: the message that its next run starts with. */
+  brief?: string
+  /** Only for a sub-chat: why the run ended without a full result. The character reads it. */
+  problem?: string
+  /** Only for a sub-chat: the index of the first message of its last run. */
+  firstMessage?: number
+  /** Only for a sub-chat: the main chat got its result. */
+  reported?: boolean
+}
+
+/**
+ * Whether a session is a sub-chat: the character started it for one part of the work of another chat.
+ * The task of a recipe has a `recipeId`, and a branch of a conversation has no task.
+ */
+export function isSubChat(meta: ChatSessionMeta | undefined): meta is ChatSessionMeta & { parentSessionId: string, task: ChatSessionTask } {
+  return !!meta?.task && !!meta.parentSessionId && !meta.recipeId
 }
 
 /** The import that added a session from another AI app. See `docs/ai/adr/2026-12-05-migrate-from-other-ai-apps.md`. */

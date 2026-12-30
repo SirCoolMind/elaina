@@ -25,6 +25,12 @@ interface PropertySchema {
   enum?: unknown[]
   const?: unknown
   anyOf?: PropertySchema[]
+  items?: PropertySchema
+  properties?: Record<string, PropertySchema>
+}
+
+function fieldsOf(properties: Record<string, PropertySchema>): string {
+  return Object.entries(properties).map(([name, schema]) => `${name}: ${typeOf(schema)}`).join(', ')
 }
 
 function typeOf(schema: PropertySchema): string {
@@ -34,6 +40,11 @@ function typeOf(schema: PropertySchema): string {
     return JSON.stringify(schema.const)
   if (schema.anyOf)
     return schema.anyOf.map(typeOf).join('|')
+  // The model also guesses the names inside a list, for example `prompt` in place of `brief`.
+  if (schema.items)
+    return `Array<${typeOf(schema.items)}>`
+  if (schema.properties)
+    return `{${fieldsOf(schema.properties)}}`
   return [schema.type ?? 'any'].flat().join('|')
 }
 
@@ -45,7 +56,7 @@ function typeOf(schema: PropertySchema): string {
  */
 export function signatureOf(tool: AgyTool): string {
   const { properties = {} } = tool.parameters as { properties?: Record<string, PropertySchema> }
-  return `${tool.name}(${Object.entries(properties).map(([name, schema]) => `${name}: ${typeOf(schema)}`).join(', ')})`
+  return `${tool.name}(${fieldsOf(properties)})`
 }
 
 /** The part of a prompt that stays the same while the character, the memory index, and the tools do not change. */

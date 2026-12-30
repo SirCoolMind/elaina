@@ -10,7 +10,7 @@ import { describe, expect, it, vi } from 'vitest'
 
 import manifest from '../../../../../browser-extension/manifest.json'
 
-import { LaptopBrowser, needsQuestion } from './browser'
+import { isHumanCheck, LaptopBrowser, needsQuestion } from './browser'
 import { BROWSER_EXTENSION_ORIGIN, BrowserBridge } from './browser-bridge'
 import { writeOwnExtension } from './own-browser'
 
@@ -92,6 +92,24 @@ describe('shared browser tabs', () => {
     const { text, picture } = await browser.read({ view: 'page', tab: null, part: null }, 'one')
     expect(text).toContain('Hello')
     expect(picture).toBeUndefined()
+  })
+
+  it('leaves a check for a human alone, and asks nothing', async () => {
+    const { browser, confirm, sent } = createBrowser({
+      tabs: [{ id: 7, title: 'Captcha', url: 'https://example.com/search' }],
+      page: { text: 'Please wait', controls: [] },
+      describe: { ...button, label: 'I\'m not a robot' },
+    }, true, undefined, true)
+    expect((await browser.read({ view: 'page', tab: null, part: null })).text).toContain('Use another website')
+    await expect(browser.act({ action: 'click', tab: null, control: 1, text: null })).rejects.toThrow('Never try to pass')
+    expect(sent('use')).toEqual([])
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('does not take an article about the check for a check', () => {
+    expect(isHumanCheck('Just a moment...')).toBe(true)
+    expect(isHumanCheck('Search', 'Our systems detected unusual traffic from your network.')).toBe(true)
+    expect(isHumanCheck('History of the web', `${'word '.repeat(400)} complete the captcha`)).toBe(false)
   })
 
   it('never fills a secret field', async () => {

@@ -1,5 +1,7 @@
 import type { ChatSessionMeta } from '../../../../types/chat-session'
 
+import en from '@proj-airi/i18n/locales/en'
+
 import { PiniaColada } from '@pinia/colada'
 import { seedProfileSetting, softDeleteProfileSetting } from '@proj-airi/stage-shared/storage'
 import { createPinia } from 'pinia'
@@ -103,6 +105,26 @@ function useFixedNoon() {
 describe('sessions drawer orchestration', () => {
   afterEach(() => {
     vi.useRealTimers()
+  })
+
+  it('shows the count of the sub-chats, and lists them after a press', async () => {
+    const pinia = createSessionsPinia()
+    const metas = pinia.state.value['chat-session'].sessionMetas as Record<string, ChatSessionMeta>
+    for (const [index, status] of (['done', 'running', 'queued'] as const).entries()) {
+      const sessionId = `sub-${index}`
+      metas[sessionId] = { ...sessionMeta(sessionId, `Sub ${status}`, 10 + index), hidden: true, parentSessionId: 'session-a', task: { status, startedAt: 1 } }
+    }
+    const screen = await render(SessionsDrawer, {
+      props: { modelValue: true, desktopMode: 'inline' },
+      global: { plugins: [pinia, createI18n({ legacy: false, locale: 'en', messages: { en } }), PiniaColada] },
+    })
+    const count = screen.getByRole('button', { name: '3 sub-chats, 1 running' })
+    await expect.element(count).toHaveAttribute('aria-expanded', 'false')
+    expect(screen.getByText('Sub done').query()).toBeNull()
+    await count.click()
+    await expect.element(count).toBeVisible()
+    await screen.getByRole('button', { name: /Sub done/ }).click()
+    await expect.poll(() => useChatSessionStore(pinia).activeSessionId).toBe('sub-0')
   })
 
   it('orders and labels chats by message time, not session saves', async () => {

@@ -10,6 +10,7 @@ import { useI18n } from 'vue-i18n'
 import TitleSearchField from '../../../misc/title-search-field.vue'
 import NoCharacterState from '../../characters/no-character-state.vue'
 import SessionRowItem from './session-row.vue'
+import SessionSubChats from './session-sub-chats.vue'
 import SessionsListHeader from './sessions-list-header.vue'
 
 import { LIST_ROW_TRANSITION, useListReorderMotion } from '../../../../composables/use-list-reorder-motion'
@@ -640,6 +641,12 @@ const { holdLeavingItem } = useListReorderMotion({
                   @pin="pinned => emit('pinSession', { sessionId: row.meta.sessionId, pinned })"
                   @archive="archived => emit('archiveSessions', { sessionIds: [row.meta.sessionId], archived })"
                   @delete="deleteRow(row.meta.sessionId)"
+                />
+                <SessionSubChats
+                  v-if="row.subChats && !selecting"
+                  :chats="row.subChats"
+                  :compact="props.compact"
+                  @select="selectSession"
                 />
               </li>
             </TransitionGroup>

@@ -18,13 +18,13 @@ import HitPill from './hit-pill.vue'
 import ToolCallPayload from './tool-call-payload.vue'
 
 import { tablerIconMask } from '../../../../libs/tabler-icons'
-import { readCallSummary } from '../../../../stores/ai/chat-llm/tool-call-summary'
+import { readCallSummary, toolDisplayName } from '../../../../stores/ai/chat-llm/tool-call-summary'
 import { useLlmToolsStore } from '../../../../stores/ai/chat-llm/tools'
 import { canRerunToolCall } from '../../../../stores/tool-call-rerun'
 import { readToolCardCall, useToolCardsStore } from '../../../../stores/tool-cards'
 import { toolIconOf } from '../../../../tools/icons'
 import { readComputerUseReceipt } from './computer-use-receipt'
-import { summarizeToolCallGroup, toolDisplayName } from './tool-call-group'
+import { summarizeToolCallGroup } from './tool-call-group'
 import { resolveToolCallBlockState } from './tool-call-results'
 
 /**

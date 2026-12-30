@@ -24,6 +24,7 @@ const emit = defineEmits<{
 const { t } = useI18n()
 
 const taskLabels = {
+  queued: () => t('stage.chat.background-tasks.status.queued'),
   running: () => t('stage.chat.background-tasks.status.running'),
   done: () => t('stage.chat.background-tasks.status.done'),
   failed: () => t('stage.chat.background-tasks.status.failed'),
@@ -40,6 +41,7 @@ const { holdLeavingItem } = useListReorderMotion({
 })
 
 const STATUS_ICONS: Record<ChatSessionTaskStatus, string> = {
+  queued: 'i-solar:clock-circle-linear',
   running: 'i-eos-icons:loading',
   done: 'i-solar:check-circle-linear',
   failed: 'i-solar:danger-circle-linear',

@@ -10,6 +10,7 @@ import type { RecipeManual } from '../tools/recipe-reference'
 import type { ChatHistoryItem, ChatToolReference } from '../types/chat'
 import type { ChatSessionTaskStatus, StoredVoiceInterruption } from '../types/chat-session'
 import type { DeleteChatMessagePayload } from './chat/session-store'
+import type { SubChat, SubChatQuestion } from './chat/sub-chats'
 import type { TaskContextRequest } from './chat/task-contexts'
 import type { RequestComposition } from './devtools/context-prompt-projection'
 import type { ToolCallRerunPayload } from './tool-call-rerun'
@@ -69,10 +70,13 @@ import { recipeManualOf } from '../tools/recipe-reference'
 import { createRecipeTools } from '../tools/recipe-tools'
 import { createSearchIconsTool } from '../tools/search-icons'
 import { createShowPartTool, SHOW_PART_TOOL_NAME, showPartContent } from '../tools/show-part'
+import { createSubChatTools } from '../tools/sub-chats'
 import { createUseRecipeTool } from '../tools/use-recipe'
 import { createWakeWordTool } from '../tools/wake-words'
+import { isSubChat } from '../types/chat-session'
 import { useAccountSyncStore } from './account-sync'
 import { useLLM } from './ai/chat-llm/llm'
+import { readCallSummary } from './ai/chat-llm/tool-call-summary'
 import { resolveLlmTools } from './ai/chat-llm/tool-resolver'
 import { useLlmToolsStore } from './ai/chat-llm/tools'
 import { useLlmToolsetPromptsStore } from './ai/chat-llm/toolset-prompts'
@@ -90,6 +94,7 @@ import { retryContentFrom, retrySource } from './chat/retry'
 import { staysLocal } from './chat/session-locality'
 import { useChatSessionStore } from './chat/session-store'
 import { useChatStreamStore } from './chat/stream-store'
+import { composeSubChatPrompt, SUB_CHAT_MAX_STEPS, SUB_CHATS_NOTICE_SOURCE, SubChats } from './chat/sub-chats'
 import { assertTaskMediaInput, projectTaskMedia } from './chat/task-context-media'
 import { createTaskContexts, TaskContextBusyError } from './chat/task-contexts'
 import { TaskContextError } from './chat/task-errors'
@@ -173,9 +178,9 @@ export interface BackgroundTask {
   turnId?: string
 }
 
-/** Whether a background task still runs. */
+/** Whether a background task still runs or waits for its start. */
 export function isOpenTask(status: ChatSessionTaskStatus) {
-  return status === 'running'
+  return status === 'running' || status === 'queued'
 }
 
 /**
@@ -183,6 +188,9 @@ export function isOpenTask(status: ChatSessionTaskStatus) {
  * The result already reached the conversation as a stored notice, so nothing else reads these sessions.
  */
 const KEPT_FINISHED_TASKS = 3
+
+/** The longest wait for a chat model after the start of the app, before the character tells about interrupted sub-chats. */
+const READY_TIMEOUT_MS = 120_000
 
 /** The durable messages appended while one chat request executes. */
 export interface ChatSendResult {
@@ -368,6 +376,9 @@ export const useChatStore = defineStore('chat', () => {
       + (!scoped && isOwnerSession(sessionId) && !isTaskSession(sessionId) ? composeRecipeProposalPrompt() : '')
     const recipeId = chatSession.sessionMetas[sessionId]?.recipeId
     const recipe = recipeId ? recipes.recipes.find(entry => entry.id === recipeId) : undefined
+    const meta = chatSession.sessionMetas[sessionId]
+    if (isSubChat(meta))
+      return identity + composeSubChatPrompt(meta.title ?? '')
     return recipe ? identity + composeRecipeSpacePrompt(recipe) : identity
   }
   const wakeWords = useWakeWordsStore()
@@ -397,6 +408,47 @@ export const useChatStore = defineStore('chat', () => {
     const open = tasks.filter(task => isOpenTask(task.status))
     return [...open, ...tasks.filter(task => !open.includes(task))]
   })
+  const subChats = new SubChats({
+    metas: () => chatSession.sessionMetas,
+    createSession: (parentSessionId, title, task) => chatSession.createSession(personaOf(parentSessionId), { setActive: false, hidden: true, title, parentSessionId, task }),
+    setTask: (sessionId, change, from) => chatSession.setSessionTask(sessionId, change, from),
+    loadMessages: async sessionId => await chatSession.loadSession(sessionId) ? chatSession.getSessionMessages(sessionId) : [],
+    send: (sessionId, text) => {
+      const messageId = nanoid()
+      const request = startSend({ sessionId, text, messageId })
+      const cancelled = cancelledProbe(sessionId, messageId)
+      return {
+        done: request.done.then(() => {}, (error) => { throw appendSendError(sessionId, error) }),
+        cancelled,
+      }
+    },
+    settled: sessionId => settleRequests(sessionId),
+    cancel: async (sessionId) => {
+      abortSessionRequests(sessionId, new DOMException('Sub-chat stopped', 'AbortError'))
+      const turn = activeTurns.value.find(entry => entry.sessionId === sessionId)
+      if (turn)
+        await cancelTurn(turn)
+    },
+    notify: (sessionId, text) => void notifyConversation(sessionId, { source: SUB_CHATS_NOTICE_SOURCE, text }, { waitForCompletion: false }),
+    labelOf: (sessionId, toolCallId) => {
+      const slices = chatStream.activeTurns.find(turn => turn.sessionId === sessionId)?.message.slices ?? []
+      const call = slices.findLast(slice => slice.type === 'tool-call' && (!toolCallId || slice.toolCall.toolCallId === toolCallId))
+      return call?.type === 'tool-call' ? readCallSummary(call.toolCall.args).text : undefined
+    },
+  })
+  /** What each running sub-chat does now. Every window shows it. */
+  const subChatActivity = subChats.activity
+  /** The sub-chats of every conversation, the oldest first. Every window reads the list from the session metas. */
+  const subChatList = computed<SubChat[]>(() => Object.values(chatSession.sessionMetas)
+    .filter(isSubChat)
+    .sort((left, right) => left.createdAt - right.createdAt)
+    .map(meta => ({
+      sessionId: meta.sessionId,
+      parentSessionId: meta.parentSessionId,
+      title: meta.title ?? '',
+      status: meta.task.status,
+      activity: subChatActivity.value[meta.sessionId],
+    })))
   /**
    * Chat turn spans that this store started, keyed by `JSON.stringify([sessionId, turnId])`.
    * Concurrent sessions each own one span. `onSendSettled` ends the span of its own turn only.
@@ -474,6 +526,7 @@ export const useChatStore = defineStore('chat', () => {
       void interruptOrphanedTasks().catch((error) => {
         console.warn('[chat] Failed to mark interrupted background tasks:', errorMessageFrom(error))
       })
+      void recoverSubChats()
       // The plugin restores the synced state before it reports the promotion, so the old leader's requests are there.
       toolCards.releaseOrphanedCards()
     })
@@ -484,6 +537,7 @@ export const useChatStore = defineStore('chat', () => {
     // The leadership callback can run before the session index loads, so the leader checks again once it has loaded.
     if (syncedPinia.isLeader()) {
       await interruptOrphanedTasks()
+      void recoverSubChats()
       // A character deleted 7 days ago goes for good now, with its chats and memories. The purge needs the sessions loaded.
       void useTrashStore().purgeExpired()
     }
@@ -605,9 +659,10 @@ export const useChatStore = defineStore('chat', () => {
     }
   }
 
-  /** Whether a session is a background task's own space. */
+  /** Whether a session is a background task's own space: the task of a recipe, or a sub-chat. */
   function isTaskSession(sessionId: string) {
-    return Boolean(chatSession.sessionMetas[sessionId]?.recipeId)
+    const meta = chatSession.sessionMetas[sessionId]
+    return Boolean(meta?.recipeId) || isSubChat(meta)
   }
 
   /**
@@ -800,10 +855,58 @@ export const useChatStore = defineStore('chat', () => {
   async function interruptOrphanedTasks() {
     for (const meta of Object.values(chatSession.sessionMetas)) {
       const status = meta.task?.status
-      if (status && isOpenTask(status) && !hasLocalRequest(meta.sessionId))
+      if (status && isOpenTask(status) && !isSubChat(meta) && !hasLocalRequest(meta.sessionId))
         await chatSession.setSessionTask(meta.sessionId, { status: 'interrupted', endedAt: Date.now() }, ['running'])
     }
     await pruneFinishedTasks()
+  }
+
+  /**
+   * Marks the sub-chats that no window runs any more, and lets their main chats ask the user what to do.
+   * The window that runs the turns decides, because only that one knows its runs.
+   */
+  async function recoverSubChats() {
+    try {
+      const chat = useChatStore(pinia)
+      const parents = await chat.interruptOrphanedSubChats()
+      for (const parentSessionId of parents) {
+        // The app just started, so the character and its model can still load.
+        await until(() => chatReadyFor(parentSessionId)).toBe(true, { timeout: READY_TIMEOUT_MS, throwOnTimeout: true })
+        await chat.announceInterruptedSubChats(parentSessionId)
+      }
+    }
+    catch (error) {
+      console.warn('[chat] Failed to recover the sub-chats:', errorMessageFrom(error))
+    }
+  }
+
+  /** Marks the sub-chats that this window does not run. Resolves to their main chats. */
+  async function interruptOrphanedSubChats() {
+    return subChats.interruptOrphans()
+  }
+
+  async function announceInterruptedSubChats(parentSessionId: string) {
+    await subChats.announceInterrupted(parentSessionId)
+  }
+
+  /** Stops one sub-chat for the user. The others continue. */
+  async function stopSubChat(sessionId: string) {
+    await subChats.stop(sessionId)
+  }
+
+  /** Gives the answer of the user to a question that a sub-chat waits for. */
+  async function answerSubChat(sessionId: string, questionId: string, choice: number) {
+    subChats.answer(sessionId, questionId, choice)
+  }
+
+  /** Shows a question of the app in the main chat of a sub-chat. Call it in the window that runs the tool. */
+  function askInSubChat(sessionId: string, question: SubChatQuestion) {
+    return subChats.ask(sessionId, question)
+  }
+
+  /** Whether a session is a sub-chat, so its questions show in the main chat. */
+  function isSubChatSession(sessionId: string) {
+    return isSubChat(chatSession.sessionMetas[sessionId])
   }
 
   /**
@@ -958,6 +1061,8 @@ export const useChatStore = defineStore('chat', () => {
     ]
     // A recipe's own session runs only that recipe, with its tools and its cards. It cannot start recipes, save them, or
     // choose silence.
+    if (isSubChat(chatSession.sessionMetas[sessionId]))
+      return sourceTools
     if (isTaskSession(sessionId)) {
       const recipeId = chatSession.sessionMetas[sessionId]?.recipeId
       return async () => {
@@ -1274,6 +1379,7 @@ export const useChatStore = defineStore('chat', () => {
       await llmStore.stream(model, chatProvider, providerContext, {
         ...options,
         tools: task ? options?.tools : withRunTools(options?.tools, options?.requestCorrelation),
+        guardTool: sessionId && isSubChat(chatSession.sessionMetas[sessionId]) ? tool => subChats.guard(sessionId, tool) : undefined,
         prepareStringContent: task ? undefined : prepareTextOnlyAudioContext,
         headers: requestHeaders(options?.providerId),
         resolveStep: resolveStep
@@ -1900,6 +2006,21 @@ export const useChatStore = defineStore('chat', () => {
   }
 
   /** Whether this window runs a request of the session. */
+  /** Tells later whether a request was cancelled, also after its entry left the map. */
+  function cancelledProbe(sessionId: string, messageId: string) {
+    const entry = requests.get(JSON.stringify([sessionId, messageId]))
+    return () => entry?.abort.signal.aborted ?? false
+  }
+
+  /** Waits until this window has no request of a session. */
+  async function settleRequests(sessionId: string) {
+    while (hasLocalRequest(sessionId)) {
+      await Promise.allSettled([...requests.values()].filter(entry => entry.sessionId === sessionId).map(entry => entry.request.done))
+      // The entry of a request leaves the map after the callbacks of its promise.
+      await new Promise(resolve => setTimeout(resolve))
+    }
+  }
+
   function hasLocalRequest(sessionId: string) {
     return [...requests.values()].some(entry => entry.sessionId === sessionId)
   }
@@ -2165,7 +2286,7 @@ export const useChatStore = defineStore('chat', () => {
 
     // A chat that the character opened about a topic starts empty, so its title is the only place that names the topic.
     const title = scoped ? undefined : chatSession.sessionMetas[payload.sessionId]?.title
-    if (title && isOwnerSession(payload.sessionId))
+    if (title && isOwnerSession(payload.sessionId) && !isTaskSession(payload.sessionId))
       supplements.push(`The title of this chat, as the user sees it: ${JSON.stringify(title)}`)
 
     if (voice && !scoped && payload.speechContext)
@@ -2279,6 +2400,8 @@ export const useChatStore = defineStore('chat', () => {
       temperature,
       topP,
       systemPromptSupplement,
+      // The limit of a sub-chat counts tool calls. The extra steps leave room for the report after the limit.
+      ...(isSubChat(chatSession.sessionMetas[payload.sessionId]) ? { maxSteps: SUB_CHAT_MAX_STEPS + 10 } : {}),
       ...extra,
       stickers,
       tools: async () => {
@@ -2290,6 +2413,7 @@ export const useChatStore = defineStore('chat', () => {
           ...llmToolsStore.getToolsByNames(...references.map(tool => tool.name)),
           ...scoped ? [] : [await createWakeWordTool({ characterId, setWords: wakeWords.setWords })],
           ...(managesChats(payload.sessionId, extra) ? [await createManageChatsTool(chatPlanOf(payload.sessionId, payload.messageId))] : []),
+          ...(!scoped && managesSubChats(payload.sessionId, extra) ? await createSubChatTools(subChats, payload.sessionId, !extra.notice) : []),
           ...(recipeScope
             ? await createUseRecipeTool({
                 startable: recipeScope.startable,
@@ -2318,7 +2442,12 @@ export const useChatStore = defineStore('chat', () => {
     const messageId = payload.messageId ?? nanoid()
     // The card that wrote the text reaches the runtime one way, in the options of the send. A press of a card names it in
     // the payload, and a report and a retry name it in the options.
-    const cardSend: HostSendOptions = payload.sentByCard && !extra.sentByCard ? { ...extra, sentByCard: { ...payload.sentByCard } } : extra
+    const cardSend: HostSendOptions = {
+      ...extra,
+      ...(payload.sentByCard && !extra.sentByCard ? { sentByCard: { ...payload.sentByCard } } : {}),
+      // A sub-chat works beside the conversation, so no turn of it speaks, also when the user writes there.
+      ...(isSubChat(chatSession.sessionMetas[payload.sessionId]) ? { background: true } : {}),
+    }
     const key = JSON.stringify([payload.sessionId, messageId])
     const existing = requests.get(key)
     if (existing)
@@ -2367,6 +2496,16 @@ export const useChatStore = defineStore('chat', () => {
     return isOwnerSession(sessionId) && !isTaskSession(sessionId) && !extra.notice && !extra.background && !extra.sentByCard
   }
 
+  /**
+   * Whether a turn sees the sub-chats of its conversation. A message of the owner starts and steers them. A notice only
+   * reads them, so it needs the tool only when there are some.
+   */
+  function managesSubChats(sessionId: string, extra: HostSendOptions) {
+    if (extra.notice)
+      return isOwnerSession(sessionId) && !isTaskSession(sessionId) && !extra.sentByCard && subChats.of(sessionId).length > 0
+    return managesChats(sessionId, extra)
+  }
+
   /** The plans of the running turns, by session and message. {@link runChatPlan} takes each one after its turn. */
   const chatPlans = new Map<string, ChatPlan>()
 
@@ -2384,8 +2523,8 @@ export const useChatStore = defineStore('chat', () => {
    */
   async function archiveSessions(sessionIds: string[]) {
     const tasks = Object.values(chatSession.sessionMetas)
-      .filter(meta => meta.parentSessionId && sessionIds.includes(meta.parentSessionId) && meta.task && isOpenTask(meta.task.status))
-    await Promise.all(tasks.map(meta => stopBackgroundTask(meta.sessionId)))
+      .filter(meta => meta.recipeId && meta.parentSessionId && sessionIds.includes(meta.parentSessionId) && meta.task && isOpenTask(meta.task.status))
+    await Promise.all([...tasks.map(meta => stopBackgroundTask(meta.sessionId)), ...sessionIds.map(sessionId => subChats.stopAll(sessionId))])
     return chatSession.setSessionsArchived(sessionIds, true)
   }
 
@@ -2438,6 +2577,12 @@ export const useChatStore = defineStore('chat', () => {
         throw new TaskContextError('voice-transcript', 'Task voice input requires a completed transcript')
       assertSessionOpen(payload.sessionId)
       assertChatReady(payload.sessionId)
+      const meta = chatSession.sessionMetas[payload.sessionId]
+      if (isSubChat(meta)) {
+        if (meta.task.status === 'queued')
+          throw new Error(t('stage.chat.sub-chats.queued-input'))
+        subChats.note(payload.sessionId, payload.text)
+      }
       const key = JSON.stringify([payload.sessionId, payload.messageId])
       if (payload.audioTranscriptPending && !liveTranscripts.has(key))
         liveTranscripts.set(key, Promise.withResolvers<void>())
@@ -2679,6 +2824,12 @@ export const useChatStore = defineStore('chat', () => {
       conversationCompacts.delete(sessionId)
       await cancelPendingSends(sessionId)
     }
+    // A sub-chat belongs to its main chat, so it goes with it.
+    for (const sessionId of sessionIds) {
+      await subChats.stopAll(sessionId)
+      for (const meta of subChats.of(sessionId))
+        await deleteTaskSession(meta.sessionId)
+    }
     return chatSession.deleteSessions(sessionIds)
   }
 
@@ -2799,6 +2950,8 @@ export const useChatStore = defineStore('chat', () => {
     activeSendSessionId,
     activeStreamingMessage,
     backgroundTasks,
+    subChatActivity,
+    subChatList,
     taskContexts,
     enableTaskContexts,
     disableTaskContexts,
@@ -2825,6 +2978,12 @@ export const useChatStore = defineStore('chat', () => {
     takesCommands,
     stopBackgroundTask,
     dismissBackgroundTask,
+    interruptOrphanedSubChats,
+    announceInterruptedSubChats,
+    stopSubChat,
+    answerSubChat,
+    askInSubChat,
+    isSubChatSession,
     notifyConversation,
     submit,
     settleAudioTranscript,
@@ -2889,6 +3048,10 @@ export const useChatStore = defineStore('chat', () => {
       send: inSpeechPlayer,
       dropOrphanProposals: inSpeechPlayer,
       stopBackgroundTask: inSpeechPlayer,
+      interruptOrphanedSubChats: inSpeechPlayer,
+      announceInterruptedSubChats: inSpeechPlayer,
+      stopSubChat: inSpeechPlayer,
+      answerSubChat: inSpeechPlayer,
     },
     state: true,
   },

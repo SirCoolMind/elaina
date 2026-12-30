@@ -177,7 +177,25 @@ export interface LaptopToolResult {
 /** The settings of the character that the main process cannot read, as short facts. */
 export type SelfSettings = Record<string, string>
 
-export const laptopRunTool = defineInvokeEventa<LaptopToolResult, { name: LaptopToolName, input: unknown, settings?: SelfSettings, turn?: string }>('eventa:invoke:electron:laptop:run-tool')
+/**
+ * Runs a tool. A call with `asks` gets the questions of the tool as {@link laptopQuestion} events with that ID, and
+ * answers them with {@link laptopAnswer}. Without `asks`, a window of the operating system asks the user.
+ */
+export const laptopRunTool = defineInvokeEventa<LaptopToolResult, { name: LaptopToolName, input: unknown, settings?: SelfSettings, turn?: string, asks?: string }>('eventa:invoke:electron:laptop:run-tool')
+
+/** A question of a running tool. Only the user answers it, never the model. */
+export interface LaptopQuestion {
+  id: string
+  message: string
+  detail: string
+  /** The answers in the order of the buttons. */
+  buttons: string[]
+  /** The index of the answer that refuses. */
+  cancel: number
+}
+/** Every window gets the event. Only the window that called the tool with this `asks` answers. */
+export const laptopQuestion = defineEventa<LaptopQuestion & { asks: string }>('eventa:event:electron:laptop:question')
+export const laptopAnswer = defineInvokeEventa<void, { id: string, choice: number }>('eventa:invoke:electron:laptop:answer')
 
 /** Whether the character looks at the screen without a question. Only the user changes it, never a tool. */
 export const laptopScreenAlwaysGet = defineInvokeEventa<boolean>('eventa:invoke:electron:laptop:screen-always:get')

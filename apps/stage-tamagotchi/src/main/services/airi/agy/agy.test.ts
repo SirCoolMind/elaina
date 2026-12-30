@@ -104,6 +104,11 @@ describe('agy prompt', () => {
     expect(signatureOf({ name: 'vitals', description: '', parameters })).toBe('vitals(view: "a"|"b", path: string|null)')
   })
 
+  it('names the fields inside a list', () => {
+    const chat = { type: 'object', properties: { title: { type: 'string' }, brief: { type: 'string' } } }
+    expect(signatureOf({ name: 'start', description: '', parameters: { type: 'object', properties: { chats: { type: 'array', items: chat } } } })).toBe('start(chats: Array<{title: string, brief: string}>)')
+  })
+
   it('cuts one message that is longer than the limit', () => {
     const prompt = composePrompt({ messages: [user(`${'"'.repeat(50_000)}the end`)] })
     expect(argumentLength(prompt)).toBeLessThanOrEqual(MAX_PROMPT_LENGTH)
@@ -204,6 +209,33 @@ describe('agy conversations', () => {
     await service.forget(['s1'])
     const saved = JSON.parse(await readFile(join(directory, 'assistant_history.json'), 'utf8'))
     expect(saved.threads.map((thread: { id: string }) => thread.id)).toEqual(['s2'])
+  })
+
+  // ROOT CAUSE:
+  //
+  // The service kept one open process. A message of another chat ended that process, also while it worked, so the turn
+  // of the first chat failed with "exited with code null".
+  //
+  // Each chat now has its own process.
+  it('lets two chats work at the same time', async () => {
+    const signals: AbortSignal[] = []
+    const gate = Promise.withResolvers<void>()
+    mocks.ask.mockImplementation(async (_path, { signal }: { signal: AbortSignal }) => {
+      signals.push(signal)
+      await gate.promise
+      return { text: 'done', conversationId: 'c1' }
+    })
+    const turns = [service.ask(request({})), service.ask(request({ sessionId: 's2' }))]
+    await vi.waitFor(() => expect(signals).toHaveLength(2))
+    expect(mocks.opened.map(process => process.closed)).toEqual([false, false])
+    gate.resolve()
+    expect((await Promise.all(turns)).map(turn => turn.text)).toEqual(['done', 'done'])
+  })
+
+  it('keeps only the newest idle processes', async () => {
+    for (const sessionId of ['s1', 's2', 's3'])
+      await service.ask(request({ sessionId }))
+    expect(mocks.opened.map(process => process.closed)).toEqual([true, false, false])
   })
 
   it('does not save the reply of a cancelled turn', async () => {

@@ -66,30 +66,6 @@ export function groupToolCallSlices(slices: readonly ChatSlices[], hasOwnRendere
   return entries
 }
 
-/**
- * Turns a raw tool name into a readable label. It applies the same rule to every tool, so no tool needs a label of its own.
- *
- * @example
- * toolDisplayName('builtIn_emitSparkCommand')
- * // => 'Emit spark command'
- *
- * @example
- * toolDisplayName('home_assistant_call_service')
- * // => 'Home assistant call service'
- */
-export function toolDisplayName(toolName: string) {
-  const words = toolName
-    .replace(/^builtIn_/, '')
-    .replace(/([a-z\d])([A-Z])/g, '$1 $2')
-    .replace(/[_-]+/g, ' ')
-    .trim()
-    .toLowerCase()
-  // A name of only separators has no words, so the raw name stays.
-  if (!words)
-    return toolName
-  return words.charAt(0).toUpperCase() + words.slice(1)
-}
-
 /** A call state, as `resolveToolCallBlockState` reads it from the result. */
 export type ToolCallState = 'executing' | 'done' | 'error'
 

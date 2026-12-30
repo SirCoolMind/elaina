@@ -56,6 +56,13 @@ A recipe holds steps that the character can use again.
 - History keeps the notice, marked with its source, so later turns still know the result. Requests and the chat never show it as owner speech.
 - A notice and the reply to it never sync to the cloud, because the cloud chat cannot mark a notice.
 
+### Sub-chats
+
+- The character can also split one request into sub-chats. They use the sessions, statuses, and notices of background tasks, so there is no second system.
+- A sub-chat belongs to one main chat, and stays below it until the user deletes that chat. A background task of a recipe has no such place.
+- The main agent gets one notice after all sub-chats of the main chat end, and not one for each. A question or an early failure gives a short notice.
+- Only a message of the owner gives the tool that starts sub-chats. A notice turn can only list and read them, so a report cannot start more work.
+
 ### Long-term memory
 
 - Memory is an index plus one entry per fact. The index lists every entry by its id and description, and joins the identity at the start of each run.

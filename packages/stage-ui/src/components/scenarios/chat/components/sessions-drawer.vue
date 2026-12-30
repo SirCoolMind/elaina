@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ChatHistoryItem } from '../../../../types/chat'
 import type { ChatSessionMeta, ChatSessionSummary } from '../../../../types/chat-session'
-import type { SessionRow } from './session-row-model'
+import type { SessionRow, SubChatRow } from './session-row-model'
 
 import { errorMessageFrom } from '@moeru/std'
 import { useIntervalFn, useNow } from '@vueuse/core'
@@ -53,6 +53,7 @@ const now = useNow({ scheduler: cb => useIntervalFn(cb, 60_000) })
 const chatSession = useChatSessionStore()
 const chat = useChatStore()
 const { sessionMetas, sessionMessages, activeSessionId } = storeToRefs(chatSession)
+const { subChatList } = storeToRefs(chat)
 const { cards } = storeToRefs(useAiriCardStore())
 const { windowCharacterId } = storeToRefs(useWindowCharacterStore())
 // The list keeps its place in memory, so a closed and reopened list shows it again.
@@ -180,6 +181,17 @@ function rowTimesOf(activityAt: number, referenceTime: Date, localeName: string)
   return times
 }
 
+/** The sub-chats of each conversation. They show under the row of their main chat. */
+const subChatRows = computed(() => {
+  const rows = new Map<string, SubChatRow[]>()
+  for (const { sessionId, parentSessionId, title, status } of subChatList.value) {
+    const siblings = rows.get(parentSessionId) ?? []
+    siblings.push({ sessionId, title, status, isActive: sessionId === activeSessionId.value })
+    rows.set(parentSessionId, siblings)
+  }
+  return rows
+})
+
 /**
  * The rows of the conversations, newest first. A row that reads the same as before stays the same object, so a new
  * message renders only the rows that it changes, also in a list of hundreds of conversations. A window that follows the
@@ -206,6 +218,7 @@ const rows = computed<SessionRow[]>((previous) => {
         ...rowTimesOf(activityAt, referenceTime, locale.value),
         characterName: cards.value.get(meta.characterId)?.name ?? t('stage.chat.sessions.unknown-character'),
         match: matches?.get(meta.sessionId),
+        subChats: subChatRows.value.get(meta.sessionId),
       }
       const kept = before.get(meta.sessionId)
       return kept && isEqual(kept, row) ? kept : row

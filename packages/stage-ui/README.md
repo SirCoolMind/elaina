@@ -360,6 +360,24 @@ The tool cannot delete a chat. When the user says delete, the character archives
 Only the archive of the chat list has a permanent delete, for one chat or for several selected chats, with a confirmation.
 Archiving a chat stops the background tasks that run in it.
 
+## Sub-chats
+
+The character can split research, web, file, and laptop work into sub-chats with `start_sub_chats`. `SubChats` in `stores/chat/sub-chats.ts` runs them.
+A sub-chat is a background session with `parentSessionId` and a task. It uses the same provider and model as its main chat.
+
+- The brief of the character is the first message of the sub-chat. The sub-chat does not see the main chat.
+- Three sub-chats work at the same time, and the others wait. A sub-chat cannot start another one.
+- A run stops after 30 tool calls or 15 minutes of work, and then writes a report. The time of an open question does not count.
+- A failed run starts one more time. After that, the report names what is missing.
+- A tool that asks the user sends the question to the main chat with `askInSubChat`. The user answers above the composer.
+- The main chat gets one notice after all sub-chats end. The character then gives one combined answer.
+- The user can write in a sub-chat while it works. The character can list, read, message, and stop sub-chats with `manage_sub_chats`.
+- After a restart, open sub-chats are interrupted. The character asks before it starts them again.
+- Archiving the main chat stops its sub-chats. Deleting it also deletes them.
+
+`ChatSubChatsPanel` shows the live steps above the composer. The chat list shows the sub-chats below their main chat, folded.
+Do not use a sub-chat for coding work or for one quick tool call.
+
 ## Character sessions
 
 Each chat session belongs to one character. A send reads the provider, model, and system prompt of that character, not the selected card.

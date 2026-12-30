@@ -262,6 +262,7 @@ chat:
   card-preview-note: This is a preview. What you do here is not saved, and the stored data of the cards stays the same.
   notice:
     label: 'Background report from {name}'
+    sub-chats: News from the sub-chats
     card: 'Card report from {name}'
     report: Full report
     task:
@@ -291,11 +292,34 @@ chat:
         cancelled: Cancelled before it ran.
         expired: The approval expired. It did not run.
         unknown: Result unknown
+  sub-chats:
+    label: Sub-chats
+    count: '{count} sub-chat | {count} sub-chats'
+    running: '{count} running'
+    waiting: '{count} needs you | {count} need you'
+    show: Show sub-chats
+    hide: Hide sub-chats
+    open: 'Open {name}'
+    stop: 'Stop {name}'
+    close: Close this panel
+    parent: 'Sub-chat of {name}'
+    back: Back to the main chat
+    queued-input: This sub-chat waits for its turn. Write to it when it runs.
+    ready: 'The results are ready in {name}'
+    open-parent: Open
+    status:
+      queued: Waiting for its turn
+      running: Working
+      done: Done
+      failed: Not finished
+      interrupted: Stopped
+      question: Needs your answer
   background-tasks:
     label: Background tasks
     stop: 'Stop {name}'
     dismiss: 'Dismiss {name}'
     status:
+      queued: Waiting
       running: Working on
       done: Done
       failed: Not finished
