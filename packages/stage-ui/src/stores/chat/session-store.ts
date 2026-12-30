@@ -82,6 +82,9 @@ const useChatSessionSelectionStore = defineStore('chat-session-selection', () =>
   return { activeSessionId }
 })
 
+/** A window follows a move only for this long after it. */
+const WINDOW_MOVE_MS = 10_000
+
 export const useChatSessionStore = defineStore('chat-session', () => {
   // A watcher or an await runs outside the setup of this store. The active
   // Pinia can then be another one, so keep the Pinia that owns this store.
@@ -2716,6 +2719,20 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       activeSessionId.value = sessionId
   }
 
+  /** The last move of the windows from one conversation to another. Each window reads it, and a new window ignores it. */
+  const windowMove = ref<{ from: string, to: string, at: number }>()
+
+  /** Moves each window that shows the conversation `from` to the conversation `to`. Other windows stay. */
+  async function moveWindows(from: string, to: string) {
+    windowMove.value = { from, to, at: Date.now() }
+  }
+
+  watch(windowMove, (move) => {
+    // A window that opens later gets the old value with the shared state.
+    if (move && activeSessionId.value === move.from && Date.now() - move.at < WINDOW_MOVE_MS)
+      void setActiveSession(move.to).catch(error => console.error('[chat-session] Failed to show the other conversation:', error))
+  })
+
   let lastActiveSessionMeta: ChatSessionMeta | undefined
 
   // Session data is synchronized, but selection belongs to this window. If
@@ -2819,6 +2836,8 @@ export const useChatSessionStore = defineStore('chat-session', () => {
     messages,
 
     setActiveSession,
+    windowMove,
+    moveWindows,
     applyRemoteSnapshot,
     getSnapshot,
     cleanupMessages,
@@ -2905,6 +2924,7 @@ export const useChatSessionStore = defineStore('chat-session', () => {
       'forkSession',
       'importSessions',
       'loadSession',
+      'moveWindows',
       'pushMessageToCloud',
       'refreshSession',
       'renameSession',

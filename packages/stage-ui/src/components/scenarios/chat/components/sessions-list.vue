@@ -256,10 +256,15 @@ function toggleAllSelected() {
   selectedIds.value = next
 }
 
+/** Only archived conversations can be deleted. The list of search results holds both kinds. */
+const canDeleteSelected = computed(() => searchActive.value
+  ? selectedRows.value.length > 0 && selectedRows.value.every(row => row.meta.archivedAt !== undefined)
+  : place.value.kind === 'archive')
+
 /** Deletes the selection. The first press only asks for confirmation, like the delete of one row. */
 function deleteSelected() {
   const sessionIds = selectedRows.value.map(row => row.meta.sessionId)
-  if (sessionIds.length === 0)
+  if (sessionIds.length === 0 || !canDeleteSelected.value)
     return
   if (!confirmingBatchDelete.value) {
     confirmingBatchDelete.value = true
@@ -677,6 +682,7 @@ const { holdLeavingItem } = useListReorderMotion({
           </BasicButton>
           <!-- The confirmation keeps the fill, as in the row menu. Bold text and a filled icon mark it. -->
           <BasicButton
+            v-if="canDeleteSelected"
             size="unset"
             data-session-confirm="batch"
             :disabled="selectedRows.length === 0"

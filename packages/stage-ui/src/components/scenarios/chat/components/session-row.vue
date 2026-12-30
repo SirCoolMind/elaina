@@ -57,8 +57,8 @@ const archived = computed(() => props.row.meta.archivedAt !== undefined)
 const pinned = computed(() => !!props.row.meta.pinnedAt)
 /**
  * The compact row of a pointer, for example in the popover or beside the chat of a desktop window. A swipe to the left,
- * for example with two fingers on a trackpad, shows Archive only. Its delete stays in the menu. A swipe to the right
- * shows Pin, which the menu also keeps. The mobile row and the touch row show Archive and Delete to the left.
+ * for example with two fingers on a trackpad, shows Archive only. A swipe to the right shows Pin, which the menu
+ * also keeps. Only an archived conversation has a delete: in the menu, and to the left on the mobile row and the touch row.
  */
 const compactPointer = computed(() => props.compact && !props.touch)
 /**
@@ -251,7 +251,7 @@ function runSwipeAction(value: string) {
           />
         </SwipeActionsItem>
       </SwipeActionsList>
-      <SwipeActionsList :gap="16" :default-action="compactPointer ? 'archive' : 'delete'">
+      <SwipeActionsList :gap="16" :default-action="compactPointer || !archived ? 'archive' : 'delete'">
         <SwipeActionsItem v-slot="{ takeover }" value="archive" as-child>
           <SwipeActionButton
             :label="archived ? t('stage.chat.sessions.unarchive') : t('stage.chat.sessions.archive')"
@@ -263,7 +263,7 @@ function runSwipeAction(value: string) {
             :class="['text-neutral-600 focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-neutral-500 dark:text-neutral-300', compactActionButton]"
           />
         </SwipeActionsItem>
-        <SwipeActionsItem v-if="!compactPointer" v-slot="{ takeover }" value="delete" as-child>
+        <SwipeActionsItem v-if="!compactPointer && archived" v-slot="{ takeover }" value="delete" as-child>
           <SwipeActionButton
             :label="t('stage.chat.sessions.delete-short')"
             :aria-label="t('stage.chat.sessions.delete')"
@@ -334,9 +334,9 @@ function runSwipeAction(value: string) {
           <template v-if="!renaming">
             <!--
               The compact row keeps Archive on the row, because it is the common action and an archived conversation comes
-              back. A swipe to the left archives it too, and a swipe to the right pins it. Delete is in its menu, where the
-              item turns into its own confirmation. The mobile row opens the swipe area, where Archive and Delete are the
-              second press.
+              back. A swipe to the left archives it too, and a swipe to the right pins it. Only an archived conversation has
+              Delete. It is in the menu, where the item turns into its own confirmation. The archived mobile row opens the
+              swipe area, where Restore and Delete are the second press.
             -->
             <template v-if="compactPointer">
               <button
@@ -349,6 +349,18 @@ function runSwipeAction(value: string) {
                 <span aria-hidden="true" :class="[archived ? 'i-mingcute:unarchive-line' : 'i-mingcute:archive-line', 'size-4']" />
               </button>
             </template>
+            <button
+              v-else-if="!props.compact && !archived"
+              type="button"
+              :aria-label="`${t('stage.chat.sessions.archive')}: ${props.row.preview}`"
+              :title="t('stage.chat.sessions.archive')"
+              :tabindex="open ? -1 : 0"
+              :class="[iconButtonClasses, insetFocusRing, 'size-11 text-neutral-400 dark:text-neutral-500']"
+              :style="{ opacity: 'calc(1 - var(--swipe-progress, 0))' }"
+              @click="emit('archive', true)"
+            >
+              <span aria-hidden="true" :class="['i-mingcute:archive-line size-5']" />
+            </button>
             <button
               v-else-if="!props.compact"
               type="button"
@@ -408,12 +420,12 @@ function runSwipeAction(value: string) {
                 <span aria-hidden="true" :class="[archived ? 'i-mingcute:unarchive-line' : 'i-mingcute:archive-line', 'size-4 shrink-0']" />
                 {{ archived ? t('stage.chat.sessions.unarchive') : t('stage.chat.sessions.archive') }}
               </MenuItem>
-              <MenuSeparator />
-              <MenuItem v-if="props.compact" :class="['text-red-500 dark:text-red-400']" @select="selectDelete">
+              <MenuSeparator v-if="archived || !props.compact" />
+              <MenuItem v-if="props.compact && archived" :class="['text-red-500 dark:text-red-400']" @select="selectDelete">
                 <span aria-hidden="true" :class="[confirmingMenuDelete ? 'i-mingcute:delete-2-fill' : 'i-mingcute:delete-2-line', 'size-4 shrink-0']" />
                 {{ confirmingMenuDelete ? t('stage.chat.sessions.confirm-delete-short') : t('stage.chat.sessions.delete-short') }}
               </MenuItem>
-              <MenuItem v-else @select="emit('archive', !archived)">
+              <MenuItem v-else-if="!props.compact" @select="emit('archive', !archived)">
                 <span aria-hidden="true" :class="[archived ? 'i-mingcute:unarchive-line' : 'i-mingcute:archive-line', 'size-4 shrink-0']" />
                 {{ archived ? t('stage.chat.sessions.unarchive') : t('stage.chat.sessions.archive') }}
               </MenuItem>

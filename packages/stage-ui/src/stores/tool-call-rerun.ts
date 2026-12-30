@@ -8,6 +8,7 @@ import { chatContentToInputSegments } from '@proj-airi/core-agent'
 import { isComputerUseTool } from '@proj-airi/stage-shared/computer-use'
 
 import { JUDGE_RECIPE_TOOL_NAME } from '../tools/judge-recipe'
+import { MANAGE_CHATS_TOOL_NAME } from '../tools/manage-chats'
 import { FORGET_MEMORY_TOOL_NAME, READ_MEMORY_TOOL_NAME, WRITE_MEMORY_TOOL_NAME } from '../tools/memory'
 import { PROPOSE_RECIPE_TOOL_NAME } from '../tools/propose-recipe'
 import { USE_RECIPE_TOOL_NAME } from '../tools/use-recipe'
@@ -26,6 +27,7 @@ const SEND_BUILT_TOOL_NAMES: ReadonlySet<string> = new Set([
   WRITE_MEMORY_TOOL_NAME,
   FORGET_MEMORY_TOOL_NAME,
   WAKE_WORDS_TOOL_NAME,
+  MANAGE_CHATS_TOOL_NAME,
 ])
 
 /** Whether a rerun can rebuild the tool of a call. Without that, a rerun replaces the stored result with an error. */

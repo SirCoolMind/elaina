@@ -349,6 +349,17 @@ The card store reads a stored `speech-noop` as inheritance, so these cards speak
 A cleared card speech selection, for example after a provider reset, also inherits the global setting.
 None stays an option of the global speech setting, and it turns speech off.
 
+## Managing chats
+
+The `manage_chats` tool opens a new chat or archives the current one when the user asks for it.
+A turn gets the tool only when a message of the owner started it. A notice, a card, and a background task do not get it.
+The change runs after the reply ends, because the reply still belongs to the current chat.
+Each window that shows the old chat then moves to the new one.
+
+The tool cannot delete a chat. When the user says delete, the character archives the chat.
+Only the archive of the chat list has a permanent delete, for one chat or for several selected chats, with a confirmation.
+Archiving a chat stops the background tasks that run in it.
+
 ## Character sessions
 
 Each chat session belongs to one character. A send reads the provider, model, and system prompt of that character, not the selected card.

@@ -1,4 +1,5 @@
 import { JUDGE_RECIPE_TOOL_NAME } from './judge-recipe'
+import { MANAGE_CHATS_TOOL_NAME } from './manage-chats'
 import { FORGET_MEMORY_TOOL_NAME, READ_MEMORY_TOOL_NAME, WRITE_MEMORY_TOOL_NAME } from './memory'
 import { PROPOSE_RECIPE_TOOL_NAME } from './propose-recipe'
 import { SEARCH_ICONS_TOOL_NAME } from './search-icons'
@@ -27,6 +28,7 @@ export const TOOL_ICONS = {
   files: 'i-tabler:folder',
   memory: 'i-tabler:book-2',
   wakeWords: 'i-tabler:microphone',
+  chats: 'i-tabler:messages',
   spark: 'i-tabler:send',
   /** A search, for example of the icons that a card names. */
   search: 'i-tabler:search',
@@ -47,6 +49,7 @@ const SEND_TOOL_ICONS: Record<string, string> = {
   [WRITE_MEMORY_TOOL_NAME]: TOOL_ICONS.memory,
   [FORGET_MEMORY_TOOL_NAME]: TOOL_ICONS.memory,
   configure_wake_words: TOOL_ICONS.wakeWords,
+  [MANAGE_CHATS_TOOL_NAME]: TOOL_ICONS.chats,
   [SEARCH_ICONS_TOOL_NAME]: TOOL_ICONS.search,
   builtIn_mcpListTools: TOOL_ICONS.mcp,
   builtIn_mcpCallTool: TOOL_ICONS.mcp,

@@ -33,6 +33,8 @@ function createTestI18n() {
               'delete-short': 'Delete',
               'confirm-delete-short': 'Confirm delete',
               'more-actions': 'More actions',
+              'all-conversations': 'Recent',
+              'archived': 'Archived',
               'current': 'Current',
               'cancel': 'Cancel',
               'confirm-delete': 'Delete this conversation and its messages?',
@@ -205,6 +207,9 @@ describe('sessions drawer orchestration', () => {
       },
     })
     const chatSession = useChatSessionStore(pinia)
+    // Only the archive has a delete.
+    for (const id of ['session-b', 'session-c'])
+      chatSession.sessionMetas[id].archivedAt = 5
     const chat = useChatStore(pinia)
     let resolveDelete: (() => void) | undefined
     vi.spyOn(chat, 'deleteSession').mockImplementationOnce(() => new Promise((resolve) => {
@@ -216,6 +221,8 @@ describe('sessions drawer orchestration', () => {
     })
     await screen.rerender({ modelValue: true })
 
+    await screen.getByRole('button', { name: /Recent/ }).click()
+    await screen.getByRole('menuitem', { name: /Archived/ }).click()
     await screen.getByRole('button', { name: 'Delete: Chat B' }).click()
     await screen.getByRole('button', { name: 'Delete', exact: true }).click()
     await vi.waitFor(() => expect(chat.deleteSession).toHaveBeenCalledWith('session-b'))

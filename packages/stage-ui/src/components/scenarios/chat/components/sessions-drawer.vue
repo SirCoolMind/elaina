@@ -274,8 +274,12 @@ async function startNewSession() {
  */
 async function archiveSessions(payload: { sessionIds: string[], archived: boolean }) {
   const shown = sessionMetas.value[activeSessionId.value]
-  const opened = await chatSession.setSessionsArchived(payload.sessionIds, payload.archived)
-  if (!payload.archived || !shown || !payload.sessionIds.includes(shown.sessionId))
+  if (!payload.archived) {
+    await chatSession.setSessionsArchived(payload.sessionIds, false)
+    return
+  }
+  const opened = await chat.archiveSessions(payload.sessionIds)
+  if (!shown || !payload.sessionIds.includes(shown.sessionId))
     return
   // The user can select another conversation while the archive saves. That selection stays.
   const next = opened[shown.characterId]

@@ -1,4 +1,4 @@
-import type { ChatSessionMeta } from '../../../../types/chat-session'
+import type { ChatSessionMeta, ChatSessionsPlace } from '../../../../types/chat-session'
 
 import { SwipeActionButton, SwipeActionsContent, SwipeActionsItem, SwipeActionsList, SwipeActionsRoot } from '@proj-airi/ui'
 import { describe, expect, it, vi } from 'vitest'
@@ -31,6 +31,11 @@ function createTestI18n() {
               'confirm-delete-short': 'Confirm delete',
               'more-actions': 'More actions',
               'archive': 'Archive',
+              'unarchive': 'Restore',
+              'select': 'Select chats',
+              'select-all': 'Select all',
+              'delete-selected': 'Delete {count}',
+              'confirm-delete-selected': 'Confirm delete {count}',
               'pin': 'Pin',
               'rename-short': 'Rename',
               'current': 'Current',
@@ -62,7 +67,7 @@ function sessionMeta(sessionId: string, updatedAt: number): ChatSessionMeta {
 function createHarness(rows = [
   { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM', characterName: 'Airi' },
   { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAt: 1, activityAtLabel: 'yesterday', activityAtTitle: 'Nov 23, 2026, 6:00 PM', characterName: 'Airi' },
-], isDesktop = false) {
+], isDesktop = false, place: ChatSessionsPlace['kind'] = 'all') {
   return defineComponent({
     name: 'SessionsDialogHarness',
     components: { SessionsDialog },
@@ -79,12 +84,14 @@ function createHarness(rows = [
         selected,
         rows,
         isDesktop,
+        place: { kind: place },
       }
     },
     template: `
       <SessionsDialog
         :open="true"
         :rows="rows"
+        :place="place"
         :is-desktop="isDesktop"
         :is-creating-session="false"
         @new-session="created += 1"
@@ -97,6 +104,20 @@ function createHarness(rows = [
       <output aria-label="delete-count">{{ deleteCount }}</output>
     `,
   })
+}
+
+/** Only an archived conversation has a delete, so its actions show in the archive. */
+function createArchiveHarness(titles = ['First chat', 'Second chat'], isDesktop = false) {
+  const rows = titles.map((preview, index) => ({
+    meta: { ...sessionMeta(['session-one', 'session-two'][index] ?? `session-${index}`, titles.length - index), archivedAt: 5 },
+    preview,
+    isActive: index === 0,
+    activityAt: titles.length - index,
+    activityAtLabel: 'now',
+    activityAtTitle: 'Nov 24, 2026, 6:00 PM',
+    characterName: 'Airi',
+  }))
+  return createHarness(rows, isDesktop, 'archive')
 }
 
 describe('sessions dialog actions', () => {
@@ -216,8 +237,8 @@ describe('sessions dialog actions', () => {
           deleted: ref('none'),
           open: ref(false),
           rows: [
-            { meta: sessionMeta('session-one', 2), preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM', characterName: 'Airi' },
-            { meta: sessionMeta('session-two', 1), preview: 'Second chat', isActive: false, activityAt: 1, activityAtLabel: 'yesterday', activityAtTitle: 'Nov 23, 2026, 6:00 PM', characterName: 'Airi' },
+            { meta: { ...sessionMeta('session-one', 2), archivedAt: 5 }, preview: 'First chat', isActive: true, activityAt: 2, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM', characterName: 'Airi' },
+            { meta: { ...sessionMeta('session-two', 1), archivedAt: 5 }, preview: 'Second chat', isActive: false, activityAt: 1, activityAtLabel: 'yesterday', activityAtTitle: 'Nov 23, 2026, 6:00 PM', characterName: 'Airi' },
           ],
         }
       },
@@ -225,6 +246,7 @@ describe('sessions dialog actions', () => {
         <SessionsDialog
           v-model:open="open"
           :rows="rows"
+          :place="{ kind: 'archive' }"
           :is-desktop="true"
           :is-creating-session="false"
           desktop-mode="popover"
@@ -237,9 +259,9 @@ describe('sessions dialog actions', () => {
     }), { global: { plugins: [createTestI18n()] } })
 
     await screen.getByRole('button', { name: 'Current chat' }).click()
-    // Archive stays on the compact row and shows on hover. Delete is in the menu of the row.
+    // Restore stays on the compact row and shows on hover. Delete is in the menu of the row.
     await screen.getByText('Second chat').hover()
-    await expect.element(screen.getByRole('button', { name: 'Archive: Second chat' })).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: 'Restore: Second chat' })).toBeVisible()
     await screen.getByRole('button', { name: 'More actions: Second chat' }).click()
     // The first press turns the item into its confirmation and keeps the menu open.
     await screen.getByRole('menuitem', { name: 'Delete' }).click()
@@ -252,6 +274,39 @@ describe('sessions dialog actions', () => {
   })
 
   // https://github.com/moeru-ai/airi/pull/2536#discussion_r3999100810
+  it('has no delete for a conversation outside the archive', async () => {
+    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+
+    await expect.element(screen.getByRole('button', { name: 'Archive: Second chat' })).toBeVisible()
+    await expect.element(screen.getByRole('button', { name: /Delete/ })).not.toBeInTheDocument()
+    await screen.getByRole('button', { name: 'More actions: Second chat' }).click()
+    await expect.element(screen.getByRole('menuitem', { name: 'Archive' })).toBeVisible()
+    await expect.element(screen.getByRole('menuitem', { name: 'Delete' })).not.toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+
+    await screen.getByRole('button', { name: 'Select chats' }).click()
+    await screen.getByRole('button', { name: /^Second chat/ }).click()
+    await expect.element(screen.getByRole('button', { name: /Delete/ })).not.toBeInTheDocument()
+  })
+
+  it('deletes several chosen conversations in the archive after a second press', async () => {
+    const deleted = ref<string[]>([])
+    const rows = ['First chat', 'Second chat', 'Third chat'].map((preview, index) => ({ meta: { ...sessionMeta(`session-${index}`, 3 - index), archivedAt: 5 }, preview, isActive: false, activityAt: 3 - index, activityAtLabel: 'now', activityAtTitle: 'Nov 24, 2026, 6:00 PM', characterName: 'Airi' }))
+    const screen = await render(defineComponent({
+      components: { SessionsDialog },
+      setup: () => ({ rows, deleted }),
+      template: `<SessionsDialog :open="true" :rows="rows" :place="{ kind: 'archive' }" :is-desktop="false" :is-creating-session="false" @delete-sessions="deleted = $event" />`,
+    }), { global: { plugins: [createTestI18n()] } })
+
+    await screen.getByRole('button', { name: 'Select chats' }).click()
+    await screen.getByRole('button', { name: /^First chat/ }).click()
+    await screen.getByRole('button', { name: /^Third chat/ }).click()
+    await screen.getByRole('button', { name: 'Delete 2', exact: true }).click()
+    expect(deleted.value).toEqual([])
+    await screen.getByRole('button', { name: 'Confirm delete 2' }).click()
+    expect(deleted.value).toEqual(['session-0', 'session-2'])
+  })
+
   it('restores focus to visible content after selecting a retained action', async () => {
     // ROOT CAUSE:
     // Closing made the List inert while its selected action still held focus.
@@ -547,7 +602,7 @@ describe('sessions dialog actions', () => {
     // The armed state only changed a label. The primary action was emitted on
     // release, so the row collapsed before its full-width phase could finish.
     await page.viewport(390, 844)
-    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+    const screen = await render(createArchiveHarness(), { global: { plugins: [createTestI18n()] } })
     const row = screen.getByRole('button', { name: /^Second chat/ }).element().closest('[data-swipe-actions]')!
     const actions = row.querySelector('[data-swipe-actions-list]')!
     const wheel = (deltaX: number) => row.dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true }))
@@ -602,7 +657,7 @@ describe('sessions dialog actions', () => {
     // Stretching only changed the revealed width. Release always snapped open,
     // so dragging all the way left could never invoke the deletion action.
     await page.viewport(390, 844)
-    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+    const screen = await render(createArchiveHarness(), { global: { plugins: [createTestI18n()] } })
     const row = screen.getByRole('button', { name: /^Second chat/ }).element().closest('[data-swipe-actions]')!
     const wheel = (deltaX: number) => row.dispatchEvent(new WheelEvent('wheel', { deltaX, bubbles: true, cancelable: true }))
     wheel(260)
@@ -624,7 +679,7 @@ describe('sessions dialog actions', () => {
     // The first prototype ignored trackpad input and clamped pointer travel to
     // 88px. The action surface must follow input beyond its settled width.
     await page.viewport(390, 844)
-    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+    const screen = await render(createArchiveHarness(), { global: { plugins: [createTestI18n()] } })
     const row = screen.getByRole('button', { name: /^Second chat/ }).element().closest('[data-swipe-actions]')!
     const actions = row.querySelector('[data-swipe-actions-list]')!
     const height = row.getBoundingClientRect().height
@@ -667,7 +722,7 @@ describe('sessions dialog actions', () => {
     // The production deletion label also clipped Cancel at 320px. Actions must
     // occupy the existing row height, with no change to the drawer bounds.
     await page.viewport(320, 740)
-    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+    const screen = await render(createArchiveHarness(), { global: { plugins: [createTestI18n()] } })
     const dialog = screen.getByRole('dialog').element()
     await expect.poll(() => Math.round(dialog.getBoundingClientRect().height)).toBeGreaterThanOrEqual(370)
     const dialogHeight = Math.round(dialog.getBoundingClientRect().height)
@@ -681,7 +736,7 @@ describe('sessions dialog actions', () => {
 
   it('keeps the current marker and deletion actions usable at 320 pixels', async () => {
     await page.viewport(320, 740)
-    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+    const screen = await render(createArchiveHarness(), { global: { plugins: [createTestI18n()] } })
     await expect.poll(() => screen.getByRole('dialog').element().getBoundingClientRect().height).toBeGreaterThanOrEqual(370)
     const current = screen.getByRole('button', { name: /^First chat/ })
     await expect.element(current).toHaveAttribute('aria-current', 'true')
@@ -710,7 +765,7 @@ describe('sessions dialog actions', () => {
     // ROOT CAUSE:
     // The trigger fades and leaves the tab order while List precedes Content.
     // Opening with the keyboard must focus an action before the trigger hides.
-    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+    const screen = await render(createArchiveHarness(), { global: { plugins: [createTestI18n()] } })
     const trigger = screen.getByRole('button', { name: 'Delete conversation: Second chat' })
     trigger.element().focus()
     await userEvent.keyboard('{Enter}')
@@ -726,7 +781,7 @@ describe('sessions dialog actions', () => {
   })
 
   it('keeps only one action area open and consumes Escape before drawer dismissal', async () => {
-    const screen = await render(createHarness(), { global: { plugins: [createTestI18n()] } })
+    const screen = await render(createArchiveHarness(), { global: { plugins: [createTestI18n()] } })
     const first = screen.getByRole('button', { name: 'Delete conversation: First chat' })
     const second = screen.getByRole('button', { name: 'Delete conversation: Second chat' })
     await first.click()
@@ -785,7 +840,7 @@ describe('sessions dialog actions', () => {
     // from its action buttons, and unmounted the sheet before `click` ran.
     // The shared drawer restricts dragging to its handle. List actions must
     // still emit once without a competing gesture-release lifecycle.
-    const screen = await render(createHarness(), {
+    const screen = await render(createArchiveHarness(), {
       global: {
         plugins: [createTestI18n()],
       },
