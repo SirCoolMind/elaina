@@ -102,6 +102,7 @@ describe('provider definitions', () => {
       'openai-compatible-audio-transcription',
       'elevenlabs',
       'elevenlabs-transcription',
+      'global-stt',
       'browser-web-speech-api',
       'index-tts-vllm',
       'player2-speech',

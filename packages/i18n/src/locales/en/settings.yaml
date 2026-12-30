@@ -2994,6 +2994,9 @@ pages:
         title: Google Antigravity CLI
         use-for-chat: Use for chat
         validator: Antigravity CLI sign-in
+      global-stt:
+        description: Your own speech server on this computer. It has TinyASR and Whisper.
+        title: GlobalSTT (Local)
       lm-studio:
         description: lmstudio.ai
         title: LM Studio

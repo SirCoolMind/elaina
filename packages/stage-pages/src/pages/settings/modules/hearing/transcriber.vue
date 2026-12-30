@@ -8,7 +8,7 @@ import { useHearingPlaygroundSegments } from '@proj-airi/stage-ui/composables'
 import { useVoiceController } from '@proj-airi/stage-ui/composables/audio/voice-controller'
 import { hearingProviderViewContextKey } from '@proj-airi/stage-ui/libs'
 import { createVoiceActivityPlugin } from '@proj-airi/stage-ui/libs/voice/voice-activity-plugin'
-import { CONFIDENCE_THRESHOLD_DISABLED, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
+import { CONFIDENCE_THRESHOLD_DISABLED, detectsSpokenLanguage, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
 import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
@@ -322,6 +322,32 @@ watch([selectedAudioInput, useVADModel], async () => {
   await setupAudioMonitoring()
 })
 
+/** The provider that the selected model belongs to. */
+let modelProvider = activeTranscriptionProvider.value
+
+/** Selects a model of the active provider. Two providers can use the same model name, so a new provider starts with its own default. */
+function selectProviderModel() {
+  const provider = activeTranscriptionProvider.value
+  const models = providerModels.value
+  const isListed = (id: unknown) => models.some(model => model.id === id)
+  const isNewProvider = provider !== modelProvider
+  modelProvider = provider
+  if (!isNewProvider && (models.length === 0 || isListed(activeTranscriptionModel.value)))
+    return
+
+  const { model: defaultModel }: Record<string, unknown> = providersStore.getDefaultProviderConfig(provider)
+  // A local server can be stopped now. Its default model works after it starts.
+  if (typeof defaultModel === 'string' && (models.length === 0 || isListed(defaultModel)))
+    activeTranscriptionModel.value = defaultModel
+  else if (models.length > 0)
+    activeTranscriptionModel.value = models[0].id
+}
+
+async function reloadModels() {
+  await hearingStore.loadModelsForProvider(activeTranscriptionProvider.value)
+  selectProviderModel()
+}
+
 watch(selectedProvider, async (provider, _previous, onCleanup) => {
   let cancelled = false
   onCleanup(() => cancelled = true)
@@ -343,10 +369,7 @@ watch(selectedProvider, async (provider, _previous, onCleanup) => {
   if (cancelled)
     return
   syncOpenAICompatibleSettings()
-
-  const models = providerModels.value
-  if (models.length > 0 && !models.some(model => model.id === activeTranscriptionModel.value))
-    activeTranscriptionModel.value = models[0].id
+  selectProviderModel()
 
   if (shouldRestartMonitoring)
     await setupAudioMonitoring()
@@ -482,7 +505,12 @@ onUnmounted(() => {
               tone="danger"
               :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.error')"
             >
-              <pre :class="['whitespace-pre-wrap break-all']">{{ String(activeProviderModelError) }}</pre>
+              <pre :class="['whitespace-pre-wrap break-words font-sans']">{{ String(activeProviderModelError) }}</pre>
+              <template #actions>
+                <Button size="sm" @click="reloadModels">
+                  {{ t('settings.pages.providers.catalog.edit.config.retry') }}
+                </Button>
+              </template>
             </Alert>
 
             <!-- Manual input for providers without model listing or when no models are available -->
@@ -529,7 +557,7 @@ onUnmounted(() => {
         </div>
 
         <HearingSpokenLanguages
-          v-if="hearingStore.enabled && activeTranscriptionProvider === 'openai-compatible-audio-transcription'"
+          v-if="hearingStore.enabled && detectsSpokenLanguage(activeTranscriptionProvider)"
           :languages="spokenLanguages"
           :prompt="spokenExample"
           @save="settings => updateActiveProviderConfig(settings).catch(() => {})"

@@ -42,6 +42,7 @@ const providerAttributesById = {
   'browser-web-speech-api': freeLocal,
   'elevenlabs': paidCloud,
   'elevenlabs-transcription': paidCloud,
+  'global-stt': freeLocal,
   'index-tts-vllm': freeLocal,
   'kokoro-local': freeLocal,
   'pocket-tts': freeLocal,

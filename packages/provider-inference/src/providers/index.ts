@@ -4,6 +4,7 @@ import { providerElevenLabsSpeech, providerElevenLabsTranscription } from './clo
 import { providerOpenAICompatibleAudioSpeech, providerOpenAICompatibleAudioTranscription } from './cloud/openai-audio'
 import { providerOpenAICompatible } from './cloud/openai-compatible'
 import { providerBrowserWebSpeechApi } from './local/browser-web-speech-api'
+import { providerGlobalStt } from './local/global-stt'
 import { providerIndexTtsVllm } from './local/index-tts-vllm'
 import { providerLmStudio } from './local/lm-studio'
 import { providerOllama } from './local/ollama'
@@ -44,6 +45,7 @@ export const portableProviderDefinitions = eraseProviderDefinitions(
   providerElevenLabsSpeech,
   providerElevenLabsTranscription,
   providerBrowserWebSpeechApi,
+  providerGlobalStt,
   providerIndexTtsVllm,
   providerLmStudio,
   providerOllama,

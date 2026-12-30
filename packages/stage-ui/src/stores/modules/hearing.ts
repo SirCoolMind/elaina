@@ -306,7 +306,7 @@ export function resolveTranscriptionProviderOptions(providerConfig?: Record<stri
 
 /** Tells if the server of a transcription provider detects the spoken language when a request names none. */
 export function detectsSpokenLanguage(providerId: string): boolean {
-  return providerId === 'openai-compatible-audio-transcription'
+  return providerId === 'openai-compatible-audio-transcription' || providerId === 'global-stt'
 }
 
 /**

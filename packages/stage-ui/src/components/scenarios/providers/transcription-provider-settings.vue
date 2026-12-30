@@ -24,6 +24,8 @@ const props = defineProps<{
   // Additional provider-specific settings
   additionalSettings?: Record<string, any>
   placeholder?: string
+  /** Hides the API key field, for a server that needs no key. */
+  hideApiKey?: boolean
 }>()
 
 const { t } = useI18n()
@@ -62,12 +64,14 @@ onMounted(async () => {
   await providersStore.initializeProvider(props.providerId)
 
   // Initialize refs with current values
-  apiKey.value = providers.value[props.providerId]?.apiKey as string | undefined || ''
+  if (!props.hideApiKey)
+    apiKey.value = providers.value[props.providerId]?.apiKey as string | undefined || ''
   baseUrl.value = providers.value[props.providerId]?.baseUrl as string | undefined || providerMetadata.value?.defaultConfig.baseUrl as string | undefined || ''
 })
 
 function handleResetTranscriptionSettings() {
-  apiKey.value = ''
+  if (!props.hideApiKey)
+    apiKey.value = ''
   baseUrl.value = providerMetadata.value?.defaultConfig.baseUrl as string | undefined || ''
 }
 </script>
@@ -92,7 +96,7 @@ function handleResetTranscriptionSettings() {
           :description="t('settings.pages.providers.common.section.basic.description')"
           :on-reset="handleResetTranscriptionSettings"
         >
-          <ProviderApiKeyInput v-model="apiKey" :provider-name="providerMetadata?.localizedName ?? ''" :placeholder="props.placeholder || 'API Key'" />
+          <ProviderApiKeyInput v-if="!props.hideApiKey" v-model="apiKey" :provider-name="providerMetadata?.localizedName ?? ''" :placeholder="props.placeholder || 'API Key'" />
           <!-- Slot for provider-specific basic settings -->
           <slot name="basic-settings" />
         </ProviderBasicSettings>

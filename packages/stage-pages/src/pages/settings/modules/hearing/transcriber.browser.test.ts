@@ -91,6 +91,31 @@ describe('speech recognition settings', () => {
     await vi.waitFor(() => expect(save).toHaveBeenCalledWith('openai-compatible-audio-transcription', expect.objectContaining({ languages: ['ms', 'en'] }), 'configured'))
   })
 
+  // Both providers can use the name whisper-large-v3-turbo, so the old model must not select Whisper on the new card.
+  it('starts GlobalSTT with TinyASR, and lists the models after the server starts', async () => {
+    seedProfileSetting('hearing.active-provider', 'openai-compatible-audio-transcription')
+    seedProfileSetting('hearing.active-model', 'whisper-large-v3-turbo')
+    let running = false
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      if (!running)
+        throw new TypeError('Failed to fetch')
+      return Response.json({ data: [{ id: 'tinyasr', name: 'TinyASR' }, { id: 'whisper-large-v3-turbo', name: 'Whisper Turbo' }] })
+    })
+    const screen = await renderTranscriber()
+    const hearing = useHearingStore(pinias[pinias.length - 1])
+
+    await expect.element(screen.getByRole('radio', { name: /GlobalSTT/ })).toBeInTheDocument()
+    await page.elementLocator(screen.getByRole('radio', { name: /GlobalSTT/ }).element().closest('label')!).click()
+    await expect.element(screen.getByText(/desktop shortcut "Start GlobalSTT"/)).toBeVisible()
+    expect(hearing.activeTranscriptionModel).toBe('tinyasr')
+
+    running = true
+    await screen.getByRole('button', { name: 'Retry' }).click()
+    await expect.element(screen.getByText('Whisper Turbo')).toBeVisible()
+    expect(hearing.activeTranscriptionModel).toBe('tinyasr')
+    expect(hearing.configured).toBe(true)
+  })
+
   it('does not open the microphone when the page opens', async () => {
     const capture = vi.spyOn(navigator.mediaDevices, 'getUserMedia')
     const screen = await renderTranscriber()

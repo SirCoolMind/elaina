@@ -117,6 +117,7 @@ describe('resolveTranscriptionProviderOptions', () => {
   // got English words from a Whisper server, because the server trusts the language of the request.
   it('names no language for a server that detects the spoken language', () => {
     expect(detectsSpokenLanguage('openai-compatible-audio-transcription')).toBe(true)
+    expect(detectsSpokenLanguage('global-stt')).toBe(true)
     expect(detectsSpokenLanguage('browser-web-speech-api')).toBe(false)
     expect(resolveTranscriptionProviderOptions({}, '')).toEqual({})
     expect(resolveTranscriptionProviderOptions({ language: 'ms' }, '')).toEqual({ language: 'ms' })

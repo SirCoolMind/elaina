@@ -29,6 +29,15 @@ One request for each sentence that you speak, as `multipart/form-data`:
 
 She also sends the header `Authorization: Bearer <API key>`. A local server can ignore it.
 
+## The GlobalSTT card
+
+**Settings → Modules → Hearing** has a card for GlobalSTT. It needs no API key, and it lists the models of the server.
+
+- `GET /v1/models` gives the models in the OpenAI format. Each entry has an `id`. A `name` and a `description` are optional.
+- The `model` field of a transcription request selects the engine. When another engine runs, the server loads the selected one first.
+
+For another server in the OpenAI format, use the card **OpenAI Compatible**.
+
 ## What the server must do
 
 1. Listen on `127.0.0.1` with a fixed port. This document uses `8178`. Do not use `0.0.0.0`, because other devices can then reach it.
@@ -102,11 +111,20 @@ The answer must contain your words in `text`.
 
 ## Connect Elaina
 
+For GlobalSTT:
+
+1. Start the server with the desktop shortcut **Start GlobalSTT**.
+2. Open **Settings → Modules → Hearing** and select **GlobalSTT (Local)**.
+3. Select a model, and name the languages that you speak.
+4. Turn on the microphone and select the input mode **Always on**.
+
+For another server:
+
 1. Open **Settings → Providers** and select **OpenAI Compatible** in the transcription group.
 2. Set the API key to any text, for example `local`. The field cannot be empty.
 3. Set the base URL to `http://127.0.0.1:8178/v1/`. Keep the last `/`.
 4. Open **Settings → Modules → Hearing** and select **OpenAI Compatible**.
-5. Set the model to `tinyasr` or `whisper-large-v3-turbo`. Both servers ignore the name, but the field cannot be empty.
+5. Set the model to `whisper-large-v3-turbo`. whisper.cpp ignores the name, but the field cannot be empty.
 6. Turn on the microphone and select the input mode **Always on**.
 
 The server must run each time you want to talk to her.
