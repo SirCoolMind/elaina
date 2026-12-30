@@ -123,7 +123,7 @@ export async function setupMainWindow(params: {
     icon,
     webPreferences: {
       preload: getPreloadPath(),
-      sandbox: false,
+      sandbox: true,
     },
     // Thanks to [@HeartArmy](https://github.com/HeartArmy) for the tip implementation.
     //

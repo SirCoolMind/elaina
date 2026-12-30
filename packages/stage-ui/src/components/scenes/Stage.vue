@@ -694,16 +694,19 @@ defineExpose({
 </script>
 
 <template>
-  <div relative h-full w-full>
-    <div relative h-full w-full>
+  <div class="relative h-full w-full">
+    <div class="relative h-full w-full">
       <Live2DScene
         v-if="stageModelRenderer === 'live2d' && drawsCharacter"
         ref="live2dSceneRef"
         v-model:state="componentState"
         :context="live2d"
         :presence="presenceBubble"
-        min-w="50% <lg:full"
-        h-full w-full flex-1
+        :class="[
+          'h-full min-w-50% w-full',
+          'flex-1',
+          '<lg:min-w-full',
+        ]"
         :model-src="stageModelSelectedUrl"
         :model-id="stageModelSelected"
         :background-url="activeBackgroundUrl"
@@ -726,7 +729,11 @@ defineExpose({
         v-model:state="componentState"
         :presence="presenceBubble"
         :background-url="activeBackgroundUrl"
-        min-w="50% <lg:full" h-full w-full flex-1
+        :class="[
+          'h-full min-w-50% w-full',
+          'flex-1',
+          '<lg:min-w-full',
+        ]"
         :model-id="stageModelSelected"
         :model-src="stageModelSelectedUrl"
         :cursor-position="cursorPosition"
@@ -747,8 +754,11 @@ defineExpose({
         ref="spineSceneRef"
         v-model:state="componentState"
         :background-url="activeBackgroundUrl"
-        min-w="50% <lg:full"
-        h-full w-full flex-1
+        :class="[
+          'h-full min-w-50% w-full',
+          'flex-1',
+          '<lg:min-w-full',
+        ]"
         :model-src="stageModelSelectedUrl"
         :model-id="stageModelSelected"
         :paused="paused"
@@ -764,8 +774,11 @@ defineExpose({
         ref="tachieSceneRef"
         v-model:state="componentState"
         :background-url="activeBackgroundUrl"
-        min-w="50% <lg:full"
-        h-full w-full flex-1
+        :class="[
+          'h-full min-w-50% w-full',
+          'flex-1',
+          '<lg:min-w-full',
+        ]"
         :model-src="stageModelSelectedUrl"
         :model-id="stageModelSelected"
         :paused="paused"
@@ -778,8 +791,11 @@ defineExpose({
         ref="mmdSceneRef"
         v-model:state="componentState"
         :background-url="activeBackgroundUrl"
-        min-w="50% <lg:full"
-        h-full w-full flex-1
+        :class="[
+          'h-full min-w-50% w-full',
+          'flex-1',
+          '<lg:min-w-full',
+        ]"
         :model-src="stageModelSelectedUrl"
         :model-id="stageModelSelected"
         :paused="paused"
