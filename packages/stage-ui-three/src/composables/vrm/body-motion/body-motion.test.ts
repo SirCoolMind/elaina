@@ -132,6 +132,24 @@ describe.each(['0', '1'] as const)('vrm body motion on a VRM %s model', (metaVer
     expect(arm.z * facing).toBeGreaterThan(0.3)
   })
 
+  it('stretches with both hands high above her head, without crossed wrists', () => {
+    const { facing, vrm, world } = createVrm(metaVersion)
+    const motion = new VrmBodyMotion(vrm)
+
+    motion.play('stretch')
+    run(motion, 2.4)
+    const left = world('leftHand')
+    const right = world('rightHand')
+
+    expect(Math.min(left.y, right.y)).toBeGreaterThan(world('head').y + 0.1)
+    expect((left.x - right.x) * facing).toBeGreaterThan(0.05)
+    expect(motion.eyelids).toBeGreaterThan(0.9)
+
+    run(motion, 2.6)
+    expect(motion.eyelids).toBeLessThan(0.05)
+    expect(world('leftHand').y).toBeLessThan(world('leftUpperArm').y)
+  })
+
   it('leans forward for a positive X offset', () => {
     const { facing, vrm, world } = createVrm(metaVersion)
     const motion = new VrmBodyMotion(vrm)
@@ -181,14 +199,20 @@ describe('vrmBodyMotion states', () => {
   it('plays a small motion by itself while nothing happens', () => {
     const { vrm } = createVrm('1')
     const motion = new VrmBodyMotion(vrm)
-    let fidgeted = false
+    const started: string[] = []
 
-    for (let second = 0; second < 30; second += 1) {
-      run(motion, 1)
-      fidgeted ||= motion.playing !== undefined
+    for (let frame = 0; frame < 30 / FRAME; frame += 1) {
+      motion.beforeAnimation()
+      const name = motion.afterAnimation(FRAME, { talking: false, thinking: false })
+      if (name) {
+        started.push(name)
+        expect(motion.playing).toBe(name)
+      }
     }
 
-    expect(fidgeted).toBe(true)
+    // The caller shows the face of a motion one time, when the motion starts.
+    expect(started.length).toBeGreaterThan(0)
+    expect(started.length).toBeLessThan(3)
   })
 
   // The animation mixer writes a bone only when its value changes. Without the restored base pose,

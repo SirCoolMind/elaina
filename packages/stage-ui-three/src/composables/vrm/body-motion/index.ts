@@ -173,8 +173,11 @@ export class VrmBodyMotion {
       this.baseHips.node.position.copy(this.baseHips.position)
   }
 
-  /** Adds the pose of this frame. Call it after the idle animation and before the humanoid updates. */
-  afterAnimation(deltaSeconds: number, state: BodyMotionState) {
+  /**
+   * Adds the pose of this frame. Call it after the idle animation and before the humanoid updates.
+   * Returns the motion that she started by herself in this frame, so the caller can show the face for it.
+   */
+  afterAnimation(deltaSeconds: number, state: BodyMotionState): VrmBodyMotionName | undefined {
     for (const entry of this.basePose)
       entry.quaternion.copy(entry.node.quaternion)
     if (this.baseHips)
@@ -182,7 +185,7 @@ export class VrmBodyMotion {
 
     const delta = Math.min(MAX_FRAME_SECONDS, Math.max(0, deltaSeconds))
     this.seconds += delta
-    this.selectMotion(state)
+    const started = this.selectMotion(state)
 
     if (state.watch) {
       const follow = 1 - Math.exp(-delta * AIM_FOLLOW_PER_SECOND)
@@ -196,6 +199,7 @@ export class VrmBodyMotion {
     const quiet = this.quietSample(this.seconds)
     this.applyArm('left', pose.left ?? quiet.left, delta)
     this.applyArm('right', pose.right ?? quiet.right, delta)
+    return started
   }
 
   private bone(name: VRMHumanBoneName) {
@@ -215,7 +219,8 @@ export class VrmBodyMotion {
     }
   }
 
-  private selectMotion({ talking, thinking, watch }: BodyMotionState) {
+  /** Chooses the pose. Returns a motion that she starts by herself. */
+  private selectMotion({ talking, thinking, watch }: BodyMotionState): VrmBodyMotionName | undefined {
     const mode = talking ? 'talk' : thinking ? 'think' : 'rest'
     if (mode !== this.mode) {
       this.mode = mode
@@ -232,8 +237,9 @@ export class VrmBodyMotion {
     }
 
     if (mode === 'rest' && !watch && this.seconds >= this.nextFidgetAt) {
-      this.play(IDLE_FIDGETS[Math.floor(Math.random() * IDLE_FIDGETS.length)])
-      return
+      const fidget = IDLE_FIDGETS[Math.floor(Math.random() * IDLE_FIDGETS.length)]
+      this.play(fidget)
+      return fidget
     }
     if (this.seconds < this.nextChangeAt)
       return

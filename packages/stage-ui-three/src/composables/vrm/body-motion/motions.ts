@@ -227,11 +227,37 @@ export const VRM_BODY_MOTIONS = {
     sample: t => ({ body: { headY: wave(t, 1.5) * 0.3, headX: 0.05 } }),
   },
   stretch: {
-    duration: 3.6,
+    duration: 4.7,
     expression: 'relaxed',
     sample: (t) => {
-      const up: ArmPose = { hand: [-0.1, 0.62, -0.02], elbow: [1, 0.2, 0.1], fingers: [-0.95, 0.3, 0], palm: [0, 1, 0], shape: 'cup' }
-      return { left: up, right: up, body: { spineX: -0.1, headX: -0.1, spineZ: wave(t, 0.3) * 0.12, lift: ramp(t, 0.5, 1.2) * 0.01, shoulders: 0.12 } }
+      // She folds her hands in front of her, pushes them up over her head, leans to both sides, and lets go with a sigh.
+      const up = ramp(t, 0.35, 1.3)
+      const sigh = ramp(t, 3.5, 4)
+      const hold = up * (1 - sigh)
+      const lean = hold * Math.sin(ramp(t, 1.3, 3.5) * TAU)
+      // The hands pass in front of the face on an arc, and the elbows become almost straight.
+      const angle = -0.45 + up * 1.97
+      const reach = 0.62 + up * 0.33
+      const clasped: ArmPose = {
+        hand: [-0.2 + up * 0.24, Math.sin(angle) * reach, Math.cos(angle) * reach],
+        elbow: [1, -0.3 * (1 - up), 0.25 * up],
+        fingers: [-1, 0.35, 0],
+        palm: [0, 0.2 + up * 0.8, 1 - up],
+        shape: 'cup',
+      }
+      // Each arm then opens to its side and sinks in a wide arc.
+      const open = 1.53 - ramp(t, 3.4, 4.5) * 2.61
+      const loose = ramp(t, 3.4, 3.65)
+      const sinking: ArmPose = {
+        hand: [Math.cos(open) * 0.95, Math.sin(open) * 0.95, 0.05 + loose * 0.1],
+        elbow: [1 - loose * 0.5, 0, 0.25 - loose * 1.25],
+        fingers: [-1 + loose * (1 + Math.cos(open)), 0.35 + loose * (Math.sin(open) - 0.35), loose * 0.15],
+        palm: [-loose, 1 - loose, 0.3 * loose],
+        shape: loose < 1 ? 'cup' : 'relaxed',
+      }
+      const arm = t < 3.4 ? clasped : sinking
+      const arms = { left: arm, right: arm }
+      return { ...arms, body: { spineX: hold * -0.1 + sigh * 0.05, headX: hold * -0.14 + sigh * 0.1, spineZ: lean * 0.2, headZ: lean * 0.1, weight: lean * -0.05, shoulders: hold * 0.25 - sigh * 0.05, lift: hold * 0.012, eyelids: Math.min(1, up * 1.2) * (1 - ramp(t, 4, 4.4)) } }
     },
   },
 } satisfies Record<string, MotionDefinition>

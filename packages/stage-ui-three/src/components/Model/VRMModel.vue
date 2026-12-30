@@ -546,11 +546,14 @@ function bindManagedVrmInstanceRenderLoop() {
       const watch = vrm.value && bodyMotion.value ? watchCursor(vrm.value, bodyMotion.value, delta) : undefined
       bodyMotion.value?.beforeAnimation()
       vrmAnimationMixer.value?.update(delta)
-      bodyMotion.value?.afterAnimation(delta, {
+      const started = bodyMotion.value?.afterAnimation(delta, {
         talking: Boolean(props.speechActive || props.silentSpeechActive),
         thinking: Boolean(props.thinking),
         watch,
       })
+      // A face from the conversation stays.
+      if (started && !vrmEmote.value?.isEmoteActive.value)
+        showMotionFace(started)
     })
     const activeVrm = vrm.value
     const activeVrmGroup = vrmGroup.value
@@ -1172,9 +1175,15 @@ function headAnchor() {
 
 function playBodyMotion(name: VrmBodyMotionName, options?: { expression?: boolean, intensity?: number }) {
   bodyMotion.value?.play(name)
+  if (options?.expression !== false)
+    showMotionFace(name, options?.intensity)
+}
+
+/** Shows the expression that belongs to a motion, while the motion plays. */
+function showMotionFace(name: VrmBodyMotionName, intensity?: number) {
   const { expression, duration = 3 }: MotionDefinition = VRM_BODY_MOTIONS[name]
-  if (expression && options?.expression !== false)
-    vrmEmote.value?.setEmotionWithResetAfter(expression, duration * 1000, options?.intensity)
+  if (expression)
+    vrmEmote.value?.setEmotionWithResetAfter(expression, duration * 1000, intensity)
 }
 
 defineExpose({
