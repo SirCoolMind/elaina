@@ -56,8 +56,11 @@ export const laptopTools = {
     schema: strictObject({ name: pipe(string(), description('"Vitals", "WSL Launch Manager", "SSH Manager", or the exact name of a devbox project.')) }),
   },
   look_at_screen: {
-    description: 'Takes one picture of the whole screen, of the window that the user works in, or of the window of one app. The user sees the picture with your reply. Use it only when the user asks about something on the screen or asks to see it, for example "what is this error?" or "look at this" or "show me Chrome".',
+    description: 'Takes one picture of the whole screen, of the window that the user works in, or of the window of one app. The user sees the picture with your reply. Use it only when the user asks about something on the screen or asks to see it, for example "what is this error?" or "look at this" or "show me Chrome". For a log that is also a file, use read_file first, because a file has no reading mistakes. LM Studio keeps its server logs in ~/.lmstudio/server-logs, with one folder for each month.',
     schema: strictObject({
+      mode: pipe(picklist(['look', 'read']), description('look: a description of what is there. read: the exact visible text, for numbers, logs, code, errors, and names. Answer the question of the user from that text.')),
+      area: pipe(nullable(picklist(['top', 'middle', 'bottom'])), description('Only for the mode read: one part of the picture, which is faster. The newest lines of a log are usually at the bottom. Null for everything, also when you are not sure.')),
+      language: pipe(nullable(string()), description('Only for the mode read, when the text is not in Latin letters: kor, jpn, chi_sim, or chi_tra. Otherwise null.')),
       view: pipe(picklist(['screen', 'active_window', 'app']), description('active_window: the window that the user works in, never your own. Use it for "this app" or "this window". app: the window of one app that the user names, also when other windows cover it. screen: everything on the display where the mouse is.')),
       app: pipe(nullable(string()), description('Only for the view app: its name, for example "Chrome" or "VS Code". Otherwise null.')),
     }),

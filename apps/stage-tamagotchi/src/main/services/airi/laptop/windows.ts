@@ -2,7 +2,7 @@ import { array, boolean, nullable, number, object, parse, string } from 'valibot
 
 import { queryPowerShell } from './vitals'
 
-const windowSchema = object({ handle: string(), pid: number(), process: string(), app: nullable(string()), title: string(), front: boolean(), onTop: boolean() })
+const windowSchema = object({ handle: string(), pid: number(), process: string(), app: nullable(string()), title: string(), front: boolean(), onTop: boolean(), width: number(), height: number() })
 
 /** One visible window. `front` is the window that gets the keys. `onTop` stays above the others, for example an overlay. */
 export interface OpenWindow {
@@ -15,6 +15,9 @@ export interface OpenWindow {
   title: string
   front: boolean
   onTop: boolean
+  /** The size in pixels of the display, also with a display scale. */
+  width: number
+  height: number
 }
 
 const LIST_WINDOWS = `Add-Type 'using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
@@ -27,17 +30,20 @@ public class ElainaWindows {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr w, StringBuilder s, int n);
   [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr w, out uint p);
   [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-  public class Item { public string handle; public uint pid; public string title; public bool front; public bool onTop; }
+  [StructLayout(LayoutKind.Sequential)] struct Box { public int left, top, right, bottom; }
+  // The usual size of a window is wrong here on a display with a scale. This one has the pixels of the display.
+  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr w, int i, out Box b, int n);
+  public class Item { public string handle; public uint pid; public string title; public bool front; public bool onTop; public int width; public int height; }
   public static List<Item> All() {
     var items = new List<Item>(); var front = GetForegroundWindow();
     EnumWindows((w, l) => {
       var s = new StringBuilder(300); GetWindowText(w, s, 300);
-      if (IsWindowVisible(w) && !IsIconic(w) && s.Length > 0) { uint p; GetWindowThreadProcessId(w, out p); items.Add(new Item { handle = w.ToInt64().ToString(), pid = p, title = s.ToString(), front = w == front, onTop = (GetWindowLong(w, -20) & 8) != 0 }); }
+      if (IsWindowVisible(w) && !IsIconic(w) && s.Length > 0) { uint p; GetWindowThreadProcessId(w, out p); Box b; DwmGetWindowAttribute(w, 9, out b, 16); items.Add(new Item { handle = w.ToInt64().ToString(), pid = p, title = s.ToString(), front = w == front, onTop = (GetWindowLong(w, -20) & 8) != 0, width = b.right - b.left, height = b.bottom - b.top }); }
       return true;
     }, IntPtr.Zero);
     return items;
   }
-}'; [ElainaWindows]::All() | ForEach-Object { $p = Get-Process -Id $_.pid -ErrorAction SilentlyContinue; [pscustomobject]@{ handle = $_.handle; pid = $_.pid; process = [string]$p.ProcessName; app = $p.Description; title = $_.title; front = $_.front; onTop = $_.onTop } }`
+}'; [ElainaWindows]::All() | ForEach-Object { $p = Get-Process -Id $_.pid -ErrorAction SilentlyContinue; [pscustomobject]@{ handle = $_.handle; pid = $_.pid; process = [string]$p.ProcessName; app = $p.Description; title = $_.title; front = $_.front; onTop = $_.onTop; width = $_.width; height = $_.height } }`
 
 /** Lists the visible windows, the highest one first. A minimized window is not in the list. */
 export async function readWindows(): Promise<OpenWindow[]> {

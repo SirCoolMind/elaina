@@ -43,7 +43,7 @@ pages:
     permissions:
       screen-always:
         title: Always let Elaina look at the screen
-        description: Elaina takes a picture of the screen or of one app when you ask about it, without a question first. The chat keeps the picture. It goes to your Vision model, or to your chat provider if you have none.
+        description: Elaina takes a picture of the screen or of one app when you ask about it, without a question first. The chat keeps the picture. It goes to your Vision model, or to your chat provider if you have none. To read exact text, she sends the visible text to your chat provider. She hides text that looks like a key or a password, but she can miss some.
         load-error: Failed to load the screen permission.
         save-error: Failed to update the screen permission.
       browser-always:

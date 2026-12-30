@@ -57,6 +57,7 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 | Projects, workers, and containers in WSL | The `devbox` and `docker` commands that WSL Launch Manager uses |
 | Saved servers, and which of them answer | The list of SSH Manager, without passwords, key files, and notes |
 | The screen, the window in front, or one app | One picture of the display with the mouse, or of one window |
+| Exact text and numbers on the screen | Tesseract, through `src/main/services/airi/laptop/read-text.ts` |
 | Text files and folders | Windows and WSL, through `src/main/services/airi/laptop/files.ts` |
 | Websites: text, controls, audio, and video | The Brave browser of Elaina, or a tab that the user shares |
 | The microphone: off, on, or its state | The microphone switch of the dock |
@@ -77,6 +78,10 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
   The local chat history keeps the pictures until you delete the message or the chat. The chat provider does not get the picture of a web page.
 - With a model in **Settings → Modules → Vision**, only that model gets the picture, and the chat provider gets its description.
   A vision model in LM Studio keeps the picture on the computer. Without a vision model, the chat provider gets the picture.
+- To read exact text, Elaina uses [Tesseract](https://github.com/tesseract-ocr/tesseract) on this computer and not the vision model.
+  It needs no graphics card. Install it with `winget install UB-Mannheim.TesseractOCR`. Languages that SnipOCR added also work.
+  The chat provider gets the copied text. Elaina hides text that looks like a key or a password, but she can miss some.
+  Tesseract reads each picture in two sizes. A number that differs between them gets the mark `(?)`.
 - The other results go to the selected chat provider. The local chat history also keeps them.
 - Elaina cannot change her own code. She writes an update request to `.temp/update-requests` and copies it to the clipboard.
   The user then pastes it to a coding agent. Update the text in `self.ts` when a part of the app changes.

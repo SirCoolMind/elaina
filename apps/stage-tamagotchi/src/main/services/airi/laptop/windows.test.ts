@@ -6,7 +6,7 @@ import { findActiveWindow, findAppWindow } from './windows'
 
 vi.mock('./vitals', () => ({}))
 
-const open = (process: string, more: Partial<OpenWindow> = {}): OpenWindow => ({ handle: process, pid: 2, process, app: null, title: 'Window', front: false, onTop: false, ...more })
+const open = (process: string, more: Partial<OpenWindow> = {}): OpenWindow => ({ handle: process, pid: 2, process, app: null, title: 'Window', front: false, onTop: false, width: 800, height: 600, ...more })
 const elaina = open('electron', { pid: 1, front: true, onTop: true })
 
 describe('the window that the user works in', () => {
