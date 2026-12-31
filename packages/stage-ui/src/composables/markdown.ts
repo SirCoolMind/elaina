@@ -1,9 +1,9 @@
-import type { RehypeShikiOptions } from '@shikijs/rehype'
+import type { RehypeShikiCoreOptions } from '@shikijs/rehype/core'
 import type { Root } from 'mdast'
 import type { BundledLanguage } from 'shiki'
 import type { Processor } from 'unified'
 
-import rehypeShiki from '@shikijs/rehype'
+import rehypeShikiFromHighlighter from '@shikijs/rehype/core'
 import rehypeKatex from 'rehype-katex'
 import RehypeStringify from 'rehype-stringify'
 import remarkCjkFriendly from 'remark-cjk-friendly'
@@ -11,6 +11,10 @@ import RemarkParse from 'remark-parse'
 import RemarkRehype from 'remark-rehype'
 
 import { defaultPerfTracer } from '@proj-airi/stage-shared'
+import { createBundledHighlighter, createSingletonShorthands } from 'shiki/core'
+import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
+import { bundledLanguages } from 'shiki/langs'
+import { bundledThemes } from 'shiki/themes'
 import { unified } from 'unified'
 import { SKIP, visit } from 'unist-util-visit'
 
@@ -18,6 +22,18 @@ import { chatMathPreset, isChatMathFenceLanguage } from './chat-math'
 
 // Define a specific, compatible type for our processor to ensure type safety.
 type MarkdownProcessor = Processor<any, any, any, any, string>
+
+// NOTICE:
+// The default engine of Shiki is a WebAssembly file that is packed in a script. Windows Defender removes that script
+// from the build as `Trojan:Script/ObfusScript.A!ml`, and then code has no colors.
+// Source: `dist/wasm-inlined.mjs` of @shikijs/engine-oniguruma 4.6.1.
+// Do not import `shiki` or `@shikijs/rehype` here, because both bring that engine back.
+// Remove when Windows Defender accepts the script.
+const { getSingletonHighlighter } = createSingletonShorthands(createBundledHighlighter({
+  langs: bundledLanguages,
+  themes: bundledThemes,
+  engine: () => createJavaScriptRegexEngine(),
+}))
 
 const processorCache = new Map<string, Promise<MarkdownProcessor>>()
 // The rich path parses once for language discovery so info strings and fences
@@ -76,12 +92,10 @@ function measuredKatex(options?: Parameters<typeof rehypeKatex>[0]) {
 }
 
 async function createProcessor(langs: BundledLanguage[]): Promise<MarkdownProcessor> {
-  const options: RehypeShikiOptions = {
-    themes: {
-      light: 'github-light',
-      dark: 'github-dark',
-    },
-    langs,
+  const themes = { light: 'github-light', dark: 'github-dark' } as const
+  const highlighter = await getSingletonHighlighter({ themes: Object.values(themes), langs })
+  const options: RehypeShikiCoreOptions = {
+    themes,
     defaultLanguage: langs[0] || 'python',
   }
 
@@ -92,7 +106,7 @@ async function createProcessor(langs: BundledLanguage[]): Promise<MarkdownProces
     .use(keepLineBreaks)
     .use(RemarkRehype)
     .use(measuredKatex, { output: 'mathml' })
-    .use(rehypeShiki, options)
+    .use(rehypeShikiFromHighlighter, highlighter, options)
     .use(RehypeStringify)
 }
 

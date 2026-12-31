@@ -20,6 +20,21 @@ describe('useMarkdown', () => {
     expect(html).toContain('> answer</span>')
   })
 
+  it('colors the words of a code block for the light and the dark theme', async () => {
+    const html = await useMarkdown().process(['```python', 'def greet():', '    return "hello"', '```'].join('\n'))
+
+    expect(html).toContain('<span style="color:#D73A49;--shiki-dark:#F97583">def</span>')
+    expect(html).toContain('<span style="color:#032F62;--shiki-dark:#9ECBFF"> "hello"</span>')
+  })
+
+  it('shows code of an unknown language without colors', async () => {
+    const html = await useMarkdown().process(['Before', '', '```no-such-language', 'some code', '```'].join('\n'))
+
+    expect(html).toContain('Before')
+    expect(html).toContain('some code')
+    expect(html).not.toContain('class="shiki')
+  })
+
   // https://github.com/moeru-ai/airi/discussions/2239
   it('renders each LaTeX fence line as display math for Issue #2239', async () => {
     // ROOT CAUSE:
