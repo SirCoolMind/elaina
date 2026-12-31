@@ -85,6 +85,8 @@ The contracts are in `src/shared/eventa/laptop.ts` and the code is in `src/main/
 - The other results go to the selected chat provider. The local chat history also keeps them.
 - Elaina cannot change her own code. She writes an update request to `.temp/update-requests` and copies it to the clipboard.
   The user then pastes it to a coding agent. Update the text in `self.ts` when a part of the app changes.
+- Elaina opens each app of the Start menu when you ask, for example "open Opera GX". She opens it without a file or an option.
+  Programs that remove or repair another app are not in her list. When several apps have the name, she asks or uses an exact name.
 - AIRI cannot run a command on a saved server.
 - To open the planner, ask the character or select **Open Tasks and Reminders...** in the tray menu.
 - The character speaks a reminder and Windows shows a notification. AIRI must run at that time. A missed reminder comes at the next start.
@@ -108,6 +110,8 @@ Elaina can use the tabs of Opera, Chrome, Edge, or another Chromium browser. She
 2. Turn on **Developer mode**, select **Load unpacked**, and choose the folder `apps/stage-tamagotchi/browser-extension`.
 3. Click the Elaina button in the toolbar, and allow all websites. The browser asks one time. The button shows `ON`. Click it again to stop.
 
+- For a page that needs your account, Elaina uses this browser without a reminder, for example for the daily reward of a game.
+  When she opens the browser for you, she waits up to 40 seconds for its extension. With several connected browsers, she uses the one that she opened.
 - If you refuse all websites, the click shares only the tab in front. That access ends when the tab goes to another website.
 - An orange border shows the page that Elaina reads or uses. It ends 8 seconds after her last step. The pictures that she takes do not have it.
 - AIRI asks before the first click or text on a website. Choose **Always allow every website** to stop these questions, also in her own browser.

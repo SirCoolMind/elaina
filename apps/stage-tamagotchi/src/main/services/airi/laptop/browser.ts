@@ -1,7 +1,7 @@
 import type { InferOutput } from 'valibot'
 
 import type { LaptopToolResult, laptopTools } from '../../../../shared/eventa/laptop'
-import type { BrowserConnections } from './browser-bridge'
+import type { BrowserConnections, BrowserKind } from './browser-bridge'
 
 import { errorMessageFrom } from '@moeru/std'
 import { withTimeout } from 'es-toolkit'
@@ -37,6 +37,9 @@ interface Tab { key: string, browser: string, own: boolean, id: number, title: s
 
 /** A picture is an extra. An older extension does not know the command, so the answer must not wait for it. */
 const PICTURE_TIMEOUT_MS = 5_000
+
+/** A browser that just started connects within some seconds. Its extension tries again every 30 seconds. */
+const USER_BROWSER_START_MS = 40_000
 
 const SEARCH_URL = 'https://search.brave.com/search'
 
@@ -140,6 +143,9 @@ export class LaptopBrowser {
   /** The page of the last picture, and the turn that took it. */
   private pictured: { turn: string, page: string } | undefined
 
+  /** The browser that the character opened for the user last, and the time until which it can still start. */
+  private wanted: { kind: BrowserKind, until: number } | undefined
+
   constructor(private readonly options: {
     connections: BrowserConnections
     confirm: (message: string, detail: string, allow: string) => Promise<boolean>
@@ -158,11 +164,16 @@ export class LaptopBrowser {
     this.allowed.clear()
   }
 
+  /** Notes that the character opened this browser for the user, so the next page goes there. */
+  expectUserBrowser(kind: BrowserKind) {
+    this.wanted = { kind, until: Date.now() + USER_BROWSER_START_MS }
+  }
+
   /** Opens a page in a new tab. The model chooses the address, so a new website asks the user. */
   async open(input: OpenInput, turn?: string): Promise<LaptopToolResult> {
     if ((input.address === null) === (input.search === null))
       throw new Error('Give an address or a search, not both.')
-    const forUser = input.browser === 'user'
+    const forUser = input.browser === 'user_signed_in'
     if (input.address !== null) {
       const url = parseAddress(input.address)
       if (!this.options.trusted() && (forUser || !this.allowed.has(siteOf({ own: true, key: '', url })))) {
@@ -177,7 +188,7 @@ export class LaptopBrowser {
 
   /** Opens an address that the model did not choose freely, for example a WSL project. */
   async openTrusted(url: URL, turn?: string, forUser = false): Promise<LaptopToolResult> {
-    const browser = forUser ? this.userBrowser() : await this.options.startOwn()
+    const browser = forUser ? await this.userBrowser() : await this.options.startOwn()
     if (!forUser)
       this.allowed.add(siteOf({ own: true, key: '', url }))
     const { id, title, url: reached } = parse(tabSchema, await this.options.connections.send(browser, 'open', { url: url.href }))
@@ -188,7 +199,9 @@ export class LaptopBrowser {
     if (isHumanCheck(tab.title))
       return { text: HUMAN_CHECK, picture: await this.takePicture(tab, turn) }
     return {
-      text: JSON.stringify({ opened: safeAddress(tab.url), title: tab.title, tab: tab.key, next: 'Read it with browser_read and this tab.' }),
+      text: JSON.stringify({ opened: safeAddress(tab.url), title: tab.title, tab: tab.key, browser: forUser ? this.options.connections.kind(browser) : undefined, next: forUser
+        ? 'Read it with browser_read and this tab. Then finish the task with browser_act.'
+        : 'Read it with browser_read and this tab. The user is not signed in here. If the page needs their account, call browser_open again with user_signed_in.' }),
       picture: await this.takePicture(tab, turn),
     }
   }
@@ -336,12 +349,13 @@ export class LaptopBrowser {
     return tab
   }
 
-  /** The browser of the user that connected last. */
-  private userBrowser(): string {
+  /** The browser that the character opened for the user, or else the one that connected last. */
+  private async userBrowser(): Promise<string> {
     const { connections } = this.options
-    const browser = connections.browsers().findLast(browser => browser !== connections.own())
+    const wanted = this.wanted && await connections.waitForUser(this.wanted.kind, Math.max(0, this.wanted.until - Date.now()))
+    const browser = wanted ?? connections.browsers().findLast(browser => browser !== connections.own())
     if (!browser)
-      throw new Error(`The browser of the user is not connected. ${this.steps()}`)
+      throw new Error(`The browser of the user is not connected. If it is closed, open it with open_on_laptop and try again. ${this.steps()}`)
     return browser
   }
 

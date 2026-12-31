@@ -52,8 +52,8 @@ export const laptopTools = {
     schema: strictObject({ check: pipe(boolean(), description('True to also test which servers answer on their SSH port now. It takes some seconds.')) }),
   },
   open_on_laptop: {
-    description: 'Opens one of the programs of the user, or a devbox project in the browser. Use it only when the user asks to open something.',
-    schema: strictObject({ name: pipe(string(), description('"Vitals", "WSL Launch Manager", "SSH Manager", or the exact name of a devbox project.')) }),
+    description: 'Opens one installed app of the user, for example Opera GX, Spotify, or Calculator, or a devbox project in the browser. Use it only when the user asks to open something. It opens no website: for a website, call browser_open.',
+    schema: strictObject({ name: pipe(string(), description('The name of the app as the user says it, for example "Opera GX", or the exact name of a devbox project.')) }),
   },
   look_at_screen: {
     description: 'Takes one picture of the whole screen, of the window that the user works in, or of the window of one app. The user sees the picture with your reply. Use it only when the user asks about something on the screen or asks to see it, for example "what is this error?" or "look at this" or "show me Chrome". For a log that is also a file, use read_file first, because a file has no reading mistakes. LM Studio keeps its server logs in ~/.lmstudio/server-logs, with one folder for each month.',
@@ -86,11 +86,11 @@ export const laptopTools = {
     }),
   },
   browser_open: {
-    description: 'Opens a website or a web search in a new tab. Your own Brave browser is the usual place. The app starts it and sets it up, and it has none of the sign-ins of the user. Use the browser of the user when the user asks for it or when the page needs their sign-in. The user sees a picture of the page with your reply. Then read the page with browser_read. Never put private facts about the user into an address or a search.',
+    description: 'Opens a website or a web search in a new tab. Use it at once when the user asks to open a page or to do something on a website. Do not wait for a reminder, and do not tell the user to do it. Your own Brave browser is for public pages. The app starts it, and it has none of the sign-ins of the user. The browser of the user is for each page that needs their account, for example mail, orders, or the daily reward of a game, and for a request that names their browser. The user sees a picture of the page with your reply. After it, read the page with browser_read, and use browser_act until the request is done. If you do not know the address, search first. Never put private facts about the user into an address or a search.',
     schema: strictObject({
       address: pipe(nullable(string()), description('The address of the website, for example example.com/page. Null for a search.')),
       search: pipe(nullable(string()), description('The words to search on the web. Null for an address.')),
-      browser: pipe(nullable(picklist(['yours', 'user'])), description('yours: your own Brave. user: the browser that the user connected. Null means yours.')),
+      browser: pipe(picklist(['user_signed_in', 'own_signed_out']), description('user_signed_in: the browser of the user, where they are signed in. Choose it for anything of their account: my mail, my order, my daily reward, a claim, a check-in, a purchase. own_signed_out: your own Brave, without any sign-in. Choose it for public pages and searches.')),
     }),
   },
   browser_tab: {

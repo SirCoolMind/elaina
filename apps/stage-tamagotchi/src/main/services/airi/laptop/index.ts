@@ -9,6 +9,7 @@ import { env } from 'node:process'
 
 import { useLogg } from '@guiiai/logg'
 import { defineInvokeHandler } from '@moeru/eventa'
+import { errorMessageFrom } from '@moeru/std'
 import { format } from 'date-fns'
 import { app, BrowserWindow, clipboard, dialog, powerMonitor, shell } from 'electron'
 import { boolean, object, parse } from 'valibot'
@@ -19,8 +20,9 @@ import { createConfig } from '../../../libs/electron/persistence'
 import { createWindowBroadcast } from '../../../libs/electron/window-broadcast'
 import { reportUsage } from '../usage/log'
 import { LaptopBrowser } from './browser'
-import { BROWSER_BRIDGE_PORT, BrowserBridge } from './browser-bridge'
+import { BROWSER_BRIDGE_PORT, BrowserBridge, browserKindOf } from './browser-bridge'
 import { LaptopFiles } from './files'
+import { describeChoice, findApps, openInstalledApp, readInstalledApps } from './installed-apps'
 import { findBrave, OwnBrowser } from './own-browser'
 import { Planner } from './planner'
 import { openPlannerWidget } from './planner-widget'
@@ -145,7 +147,26 @@ export function setupLaptop(params: { context: ReturnType<typeof createContext>[
           await openProgram(program)
           return { text: `${program} is open.` }
         }
-        const { address, on } = await findProjectAddress(wanted)
+        const { apps, exact } = findApps(await readInstalledApps(), wanted)
+        // A project has an exact name, so a project comes before an app that has only a part of the name.
+        const project = exact
+          ? undefined
+          : await findProjectAddress(wanted).catch((error) => {
+              if (!apps.length)
+                throw new Error(`No installed app has the name "${wanted}". ${errorMessageFrom(error) ?? ''}`)
+            })
+        if (!project) {
+          if (apps.length > 1)
+            throw new Error(describeChoice(apps))
+          const [found] = apps
+          await openInstalledApp(found)
+          const kind = browserKindOf(found.name)
+          if (!kind)
+            return { text: `${found.name} is open.` }
+          browser.expectUserBrowser(kind)
+          return { text: `${found.name} is open. For a website in it, call browser_open now with the browser user_signed_in. It waits until the browser is ready.` }
+        }
+        const { address, on } = project
         if (!/^https?:\/\/[\w.-]+\.localhost(?::\d+)?\/?$/i.test(address))
           throw new Error('The address of the project is not a local address.')
         const opened = findBrave() ? withSmallPicture(await browser.openTrusted(new URL(address), turn)) : undefined

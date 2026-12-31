@@ -19,10 +19,27 @@ const KEEP_AWAKE_MS = 20_000
 
 const answerSchema = looseObject({ id: string(), result: optional(unknown()), error: optional(string()) })
 
+export type BrowserKind = 'Opera' | 'Edge' | 'Vivaldi' | 'Chrome'
+
+/** Reads the kind of a browser from its name, such as "Opera GX Browser", or from the text that it sends about itself. */
+export function browserKindOf(text: string): BrowserKind | undefined {
+  if (/opera|\bOPR\//i.test(text))
+    return 'Opera'
+  if (/\b(?:edge|edg)\b/i.test(text))
+    return 'Edge'
+  if (/vivaldi/i.test(text))
+    return 'Vivaldi'
+  return /\b(?:brave|chrome|chromium)\b/i.test(text) && !/remote desktop/i.test(text) ? 'Chrome' : undefined
+}
+
 /** Sends commands to the browsers whose extension is connected. A browser connects while the user shares a tab. */
 export interface BrowserConnections {
   /** The IDs of the connected browsers. */
   browsers: () => string[]
+  /** The kind of a connected browser. Brave says that it is Chrome. */
+  kind: (browser: string) => BrowserKind | undefined
+  /** Waits for a browser of the user. It gives undefined when none of this kind connects in time. */
+  waitForUser: (kind: BrowserKind, timeoutMs: number) => Promise<string | undefined>
   /** The ID of the browser that belongs to the character, while it is connected. */
   own: () => string | undefined
   send: (browser: string, command: string, input: Record<string, unknown>) => Promise<unknown>
@@ -40,6 +57,8 @@ export class BrowserBridge implements BrowserConnections {
   private readonly server = createServer((_, response) => response.writeHead(404).end())
   private readonly ownPeers = new Set<string>()
   private readonly ownWaiting = new Set<(browser: string) => void>()
+  private readonly kinds = new Map<string, BrowserKind | undefined>()
+  private readonly userWaiting = new Set<() => void>()
   port = BROWSER_BRIDGE_PORT
   private timer: ReturnType<typeof setInterval> | undefined
 
@@ -52,8 +71,11 @@ export class BrowserBridge implements BrowserConnections {
         },
         open: (peer) => {
           this.peers.set(peer.id, peer)
-          if (new URL(peer.request.url).pathname !== '/own')
+          this.kinds.set(peer.id, browserKindOf(peer.request.headers.get('user-agent') ?? ''))
+          if (new URL(peer.request.url).pathname !== '/own') {
+            this.userWaiting.forEach(check => check())
             return
+          }
           this.ownPeers.add(peer.id)
           this.ownWaiting.forEach(resolve => resolve(peer.id))
         },
@@ -90,6 +112,30 @@ export class BrowserBridge implements BrowserConnections {
 
   own() {
     return [...this.ownPeers].at(-1)
+  }
+
+  kind(browser: string) {
+    return this.kinds.get(browser)
+  }
+
+  async waitForUser(kind: BrowserKind, timeoutMs: number): Promise<string | undefined> {
+    const find = () => this.browsers().findLast(browser => !this.ownPeers.has(browser) && this.kinds.get(browser) === kind)
+    const { promise, resolve } = Promise.withResolvers<string | undefined>()
+    const check = () => {
+      const browser = find()
+      if (browser)
+        resolve(browser)
+    }
+    const timer = setTimeout(resolve, timeoutMs, undefined)
+    this.userWaiting.add(check)
+    check()
+    try {
+      return await promise
+    }
+    finally {
+      clearTimeout(timer)
+      this.userWaiting.delete(check)
+    }
   }
 
   async waitForOwn(timeoutMs: number): Promise<string> {
@@ -146,6 +192,7 @@ export class BrowserBridge implements BrowserConnections {
   private forget(browser: string) {
     this.peers.delete(browser)
     this.ownPeers.delete(browser)
+    this.kinds.delete(browser)
     for (const request of this.waiting.values()) {
       if (request.browser === browser)
         request.reject(new Error('The browser closed the connection.'))

@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest'
 import manifest from '../../../../../browser-extension/manifest.json'
 
 import { isHumanCheck, LaptopBrowser, needsQuestion } from './browser'
-import { BROWSER_EXTENSION_ORIGIN, BrowserBridge } from './browser-bridge'
+import { BROWSER_EXTENSION_ORIGIN, BrowserBridge, browserKindOf } from './browser-bridge'
 import { writeOwnExtension } from './own-browser'
 
 const button = { label: 'Save', kind: 'button', link: null, expands: false, submits: false, secret: false }
@@ -23,7 +23,7 @@ function createBrowser(answers: Record<string, unknown> = {}, allow = true, own?
     ...answers,
   })[command])
   const confirm = vi.fn(async (_message: string, _detail: string, _allow: string) => allow)
-  const browser = new LaptopBrowser({ connections: { browsers: () => ['one'], own: () => own, send }, confirm, askForSite: (message, detail) => confirm(message, detail, 'Allow'), trusted: () => trusted, startOwn: async () => 'one', extensionFolder: '/home/user/extension' })
+  const browser = new LaptopBrowser({ connections: { browsers: () => ['one'], own: () => own, kind: () => undefined, waitForUser: async () => undefined, send }, confirm, askForSite: (message, detail) => confirm(message, detail, 'Allow'), trusted: () => trusted, startOwn: async () => 'one', extensionFolder: '/home/user/extension' })
   const sent = (command: string) => send.mock.calls.filter(call => call[1] === command).map(call => call[2])
   return { browser, confirm, sent }
 }
@@ -144,7 +144,7 @@ describe('the permission for every website', () => {
 
   it('opens, clicks, and closes without a question', async () => {
     const { browser, confirm, sent } = createBrowser({ ...page, describe: { ...button, kind: 'clickable', label: '100 Day 20' } }, false, undefined, true)
-    expect((await browser.open({ address: 'example.com/a', search: null, browser: 'user' })).text).toContain('"tab":"9"')
+    expect((await browser.open({ address: 'example.com/a', search: null, browser: 'user_signed_in' })).text).toContain('"tab":"9"')
     await browser.act(click)
     expect(await browser.changeTab({ action: 'close', tab: '7' })).toBe('The tab is closed.')
     expect(confirm).not.toHaveBeenCalled()
@@ -178,7 +178,38 @@ describe('the permission for every website', () => {
 
   it('names the steps when the browser of the user is not connected', async () => {
     const { browser } = createBrowser(page, true, 'one')
-    await expect(browser.open({ address: 'example.com', search: null, browser: 'user' })).rejects.toThrow('/home/user/extension')
+    await expect(browser.open({ address: 'example.com', search: null, browser: 'user_signed_in' })).rejects.toThrow('/home/user/extension')
+  })
+})
+
+describe('the browser that the character opened for the user', () => {
+  const page = { id: 9, title: 'Example', url: 'https://example.com/a' }
+
+  it('waits for that browser, although another one is connected', async () => {
+    const send = vi.fn<BrowserConnections['send']>(async () => page)
+    const waitForUser = vi.fn<BrowserConnections['waitForUser']>(async () => 'opera')
+    const browser = new LaptopBrowser({ connections: { browsers: () => ['opera', 'chrome'], own: () => undefined, kind: () => 'Opera', waitForUser, send }, confirm: async () => true, askForSite: async () => true, trusted: () => true, startOwn: async () => 'own', extensionFolder: '' })
+    await browser.open({ address: 'example.com/a', search: null, browser: 'user_signed_in' })
+    expect([waitForUser.mock.calls.length, send.mock.calls[0][0]]).toEqual([0, 'chrome'])
+
+    send.mockClear()
+    browser.expectUserBrowser('Opera')
+    expect((await browser.open({ address: 'example.com/a', search: null, browser: 'user_signed_in' })).text).toContain('"browser":"Opera"')
+    expect(waitForUser.mock.calls[0][1]).toBeGreaterThan(30_000)
+    expect(send.mock.calls[0][0]).toBe('opera')
+  })
+
+  it.each([
+    ['Opera GX Browser', 'Opera'],
+    ['Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36 OPR/124.0.0.0', 'Opera'],
+    ['Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36 Edg/140.0.0.0', 'Edge'],
+    ['Microsoft Edge', 'Edge'],
+    ['Mozilla/5.0 Chrome/140.0.0.0 Safari/537.36', 'Chrome'],
+    ['Brave', 'Chrome'],
+    ['Chrome Remote Desktop', undefined],
+    ['Calculator', undefined],
+  ])('reads the kind of %s', (text, kind) => {
+    expect(browserKindOf(text)).toBe(kind)
   })
 })
 
@@ -187,10 +218,10 @@ describe('the browser of the character', () => {
 
   it('asks one time for a website, and then lets the character use it', async () => {
     const { browser, confirm, sent } = createBrowser({ ...opened, tabs: [opened.open], describe: { ...button, label: 'Play' } }, true, 'one')
-    const { text } = await browser.open({ address: 'example.com/a', search: null, browser: null })
+    const { text } = await browser.open({ address: 'example.com/a', search: null, browser: 'own_signed_out' })
     expect(text).toContain('own-9')
     expect(text).not.toContain('secret')
-    await browser.open({ address: 'https://example.com/b', search: null, browser: null })
+    await browser.open({ address: 'https://example.com/b', search: null, browser: 'own_signed_out' })
     await browser.act({ action: 'click', tab: 'own-9', control: 1, text: null })
     expect(confirm).toHaveBeenCalledTimes(1)
     expect(sent('open')).toEqual([{ url: 'https://example.com/a' }, { url: 'https://example.com/b' }])
@@ -198,16 +229,16 @@ describe('the browser of the character', () => {
 
   it('searches without a question', async () => {
     const { browser, confirm, sent } = createBrowser(opened)
-    await browser.open({ address: null, search: 'cats & dogs', browser: null })
+    await browser.open({ address: null, search: 'cats & dogs', browser: 'own_signed_out' })
     expect(confirm).not.toHaveBeenCalled()
     expect(sent('open')).toEqual([{ url: 'https://search.brave.com/search?q=cats+%26+dogs' }])
   })
 
   it('opens nothing without permission, and no address that is not a website', async () => {
     const { browser, sent } = createBrowser(opened, false)
-    expect((await browser.open({ address: 'example.com', search: null, browser: null })).text).toContain('did not allow')
+    expect((await browser.open({ address: 'example.com', search: null, browser: 'own_signed_out' })).text).toContain('did not allow')
     for (const address of ['file:///C:/secret.txt', 'brave://settings', 'https://user:pass@example.com', 'javascript:alert(1)'])
-      await expect(browser.open({ address, search: null, browser: null })).rejects.toThrow('not the address of a website')
+      await expect(browser.open({ address, search: null, browser: 'own_signed_out' })).rejects.toThrow('not the address of a website')
     expect(sent('open')).toEqual([])
   })
 
@@ -233,6 +264,31 @@ describe('the connection of the extension', () => {
   it('accepts the ID that the manifest key gives', () => {
     const id = createHash('sha256').update(manifest.key, 'base64').digest('hex').slice(0, 32).replaceAll(/./g, digit => String.fromCharCode(97 + Number.parseInt(digit, 16)))
     expect(BROWSER_EXTENSION_ORIGIN).toBe(`chrome-extension://${id}`)
+  })
+
+  it('waits for a browser of the wanted kind', async () => {
+    const bridge = new BrowserBridge()
+    const port = await bridge.start(0)
+    const connect = (agent: string, path = '/') => {
+      const headers = { 'Connection': 'Upgrade', 'Upgrade': 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': 'dGhlIHNhbXBsZSBub25jZQ==', 'Origin': BROWSER_EXTENSION_ORIGIN, 'User-Agent': agent }
+      // Without a listener for the upgrade, Node closes the socket at once.
+      request({ host: '127.0.0.1', port, path, headers }).on('upgrade', (_, socket) => socket.on('error', () => {})).on('error', () => {}).end()
+    }
+    try {
+      expect(await bridge.waitForUser('Opera', 0)).toBeUndefined()
+      const opera = bridge.waitForUser('Opera', 5_000)
+      connect('Chrome/140.0.0.0')
+      connect('Chrome/140.0.0.0 OPR/124.0.0.0', '/own')
+      await vi.waitFor(() => expect(bridge.browsers()).toHaveLength(2))
+      connect('Chrome/140.0.0.0 OPR/124.0.0.0')
+      const found = await opera
+      expect(found).toBe(bridge.browsers().at(-1))
+      expect(found).not.toBe(bridge.own())
+      expect(bridge.kind(found!)).toBe('Opera')
+    }
+    finally {
+      bridge.stop()
+    }
   })
 
   it('refuses a website', async () => {
