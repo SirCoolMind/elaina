@@ -1,8 +1,10 @@
+import type { MirrorPose } from '.'
 import type { HandState, Landmark3D, PerceptionPartial } from '../types'
 
 import { describe, expect, it } from 'vitest'
 
 import { createMirrorTracker } from '.'
+import { createSmoother } from './smoother'
 
 type Point = [x: number, y: number, z: number]
 
@@ -20,11 +22,14 @@ const STANDING: Record<number, Point> = {
   20: [-0.23, 0.12, -0.07],
 }
 
+/** The place in a picture of 640 by 480 for a person who is far enough that the depth changes little. */
+const inPicture = (x: number, y: number) => ({ x: 0.5 + x / 2, y: 0.9 + y / 2 * 4 / 3 })
+
 function person(changes: Record<number, Point> = {}, hidden: number[] = []): NonNullable<PerceptionPartial['pose']> {
   const points = Array.from({ length: 33 }, (_, index): Point => changes[index] ?? STANDING[index] ?? [0, 0, 0])
   return {
     worldLandmarks: points.map(([x, y, z], index) => ({ x, y, z, visibility: hidden.includes(index) ? 0.1 : 0.99 })),
-    landmarks2d: points.map(([x, y, z], index) => ({ x: 0.5 + x / 2, y: 0.7 + y / 2, z, visibility: hidden.includes(index) ? 0.1 : 0.99 })),
+    landmarks2d: points.map(([x, y, z], index) => ({ ...inPicture(x, y), z, visibility: hidden.includes(index) ? 0.1 : 0.99 })),
   }
 }
 
@@ -47,9 +52,9 @@ function openRightHand(wrist: Point): HandState {
       worldLandmarks[root + joint] = { x: 0.03 - finger * 0.02, y: -0.08 - joint * 0.025, z: 0, visibility: 1 }
   })
   return {
-    handedness: 'Left',
+    handedness: 'Right',
     worldLandmarks,
-    landmarks2d: worldLandmarks.map(point => ({ ...point, x: 0.5 + (wrist[0] + point.x) / 2, y: 0.7 + (wrist[1] + point.y) / 2 })),
+    landmarks2d: worldLandmarks.map(point => ({ ...point, ...inPicture(wrist[0] + point.x, wrist[1] + point.y) })),
   }
 }
 
@@ -58,7 +63,7 @@ describe('mirror of a person', () => {
     const { track } = createMirrorTracker()
     const pose = track({ pose: person({ 14: [-0.3, -0.75, 0], 16: [-0.32, -1, 0] }) }, 0)
 
-    expect(pose?.arms?.left?.hand[1]).toBeGreaterThan(0.8)
+    expect(pose?.arms?.left?.hand[1]).toBeGreaterThan(0.7)
     expect(pose?.arms?.left?.hand[0]).toBeGreaterThan(0)
     expect(pose?.arms?.right?.hand[1]).toBeLessThan(-0.8)
   })
@@ -68,18 +73,16 @@ describe('mirror of a person', () => {
     const shoulderWidth = 0.47
     const hand = track({ pose: person({ 14: [-0.2, -0.25, -0.1], 16: [0.18, -0.45, -0.2] }) }, 0)?.arms?.left?.hand
 
-    expect(hand?.[0]).toBeCloseTo(-shoulderWidth)
+    expect(hand?.[0]).toBeCloseTo(-shoulderWidth, 1)
   })
 
   it('opens her hand with the palm to the person', () => {
     const { track } = createMirrorTracker()
     const wrist: Point = [-0.32, -1, 0]
     const input = { pose: person({ 14: [-0.3, -0.75, 0], 16: wrist }), hands: [openRightHand(wrist)] }
-    track(input, 0)
-    track(input, 40)
-    const arm = track(input, 80)?.arms?.left
+    const arm = track(input, 0)?.arms?.left
 
-    expect(arm?.shape).toBe('open')
+    expect(Math.max(...arm!.curls!.slice(1))).toBeLessThan(0.1)
     expect(arm?.palm[2]).toBeGreaterThan(0.9)
     expect(arm?.fingers[1]).toBeGreaterThan(0.9)
   })
@@ -94,8 +97,12 @@ describe('mirror of a person', () => {
 
   it('turns and tilts her body to the same side of the screen', () => {
     const { track } = createMirrorTracker()
+    for (let time = 0; time < 2000; time += 40)
+      track({ pose: person() }, time)
     // The left shoulder of the person goes down and back.
-    const body = track({ pose: person({ 11: [0.17, -0.44, 0.08] }) }, 0)?.body
+    let body: MirrorPose['body']
+    for (let time = 2000; time < 2600; time += 40)
+      body = track({ pose: person({ 11: [0.17, -0.44, 0.08] }) }, time)?.body
 
     // The person leans to the own left. In a mirror that is the right side of the character.
     expect(body?.tilt).toBeGreaterThan(0.1)
@@ -111,13 +118,15 @@ describe('mirror of a person', () => {
 
   it('turns her head from the first direction, because a camera is seldom straight ahead', () => {
     const { track } = createMirrorTracker()
-    for (let index = 0; index < 20; index++)
-      track({ face: face(0, 0.2) }, index * 40)
+    let head: MirrorPose['head']
+    for (let time = 0; time < 2000; time += 40)
+      head = track({ face: face(0, 0.2) }, time)?.head
+    expect(head?.nod).toBeCloseTo(0)
 
-    expect(track({ face: face(0, 0.2) }, 1000)?.head?.nod).toBeCloseTo(0)
-    const turned = track({ face: face(0.5, 0.4) }, 1040)?.head
-    expect(turned?.turn).toBeCloseTo(-0.5)
-    expect(turned?.nod).toBeCloseTo(0.2)
+    for (let time = 2000; time < 2600; time += 40)
+      head = track({ face: face(0.5, 0.4) }, time)?.head
+    expect(head?.turn).toBeCloseTo(-0.5, 1)
+    expect(head?.nod).toBeCloseTo(0.2, 1)
   })
 
   it('closes the eye on the same side of the screen, and keeps open eyes open', () => {
@@ -128,8 +137,86 @@ describe('mirror of a person', () => {
     expect(shown?.mouthOpen).toBeGreaterThan(0.8)
   })
 
+  // ROOT CAUSE:
+  //
+  // At a desk, the elbows are below the picture. The body model then guessed a wrist that jumped, and its low elbow
+  // visibility hid the arm.
+  //
+  // We fixed this with the wrist of the hand model, and without the need for a visible elbow.
+  it('keeps a still hand still when the body model guesses a jumping wrist and sees no elbow', () => {
+    const { track } = createMirrorTracker()
+    const hand = openRightHand([-0.3, -0.8, 0])
+    const heights = Array.from({ length: 50 }, (_, index) => {
+      const pose = person({ 16: [-0.3, index % 2 ? 0.2 : -0.6, 0] }, [14])
+      return track({ pose, hands: [hand] }, index * 40)?.arms?.left?.hand[1] ?? Number.NaN
+    })
+    expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(0.01)
+  })
+
+  it('keeps each hand on its side when the model gives both the same name', () => {
+    const { track } = createMirrorTracker()
+    const right = openRightHand([-0.35, -0.8, 0])
+    const left = openRightHand([0.35, -0.3, 0])
+    const arms = track({ pose: person({ 15: [0.35, -0.3, 0], 16: [-0.35, -0.8, 0] }), hands: [left, right] }, 0)?.arms
+
+    expect(arms?.left?.hand[1]).toBeGreaterThan(0.3)
+    expect(arms?.right?.hand[1]).toBeLessThan(0)
+  })
+
+  // ROOT CAUSE:
+  //
+  // The hand model sometimes loses a hand. The arm then used the wrist of the body model at once, which is at a
+  // different place, so the arm jumped there and back.
+  //
+  // We fixed this by moving from one place to the other in a short time.
+  it('does not jump when the hand model loses a hand that the body model still sees', () => {
+    const { track } = createMirrorTracker()
+    const pose = person({ 16: [-0.3, -0.5, 0] })
+    const hand = openRightHand([-0.3, -0.8, 0])
+    let before = 0
+    for (let time = 0; time < 1000; time += 40)
+      before = track({ pose, hands: [hand] }, time)?.arms?.left?.hand[1] ?? Number.NaN
+    const after = track({ pose, hands: [] }, 1000)?.arms?.left?.hand[1]
+    // The two places are more than half of an arm apart, and this is one step of the way.
+    expect(Math.abs(after! - before)).toBeLessThan(0.12)
+  })
+
+  it('does not take a new body with the same hand for a hand that stops', () => {
+    const { track } = createMirrorTracker()
+    const hands = [openRightHand([-0.3, -0.8, 0])]
+    const first = track({ pose: person({}), hands }, 0)?.arms
+    expect(track({ pose: person({}), hands }, 20)?.arms).toBe(first)
+  })
+
   it('gives nothing when nobody is there', () => {
     const { track } = createMirrorTracker()
     expect(track({ pose: { landmarks2d: [], worldLandmarks: [] }, hands: [], face: { hasFace: false } }, 0)).toBeUndefined()
+  })
+})
+
+describe('the smoother', () => {
+  it('removes a small shake and follows a fast movement', () => {
+    const smooth = createSmoother({ minCutoff: 1, beta: 5 })
+    let shown = 0
+    for (let index = 0; index < 50; index++)
+      [shown] = smooth([index % 2 ? 0.01 : -0.01], index * 40)
+    expect(Math.abs(shown)).toBeLessThan(0.004)
+
+    for (let index = 0; index < 10; index++)
+      [shown] = smooth([index / 10], 2000 + index * 40)
+    expect(shown).toBeGreaterThan(0.75)
+  })
+
+  it('goes ahead of a clear movement, but not of a small shake or far away', () => {
+    const plain = createSmoother({ minCutoff: 1, beta: 12 })
+    const leading = createSmoother({ minCutoff: 1, beta: 12, leadSeconds: 0.08 })
+    const ahead = (value: number, time: number) => leading([value], time)[0] - plain([value], time)[0]
+    for (let index = 0; index < 20; index++)
+      expect(ahead(index % 2 ? 0.002 : -0.002, index * 40)).toBeCloseTo(0)
+    let lead = 0
+    for (let index = 0; index < 10; index++)
+      lead = ahead(index * 0.04, 800 + index * 40)
+    expect(lead).toBeGreaterThan(0.05)
+    expect(ahead(9, 1240)).toBeLessThan(0.121)
   })
 })

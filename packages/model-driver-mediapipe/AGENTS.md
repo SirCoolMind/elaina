@@ -27,6 +27,7 @@ This package is a single-person mocap pipeline for the stage-web devtools and fo
 - `src/backends/mediapipe.ts`: MediaPipe Tasks Vision adapter (sync `detectForVideo`)
 - `src/worker/`: the same backend in a module worker
 - `src/mirror/index.ts`: `PerceptionState` to the mirrored pose of the character. It has no DOM and no MediaPipe import.
+- `src/mirror/smoother.ts`: the One Euro filter with a small lead for a fast movement
 - `src/overlay.ts`: debug overlay renderer (points + connectors)
 - `references/tasks-vision-api.md`: minimal upstream API notes
 

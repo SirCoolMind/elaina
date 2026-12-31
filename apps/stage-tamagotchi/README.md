@@ -178,6 +178,8 @@ Elaina can copy the person in front of the webcam: head, eyes, mouth, smile, sur
 - Only the main window can use the camera. Other windows and web pages cannot.
 - When nobody is in front of the camera, she moves by herself again.
 - She does not copy the legs.
+- She follows a hand best when all of it is in the picture. The place of a hand and the shape of the fingers are estimates.
+- A game that uses the same graphics card makes the detection slower, so she follows later.
 
 ## Hide the character
 

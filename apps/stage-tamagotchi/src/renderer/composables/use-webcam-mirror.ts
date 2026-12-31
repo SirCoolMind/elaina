@@ -1,4 +1,4 @@
-import type { MocapConfig } from '@proj-airi/model-driver-mediapipe'
+import type { MocapConfig, PerceptionPartial } from '@proj-airi/model-driver-mediapipe'
 import type { MirrorPose } from '@proj-airi/model-driver-mediapipe/mirror'
 
 import { errorMessageFrom } from '@moeru/std'
@@ -15,11 +15,11 @@ export interface WebcamMirrorOptions {
   onError: (message: string) => void
 }
 
-const CONFIG: MocapConfig = {
-  enabled: { pose: true, hands: true, face: true },
-  hz: { pose: 24, hands: 12, face: 24 },
-  maxPeople: 1,
-}
+/** Each entry has its own worker. The hands move the fastest, so they do not wait for the other models. */
+const CONFIGS: MocapConfig[] = [
+  { enabled: { pose: false, hands: true, face: false }, hz: { pose: 0, hands: 30, face: 0 }, maxPeople: 1 },
+  { enabled: { pose: true, hands: false, face: true }, hz: { pose: 15, hands: 0, face: 15 }, maxPeople: 1 },
+]
 /** A pose that is older than this is not the pose of the person now. */
 const MAX_POSE_AGE_MS = 1000
 
@@ -101,18 +101,25 @@ export function useWebcamMirror({ available, onError }: WebcamMirrorOptions) {
       ])
       if (stopped)
         return
-      const backend = createWorkerMocapBackend()
-      cleanups.push(backend.dispose)
-      const engine = createMocapEngine(backend, CONFIG)
-      await engine.init()
+      const engines = CONFIGS.map((config) => {
+        const backend = createWorkerMocapBackend()
+        cleanups.push(backend.dispose)
+        return createMocapEngine(backend, config)
+      })
+      await Promise.all(engines.map(engine => engine.init()))
       if (stopped)
         return
       const tracker = createMirrorTracker()
-      cleanups.push(engine.stop)
-      engine.start({ getFrame: () => video }, (state) => {
-        if (!stopped)
-          latest = { pose: tracker.track(state, state.t), atMs: performance.now() }
-      }, { onError: fail })
+      let seen: PerceptionPartial = {}
+      for (const engine of engines) {
+        cleanups.push(engine.stop)
+        engine.start({ getFrame: () => video }, ({ t, quality: _, ...found }) => {
+          if (stopped)
+            return
+          seen = { ...seen, ...found }
+          latest = { pose: tracker.track(seen, t, video.videoWidth / video.videoHeight), atMs: performance.now() }
+        }, { onError: fail })
+      }
     }
     catch (error) {
       fail(error)

@@ -2,9 +2,10 @@ import type { Vector3Tuple } from 'three'
 
 import type { ArmPose, BodySide } from './arm-pose'
 
+import { FINGER_CURLS, FINGER_SPREADS } from './arm-pose'
 import { handAtSide } from './motions'
 
-export type { ArmPose, BodySide, HandShape } from './arm-pose'
+export type { ArmPose, BodySide, FingerCurls } from './arm-pose'
 
 /**
  * The pose of a person in front of a camera, as the character copies it like a mirror.
@@ -25,9 +26,10 @@ export interface MirrorPose {
 }
 
 const BLEND_SECONDS = 0.45
-const FOLLOW_PER_SECOND = 16
+/** The poses are smooth already. This only fills the frames between two of them. */
+const FOLLOW_PER_SECOND = 32
 /** An arm that the camera loses stays for a moment, because the detection often finds it again. Then it goes down slowly. */
-const LOST_ARM_SECONDS = 0.5
+const LOST_ARM_SECONDS = 1
 const LOWER_PER_SECOND = 5
 const VECTOR_KEYS = ['hand', 'elbow', 'fingers', 'palm'] as const
 
@@ -37,6 +39,8 @@ interface MirroredArm {
   unseenSeconds: number
 }
 
+const curlsOf = ({ curls, shape }: ArmPose) => curls ?? FINGER_CURLS[shape]
+const spreadsOf = ({ spreads, shape }: ArmPose) => spreads ?? FINGER_SPREADS[shape] ?? [0, 0, 0, 0]
 const smooth = (value: number) => value * value * (3 - 2 * value)
 const step = (value: number, on: boolean, delta: number) => Math.min(1, Math.max(0, value + (on ? 1 : -1) * delta / BLEND_SECONDS))
 
@@ -90,8 +94,13 @@ export class MirrorFollow {
         continue
       const previous = arm.pose
       arm.pose = { ...pose }
-      for (const key of previous ? VECTOR_KEYS : [])
-        arm.pose[key] = pose[key].map((value, axis) => previous![key][axis] + (value - previous![key][axis]) * armFollow) as Vector3Tuple
+      if (!previous)
+        continue
+      const move = (from: readonly number[], to: readonly number[]) => to.map((value, index) => from[index] + (value - from[index]) * armFollow)
+      for (const key of VECTOR_KEYS)
+        arm.pose[key] = move(previous[key], pose[key]) as Vector3Tuple
+      arm.pose.curls = move(curlsOf(previous), curlsOf(pose))
+      arm.pose.spreads = move(spreadsOf(previous), spreadsOf(pose))
     }
   }
 }

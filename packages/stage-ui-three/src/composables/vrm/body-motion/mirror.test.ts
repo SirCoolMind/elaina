@@ -33,7 +33,7 @@ describe('the follow of a mirrored person', () => {
     run(follow, 1, raised)
     follow.update(FRAME, { ...raised, head: { turn: 0.9, nod: 0, tilt: 0 } })
     expect(follow.pose.head.turn).toBeGreaterThan(0.5)
-    expect(follow.pose.head.turn).toBeLessThan(0.65)
+    expect(follow.pose.head.turn).toBeLessThan(0.7)
   })
 
   it('holds an arm that the camera loses for a moment, and then lowers it', () => {

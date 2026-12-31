@@ -4,6 +4,9 @@ import { Matrix4, Quaternion, Vector3 } from 'three'
 
 export type BodySide = 'left' | 'right'
 
+/** The bend of each finger. 0 is straight and 1 is closed. The order is thumb, index, middle, ring, little. */
+export type FingerCurls = readonly number[]
+
 /** The finger shape of a hand. */
 export type HandShape = 'relaxed' | 'open' | 'fist' | 'point' | 'peace' | 'cup' | 'heart'
 
@@ -23,6 +26,10 @@ export interface ArmPose {
   /** The direction that the palm faces. */
   palm: Vector3Tuple
   shape: HandShape
+  /** The bend of each finger. It replaces the bend of `shape`. */
+  curls?: FingerCurls
+  /** The sideways spread in radians of the index, middle, ring, and little finger. It replaces the spread of `shape`. */
+  spreads?: readonly number[]
 }
 
 export interface ArmRotations {
@@ -109,8 +116,7 @@ export function solveArmPose(pose: ArmPose, side: BodySide, upperLength: number,
 export const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const
 export type Finger = (typeof FINGERS)[number]
 
-/** The bend of each finger. 0 is straight and 1 is closed. The order is thumb, index, middle, ring, little. */
-export const FINGER_CURLS: Record<HandShape, readonly [number, number, number, number, number]> = {
+export const FINGER_CURLS: Record<HandShape, FingerCurls> = {
   relaxed: [0.2, 0.18, 0.24, 0.3, 0.36],
   open: [0, 0.03, 0.02, 0.05, 0.08],
   cup: [0.3, 0.32, 0.36, 0.4, 0.44],

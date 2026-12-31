@@ -46,6 +46,7 @@ const AIM_FOLLOW_PER_SECOND = 9
 const FINGER_BEND_RADIANS = 1.45
 /** Degrees of the eye offset for one radian. Most models turn the eyes by a small part of the offset. */
 const MIRROR_EYE_DEGREES = 90
+const MIRROR_STIFFNESS = 900
 const OFFSET_KEYS = ['spineX', 'spineY', 'spineZ', 'headX', 'headY', 'headZ', 'shoulders', 'weight', 'crouch', 'lift', 'eyeX', 'eyeY', 'eyelids'] as const satisfies readonly (keyof BodyOffsets)[]
 
 const euler = new Euler()
@@ -332,7 +333,9 @@ export class VrmBodyMotion {
 
     for (const key of OFFSET_KEYS) {
       // Jumps and eyes must follow at once. The rest moves like a soft body with a small overshoot.
-      const stiffness = key === 'lift' || key === 'crouch' ? 900 : key === 'eyeX' || key === 'eyeY' ? 700 : key.startsWith('head') ? 120 : 70
+      const soft = key.startsWith('head') ? 120 : 70
+      // The person moves like a soft body already, so she follows the camera almost at once.
+      const stiffness = key === 'lift' || key === 'crouch' ? 900 : key === 'eyeX' || key === 'eyeY' ? 700 : soft + (MIRROR_STIFFNESS - soft) * mirrored
       const damping = 2 * Math.sqrt(stiffness) * 0.78
       for (let left = delta; left > 0; left -= SPRING_STEP_SECONDS) {
         const step = Math.min(left, SPRING_STEP_SECONDS)
@@ -403,8 +406,8 @@ export class VrmBodyMotion {
     this.writeBone(sideBone(side, 'Hand'), solved.hand)
 
     const mirror = side === 'left' ? 1 : -1
-    const curls = FINGER_CURLS[pose.shape]
-    const spreads = FINGER_SPREADS[pose.shape]
+    const curls = pose.curls ?? FINGER_CURLS[pose.shape]
+    const spreads = pose.spreads ?? FINGER_SPREADS[pose.shape]
     FINGERS.forEach((finger, index) => {
       const bend = curls[index] * FINGER_BEND_RADIANS
       if (finger === 'Thumb') {
