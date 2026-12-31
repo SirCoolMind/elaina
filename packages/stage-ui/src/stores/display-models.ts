@@ -49,7 +49,7 @@ const presetVrmAvatarBUrl = new URL('../assets/vrm/models/AvatarSample-B/AvatarS
 const presetVrmAvatarBPreview = new URL('../assets/vrm/models/AvatarSample-B/preview.png', import.meta.url).href
 const presetVrmVictoriaUrl = new URL('../assets/vrm/models/Victoria-Rubin/Victoria_Rubin.vrm', import.meta.url).href
 const presetVrmVictoriaPreview = new URL('../assets/vrm/models/Victoria-Rubin/preview.png', import.meta.url).href
-// The license of these outfits does not permit redistribution. Git ignores their folder, and each outfit shows only with its file.
+// Git ignores the local Elaina folder, and each outfit shows only when its file is present.
 const presetVrmElainaFiles = import.meta.glob<string>('../assets/vrm/models/Elaina/*.{vrm,png}', { eager: true, import: 'default', query: '?url' })
 const presetVrmElainaOutfits = [
   { id: 'preset-vrm-6', file: 'office', name: 'Elaina (Office)' },

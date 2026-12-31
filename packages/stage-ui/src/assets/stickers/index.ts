@@ -11,7 +11,7 @@ import surprised from './airi-surprised.png'
 import thanks from './airi-thanks.png'
 import tired from './airi-tired.png'
 
-// The license of the model of Elaina does not permit redistribution, so Git ignores her folder.
+// Git ignores the local Elaina folder.
 // A copy of the app without the folder shows the artwork of AIRI.
 const elainaArtwork = import.meta.glob<string>('../vrm/models/Elaina/stickers/*.png', { eager: true, import: 'default', query: '?url' })
 
