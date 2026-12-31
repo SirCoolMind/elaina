@@ -17,6 +17,7 @@ import SpeechSettings from '../../../../stage-pages/src/pages/settings/modules/s
 import { injectKeyPiniaSynced } from '../../libs/pinia/synced-context'
 import { useProviderConfigStore } from '../providers/config'
 import { useProviderStore } from '../providers/provider'
+import { useModuleSessionsStore } from './module-sessions'
 import { useSpeechStore } from './speech'
 
 // Analytics delivery is external IO. Exercise the real page and stores while
@@ -35,6 +36,7 @@ function mountRenderer(namespace: string, page?: Component) {
   const app = createApp({
     setup() {
       useSpeechStore()
+      useModuleSessionsStore()
       return () => page ? h(page) : null
     },
   })
@@ -65,7 +67,7 @@ afterEach(() => {
 // https://github.com/moeru-ai/airi/issues/3153
 // ROOT CAUSE:
 // None replaced the selected speech configuration. The source action now retains it and commits activation in the leader.
-it.each(['provider', 'switch'] as const)('issue #3153: disables speech with the %s control from a follower and restores the saved model and voice', async (control) => {
+it('issue #3153: turns speech off from a follower and restores the saved model and voice', async () => {
   localStorage.clear()
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({ voices: [], data: [] })))
   const namespace = `speech-disabled:${crypto.randomUUID()}`
@@ -79,12 +81,10 @@ it.each(['provider', 'switch'] as const)('issue #3153: disables speech with the 
   await vi.waitFor(() => expect(follower.speech.activeSpeechVoiceId).toBe('alloy'))
   const view = page.elementLocator(follower.container)
   const toggle = view.getByRole('switch', { name: 'Speech', exact: true })
-  const none = view.getByRole('radio', { name: 'None', exact: true })
+  const session = view.getByRole('radio', { name: /alloy/ })
   await expect.element(toggle).toBeChecked()
-  if (control === 'switch')
-    await toggle.click()
-  else
-    await page.elementLocator(none.element().closest('label')!).click()
+  await expect.element(session).toBeChecked()
+  await toggle.click()
   await vi.waitFor(() => expect(leader.speech.enabled).toBe(false))
   expect(leader.speech.configured).toBe(false)
   expect(leader.speech.activeSpeechProvider).toBe(provider)
@@ -93,15 +93,10 @@ it.each(['provider', 'switch'] as const)('issue #3153: disables speech with the 
   // The leader commits before the follower renders its snapshot. Wait for the
   // displayed state before clicking a radio that was previously selected.
   await expect.element(toggle).not.toBeChecked()
-  await expect.element(none).toBeChecked()
-  if (control === 'switch') {
-    await toggle.click()
-  }
-  else {
-    const savedProvider = follower.container.querySelector<HTMLInputElement>(`input[value="${provider}"]`)!
-    await expect.element(page.elementLocator(savedProvider)).not.toBeChecked()
-    await page.elementLocator(savedProvider.closest('label')!).click()
-  }
+  await expect.element(session).not.toBeChecked()
+  // The choice of a session turns the module on again.
+  // The card text changes when the voices load, so a text locator goes stale.
+  ;(session.element() as HTMLInputElement).click()
   await vi.waitFor(() => expect(leader.speech.enabled).toBe(true))
   await expect.element(toggle).toBeChecked()
   expect(follower.speech.activeSpeechProvider).toBe(provider)
@@ -138,52 +133,9 @@ it('issue #3153: cancels a speech preview when another window disables speech', 
 })
 
 // https://github.com/moeru-ai/airi/actions/runs/34348745853/job/102456521103
-// ROOT CAUSE: Page initialization and provider watchers awaited model RPCs
-// without handling transport disposal. Passing assertions hid a teardown rejection.
-it.each(['mount', 'provider change'])('handles interrupted model discovery after %s', async (trigger) => {
-  localStorage.clear()
-  vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({ voices: [], models: [], flux: 0 })))
-  const namespace = `speech-settings:${crypto.randomUUID()}`
-  const leader = mountRenderer(namespace)
-  await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
-  await useProviderConfigStore(leader.pinia).ensureProvider('index-tts-vllm', 'index-tts-vllm', {
-    baseUrl: 'https://voices.invalid/v1/',
-  })
-  await leader.speech.selectProviderModel('speech-noop', '')
-  let completed = 0
-  useProviderStore(leader.pinia).$onAction(({ name, after }) => {
-    if (name === 'loadModelsForConfiguredProviders')
-      after(() => completed++)
-  })
-  let blocked = 0
-  let interrupt = trigger === 'mount'
-  const postMessage = BroadcastChannel.prototype.postMessage
-  vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(function (this: BroadcastChannel, message) {
-    if (interrupt && JSON.stringify(message).includes('loadModelsForConfiguredProviders')) {
-      blocked++
-      return
-    }
-    postMessage.call(this, message)
-  })
-  const follower = mountRenderer(namespace, SpeechSettings)
-  const globalErrors = vi.fn()
-  follower.app.config.errorHandler = globalErrors
-  if (trigger === 'provider change') {
-    await vi.waitFor(() => expect(completed).toBeGreaterThan(0))
-    interrupt = true
-    await leader.speech.selectProviderModel('index-tts-vllm', 'IndexTTS-1.5')
-  }
-  await vi.waitFor(() => expect(blocked).toBeGreaterThan(0))
-  follower.runtime.dispose()
-  await vi.waitFor(() => expect(globalErrors.mock.calls.length > 0 || follower.container.textContent?.includes('Pinia sync runtime was disposed before the RPC completed.')).toBe(true))
-  expect(globalErrors).not.toHaveBeenCalled()
-  await vi.waitFor(() => expect(follower.container.textContent).toContain('Pinia sync runtime was disposed before the RPC completed.'))
-})
-
 // https://github.com/moeru-ai/airi/pull/2490#discussion_r3967708960
-// ROOT CAUSE: Manual input bypassed the guarded computed setter. A rejected
-// leader RPC reached Vue's global handler instead of the page error display.
-it('shows a manual model transport failure in the settings page', async () => {
+// ROOT CAUSE: The page awaited leader RPCs without handling a transport failure, so the rejection reached Vue's global handler.
+it.each(['adoptCurrent', 'useSession'] as const)('shows a transport failure of %s in the settings page', async (action) => {
   localStorage.clear()
   vi.stubGlobal('fetch', vi.fn<typeof fetch>(async () => Response.json({ voices: [], data: [] })))
   const namespace = `speech-settings:${crypto.randomUUID()}`
@@ -191,24 +143,29 @@ it('shows a manual model transport failure in the settings page', async () => {
   await vi.waitFor(() => expect(leader.runtime.isLeader()).toBe(true))
   const provider = 'openai-compatible-audio-speech'
   await useProviderConfigStore(leader.pinia).ensureProvider(provider, provider, { apiKey: 'key', baseUrl: 'https://voices.invalid/v1/' })
-  await useProviderStore(leader.pinia).forceProviderConfigured(provider)
-  await leader.speech.selectProviderModel(provider, 'tts-1')
-  const follower = mountRenderer(namespace, SpeechSettings)
-  await vi.waitFor(() => expect(follower.container.querySelector('input[placeholder="tts-1"]')).not.toBeNull())
-  await new Promise(resolve => setTimeout(resolve, 100))
-  const globalErrors = vi.fn()
-  follower.app.config.errorHandler = globalErrors
+  await leader.speech.selectProviderModel(provider, 'tts-1', 'alloy')
+  const sessions = useModuleSessionsStore(leader.pinia)
+  if (action === 'useSession') {
+    await sessions.adoptCurrent('speech')
+    await sessions.saveSession('speech', { provider, model: 'tts-1', voice: 'nova', name: '' })
+  }
   const postMessage = BroadcastChannel.prototype.postMessage
   vi.spyOn(BroadcastChannel.prototype, 'postMessage').mockImplementation(function (this: BroadcastChannel, message) {
-    if (JSON.stringify(message).includes('selectProviderModel'))
-      throw new Error('Model selection transport unavailable')
+    if (JSON.stringify(message).includes(action))
+      throw new Error('Session transport unavailable')
     postMessage.call(this, message)
   })
-  const input = follower.container.querySelector<HTMLInputElement>('input[placeholder="tts-1"]')!
-  input.value = 'custom-model'
-  input.dispatchEvent(new Event('input', { bubbles: true }))
-  await new Promise(resolve => setTimeout(resolve, 100))
+  const follower = mountRenderer(namespace, SpeechSettings)
+  const globalErrors = vi.fn()
+  follower.app.config.errorHandler = globalErrors
+  const view = page.elementLocator(follower.container)
+  if (action === 'useSession') {
+    const other = view.getByRole('radio', { name: /nova/ })
+    await expect.element(other).toBeInTheDocument()
+    // The card text changes when the provider names load, so a text locator goes stale.
+    ;(other.element() as HTMLInputElement).click()
+  }
+  await expect.element(view.getByText('Session transport unavailable')).toBeVisible()
   expect(globalErrors).not.toHaveBeenCalled()
-  expect(follower.container.textContent).toContain('Model selection transport unavailable')
-  expect(leader.speech.activeSpeechModel).toBe('tts-1')
+  expect(leader.speech.activeSpeechVoiceId).toBe('alloy')
 })

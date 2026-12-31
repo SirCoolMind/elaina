@@ -26,11 +26,22 @@ Put primitive UI components in `@proj-airi/ui`. Put shared layouts in `@proj-air
 
 The active chat and vision provider routes live under `/settings/providers`. They use `ProviderGenerationSettings` from stage-ui to render protocol and native search options from the provider catalog. The V2 editor is a separate consumer and does not replace these routes.
 
+## Module sessions
+
+The Consciousness, Speech, Hearing, and Vision pages show saved sessions. A session is a provider with its model and its options, such as the voice or the thinking.
+
+- `useModuleSessionsStore` from stage-ui stores the sessions. `useSession` copies one into the store of the module. The module stores still hold the values in use.
+- `modules/components/module-sessions.vue` shows the cards. New and Edit open `session-editor.vue` in the same place.
+- The first visit saves the values in use as the first session. After that, only the user adds and deletes sessions.
+- A session does not hold the API key or the address. These stay in the provider settings, and every session of the provider shares them.
+- A delete keeps the connection of the provider.
+- The editor changes nothing in use before the user saves. It keeps the values of each provider that the user opens.
+
 ## Hearing settings
 
 `/settings/modules/hearing` is the overview. It holds the shared `HearingConfig` controls (input mode, microphone switch, input device) and the transcript delivery settings (Auto send and transcript rewrite).
 
-- `/settings/modules/hearing/transcriber` selects the transcription provider and model. Its playground asks for microphone permission only when monitoring starts.
+- `/settings/modules/hearing/transcriber` shows the saved sessions of the transcription. Its playground asks for microphone permission only when monitoring starts.
 - `/settings/modules/hearing/wake-words` lists the wake words of each card and the detector status. When two cards share a pronunciation, the user chooses the character that answers it. The choice stays on the device, and both cards keep their words.
 
 The character card page shows an alert while a shared pronunciation has no character. The alert links to the wake words page.
@@ -71,7 +82,7 @@ The settings home searches the settings pages, the settings on them, and the run
 - **Runtime items**, such as character cards or models:
   - The module that holds the page lists them in `items` of the route. The type is `SettingsSearchProvider` from `@proj-airi/stage-shared/settings-search`.
   - Each row binds the same key to `data-settings-search`. Build the key with `settingsSearchItemKey`, so a name with spaces stays one key.
-  - An item that shows only after another step names those rows as its `gates`, nearest first. For example, a model names the card of its provider.
+  - An item that shows only after another step names those rows as its `gates`, nearest first. For example, a voice names the card of its model.
   - A shared list component, such as `RadioCardManySelect`, takes `searchKeyOf` for its items.
   - A page that renders only part of a long list, such as a grid that mounts rows in batches, reads `useSettingsSearchTarget()` from stage-ui. It renders the named row first.
 - **Address**: a result opens its page with one `setting` query parameter for each key, and one `setting-gate` parameter for each gate.

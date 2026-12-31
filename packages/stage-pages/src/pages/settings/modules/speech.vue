@@ -1,55 +1,35 @@
 <script setup lang="ts">
 import type { SpeechProvider } from '@proj-airi/provider-inference'
 import type { VoiceType } from '@proj-airi/stage-ui/composables'
+import type { ModuleSession } from '@proj-airi/stage-ui/stores/modules/module-sessions'
 
 import { errorMessageFrom } from '@moeru/std'
-import {
-  RadioCardManySelect,
-  RadioCardSimple,
-  ScrollRow,
-  TestDummyMarker,
-  VoiceCardManySelect,
-} from '@proj-airi/stage-ui/components'
 import { useAnalytics } from '@proj-airi/stage-ui/composables'
-import { useAiriCardStore } from '@proj-airi/stage-ui/stores'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
 import {
   Alert,
+  Button,
   FieldCheckbox,
-  FieldInput,
-  FieldRange,
   SettingsCard,
-  Skeleton,
   Textarea,
 } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import { onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
 
-import { moduleModelSearchKey, moduleProviderSearchKey, speechVoiceSearchKey } from './module-model-search'
+import ModuleSessions from './components/module-sessions.vue'
 
 const { t } = useI18n()
 const providersStore = useProviderStore()
 const providerStore = useProviderConfigStore()
 const speechStore = useSpeechStore()
-const airiCardStore = useAiriCardStore()
-const { moduleSpeechProvidersMetadata } = storeToRefs(providersStore)
 const {
   activeSpeechProvider,
   activeSpeechModel,
   activeSpeechVoice,
-  activeSpeechVoiceId,
   pitch,
-  isLoadingSpeechProviderVoices,
-  supportsModelListing,
-  providerModels,
-  isLoadingActiveProviderModels,
-  activeProviderModelError,
-  modelSearchQuery,
-  speechProviderError,
   ssmlEnabled,
   availableVoices,
 } = storeToRefs(speechStore)
@@ -60,7 +40,6 @@ const {
   trackVoiceSelected,
 } = useAnalytics()
 
-const voiceSearchQuery = ref('')
 const useSSML = ref(false)
 const testText = ref(t('settings.pages.modules.speech.sections.section.playground.default-text'))
 const ssmlText = ref('')
@@ -80,94 +59,6 @@ watch(() => speechStore.enabled, (enabled) => {
     errorMessage.value = ''
   }
 }, { immediate: true, flush: 'sync' })
-
-const selectableSpeechSources = computed(() => {
-  const configuredSources = moduleSpeechProvidersMetadata.value
-    .filter(metadata => metadata.id !== 'speech-noop')
-    .map(metadata => ({
-      id: metadata.id,
-      providerId: metadata.id,
-      title: metadata.localizedName || 'Unknown',
-      description: metadata.localizedDescription,
-    }))
-
-  return [
-    {
-      id: 'speech-noop',
-      providerId: 'speech-noop',
-      title: t('settings.pages.modules.availability.none'),
-      description: undefined,
-    },
-    ...configuredSources,
-  ]
-})
-
-const displayedSpeechSource = computed({
-  get: () => {
-    if (!speechStore.enabled)
-      return 'speech-noop'
-    return activeSpeechProvider.value
-  },
-  set: (value: string) => {
-    void selectSpeechSource(value).catch((error) => {
-      errorMessage.value = errorMessageFrom(error) ?? 'An unknown error occurred'
-    })
-  },
-})
-
-/**
- * Adds the localized price to an option description when the server bills the option above the base price.
- * The server sends the multiplier as data, so the label follows the interface language.
- */
-function describeWithCost(description: string | undefined, costMultiplier: number | undefined) {
-  if (costMultiplier === undefined || costMultiplier === 1)
-    return description
-  const cost = t('settings.pages.modules.speech.sections.section.provider-voice-selection.cost_multiplier', { multiplier: costMultiplier })
-  return description ? `${description} · ${cost}` : cost
-}
-
-const displayedSpeechModel = computed({
-  get: () => activeSpeechModel.value,
-  set: (value: string) => {
-    void selectSpeechModel(value).catch((error) => {
-      errorMessage.value = errorMessageFrom(error) ?? 'An unknown error occurred'
-    })
-  },
-})
-
-const currentSpeechModelId = computed(() => activeSpeechModel.value || '')
-
-const displayedVoiceOptions = computed(() => {
-  return (availableVoices.value[activeSpeechProvider.value] ?? [])
-    .filter((voice) => {
-      if (!activeSpeechModel.value)
-        return true
-      return !voice.compatibleModels || voice.compatibleModels.includes(activeSpeechModel.value)
-    })
-    .map(voice => ({
-      id: voice.id,
-      name: voice.name,
-      description: describeWithCost(voice.description, voice.costMultiplier),
-      previewURL: voice.previewURL,
-      customizable: false,
-    }))
-})
-
-const displayedSpeechVoiceId = computed({
-  get: () => activeSpeechVoiceId.value,
-  set: (value: string) => {
-    activeSpeechVoiceId.value = value
-  },
-})
-
-const currentSpeechVoiceId = computed(() => activeSpeechVoiceId.value || '')
-
-/**
- * Resolves the current TTS model id for low-cardinality analytics payloads.
- */
-function currentTtsModelId() {
-  return activeSpeechModel.value || 'unknown'
-}
 
 /**
  * Builds bounded voice analytics fields for catalog, voice pack, and manual voices.
@@ -189,89 +80,21 @@ function voiceAnalyticsPayload(
   }
 }
 
-/**
- * Tracks explicit voice selection from catalog or custom input controls.
- */
-function selectSpeechVoice(voiceId: string | undefined) {
-  if (!voiceId)
-    return
-
-  trackVoiceSelected({
-    tts_provider_id: activeSpeechProvider.value || 'unknown',
-    tts_model_id: currentTtsModelId(),
-    ...voiceAnalyticsPayload(voiceId),
-    source: 'settings',
-  })
-}
-
-async function selectSpeechSource(sourceId: string) {
-  const selection = await speechStore.selectSource(sourceId)
-  if (!selection) {
-    stopTestAudio()
-    errorMessage.value = ''
-    return
-  }
-  const providerId = providerStore.providers[sourceId]?.definitionId || sourceId
-  // Use this command's receipt: another selection can reach the store before
-  // this caller resumes, but must not relabel this analytics event.
+function trackSession(session: ModuleSession) {
   trackTtsProviderSelected({
-    tts_provider_id: providerId,
-    tts_model_id: selection.model || 'unknown',
+    tts_provider_id: providerStore.providers[session.provider]?.definitionId || session.provider,
+    tts_model_id: session.model || 'unknown',
     source: 'settings',
   })
+  if (session.voice) {
+    trackVoiceSelected({
+      tts_provider_id: session.provider,
+      tts_model_id: session.model || 'unknown',
+      ...voiceAnalyticsPayload(session.voice, session.provider),
+      source: 'settings',
+    })
+  }
 }
-
-/** Commits the selected model in the leader. */
-async function selectSpeechModel(modelId: string) {
-  await speechStore.selectProviderModel(activeSpeechProvider.value, modelId)
-}
-
-/** Applies provider defaults in the leader without a follower state proposal. */
-async function syncOpenAICompatibleSettings() {
-  if (!speechStore.enabled || activeSpeechProvider.value !== 'openai-compatible-audio-speech')
-    return
-
-  const providerConfig = providerStore.getProviderConfig(activeSpeechProvider.value)
-  // Empty provider fields select the same OpenAI defaults as the provider form.
-  await speechStore.selectProviderModel(
-    activeSpeechProvider.value,
-    providerConfig?.model as string || 'tts-1',
-    providerConfig?.voice as string || 'alloy',
-  )
-}
-
-onMounted(async () => {
-  try {
-    await providersStore.loadModelsForConfiguredProviders()
-    await speechStore.loadVoicesForProvider(activeSpeechProvider.value, activeSpeechModel.value || undefined)
-    await syncOpenAICompatibleSettings()
-  }
-  catch (error) {
-    // Closing a renderer rejects pending RPCs even after its page unmounts.
-    errorMessage.value = errorMessageFrom(error) ?? 'An unknown error occurred'
-  }
-})
-
-watch(activeSpeechProvider, async (newProvider) => {
-  try {
-    await providersStore.loadModelsForConfiguredProviders()
-    if (newProvider !== activeSpeechProvider.value)
-      return
-
-    // Model discovery can finish after the selection commit. The leader loader
-    // resolves defaults from that catalog before it requests matching voices.
-    await speechStore.loadVoicesForProvider(newProvider, activeSpeechModel.value || undefined)
-    if (newProvider !== activeSpeechProvider.value)
-      return
-
-    await syncOpenAICompatibleSettings()
-  }
-  catch (error) {
-    // An obsolete provider request must not replace the current form error.
-    if (newProvider === activeSpeechProvider.value)
-      errorMessage.value = errorMessageFrom(error) ?? 'An unknown error occurred'
-  }
-})
 
 // Function to generate speech
 async function generateTestSpeech() {
@@ -411,572 +234,62 @@ onUnmounted(() => {
   previewCancellation.abort()
   stopTestAudio()
 })
-
-function updateCustomVoiceName(value: string | undefined) {
-  activeSpeechVoiceId.value = value || ''
-  if (!value) {
-    activeSpeechVoice.value = undefined
-    return
-  }
-
-  activeSpeechVoice.value = {
-    id: value,
-    name: value,
-    description: value,
-    previewURL: value,
-    languages: [{ code: 'en', title: 'English' }],
-    provider: activeSpeechProvider.value,
-    gender: 'male',
-  }
-}
-
-/**
- * Tracks a manual voice after the input value is committed by the user.
- */
-function commitCustomVoiceSelection() {
-  selectSpeechVoice(activeSpeechVoiceId.value)
-}
-
-/** Routes manual model edits through the same leader commit as listed models. */
-async function updateCustomModelName(value: string | undefined) {
-  errorMessage.value = ''
-  try {
-    await speechStore.selectProviderModel(activeSpeechProvider.value, value || '')
-  }
-  catch (error) {
-    errorMessage.value = errorMessageFrom(error) ?? 'An unknown error occurred'
-  }
-}
-
-async function handleDeleteProvider(providerId: string) {
-  if (providerId === 'speech-noop') {
-    return
-  }
-
-  await airiCardStore.clearProviderSelections(providerId)
-  await providersStore.deleteProvider(providerId)
-}
 </script>
 
 <template>
-  <Alert v-if="errorMessage" tone="danger">
-    <pre :class="['whitespace-pre-wrap break-all']">{{ String(errorMessage) }}</pre>
-  </Alert>
-  <div
-    :class="[
-      'flex flex-col gap-6',
-      'md:flex-row',
-    ]"
-  >
-    <SettingsCard class="md:w-[40%]">
+  <div :class="['flex flex-col gap-6']">
+    <SettingsCard>
       <FieldCheckbox v-model="speechStore.enabled" :label="t('settings.pages.modules.speech.title')" />
-      <div class="flex flex-col gap-4">
-        <div>
-          <h2
-            :class="[
-              'text-lg text-neutral-500',
-              'md:text-2xl',
-              'dark:text-neutral-400',
-            ]"
-          >
-            {{ t('settings.pages.modules.speech.sections.section.provider-voice-selection.title') }}
-          </h2>
-          <div class="text-neutral-400 dark:text-neutral-500">
-            <span>{{ t('settings.pages.modules.speech.sections.section.provider-voice-selection.description') }}</span>
-          </div>
-        </div>
-        <div class="max-w-full">
-          <ScrollRow
-            v-if="selectableSpeechSources.length > 0"
-            as="fieldset"
-            role="radiogroup"
-          >
-            <RadioCardSimple
-              v-for="source in selectableSpeechSources"
-              :id="source.id"
-              :key="source.id"
-              v-model="displayedSpeechSource"
-              :data-settings-search="moduleProviderSearchKey('speech', source.providerId)"
-              name="speech-provider"
-              :value="source.id"
-              :title="source.title"
-              :description="source.description"
-            >
-              <template #topRight>
-                <button
-                  v-if="source.providerId && source.providerId !== 'speech-noop'"
-                  type="button"
-                  :class="[
-                    'rounded',
-                    'bg-neutral-100',
-                    'p-1',
-                    'text-neutral-600',
-                    'transition-colors',
-                    'dark:bg-neutral-800/60 dark:text-neutral-300',
-                    'hover:bg-neutral-200',
-                    'dark:hover:bg-neutral-700/60',
-                  ]"
-                  @click.stop.prevent="handleDeleteProvider(source.providerId)"
-                >
-                  <div class="i-solar:trash-bin-trash-bold-duotone text-base" />
-                </button>
-              </template>
-            </RadioCardSimple>
-            <RouterLink
-              to="/settings/providers#speech"
-              :class="[
-                'relative min-w-50 w-fit',
-                'flex flex-col items-center justify-center',
-                'rounded-xl p-4',
-                'border-2 border-solid border-neutral-100',
-                'bg-white dark:border-neutral-900',
-                'dark:bg-neutral-900/20',
-                'hover:bg-neutral-50 dark:hover:bg-neutral-900/50',
-                'transition-all duration-200 ease-in-out',
-              ]"
-            >
-              <div
-                :class="[
-                  'i-solar:add-circle-line-duotone',
-                  'text-2xl text-neutral-500',
-                  'dark:text-neutral-500',
-                ]"
-              />
-              <div
-                :class="[
-                  'bg-dotted-neutral-200/80',
-                  'dark:bg-dotted-neutral-700/50',
-                  'absolute inset-0 z--1',
-                ]"
-
-                style="background-size: 10px 10px; mask-image: linear-gradient(165deg, white 30%, transparent 50%);"
-              />
-            </RouterLink>
-          </ScrollRow>
-          <div v-else>
-            <RouterLink
-              :class="[
-                'flex items-center gap-3',
-                'rounded-lg',
-                'bg-neutral-50',
-                'p-4',
-                'transition-colors duration-200 ease-in-out',
-                'dark:bg-neutral-800',
-              ]"
-              to="/settings/providers"
-            >
-              <div
-                :class="[
-                  'i-solar:warning-circle-line-duotone',
-                  'text-2xl text-amber-500',
-                  'dark:text-amber-400',
-                ]"
-              />
-              <div class="flex flex-col">
-                <span class="font-medium">{{ t('settings.pages.modules.speech.sections.section.provider-voice-selection.no_providers_configured_title') }}</span>
-                <span class="text-sm text-neutral-400 dark:text-neutral-500">{{ t('settings.pages.modules.speech.sections.section.provider-voice-selection.no_providers_configured_description') }}</span>
-              </div>
-              <div
-                :class="[
-                  'i-solar:arrow-right-line-duotone',
-                  'ml-auto',
-                  'text-xl text-neutral-400',
-                  'dark:text-neutral-500',
-                ]"
-              />
-            </RouterLink>
-          </div>
-        </div>
-      </div>
-
-      <!-- Model selection section -->
-      <div v-if="speechStore.enabled && activeSpeechProvider && activeSpeechProvider !== 'speech-noop'">
-        <div class="flex flex-col gap-4">
-          <div>
-            <h2
-              :class="[
-                'text-lg text-neutral-500',
-                'md:text-2xl',
-                'dark:text-neutral-400',
-              ]"
-            >
-              {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title') }}
-            </h2>
-            <div
-              :class="[
-                'flex flex-col items-start gap-1',
-                'text-neutral-400',
-                'md:flex-row md:items-center md:justify-between',
-                'dark:text-neutral-400',
-              ]"
-            >
-              <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.subtitle') }}</span>
-              <span
-                v-if="currentSpeechModelId" :class="[
-                  'text-sm text-neutral-400 font-medium',
-                  'dark:text-neutral-400',
-                ]"
-              >{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.current_model_label') }} {{ providerModels.find(model => model.id === currentSpeechModelId)?.name ?? currentSpeechModelId }}</span>
-            </div>
-          </div>
-
-          <!-- Manual input for OpenAI Compatible -->
-          <div v-if="activeSpeechProvider === 'openai-compatible-audio-speech'">
-            <FieldInput
-              :model-value="activeSpeechModel || ''"
-              :label="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title')"
-              :description="t('settings.pages.providers.provider.common.fields.field.model.speech-description-manual')"
-              placeholder="tts-1"
-              @update:model-value="updateCustomModelName"
-            />
-          </div>
-
-          <!-- Model listing for other providers -->
-          <div v-else-if="supportsModelListing" class="flex flex-col gap-4">
-            <!-- Loading state -->
-            <div
-              v-if="isLoadingActiveProviderModels" :class="[
-                'flex items-center justify-center',
-                'py-4',
-              ]"
-            >
-              <div class="mr-2 animate-spin">
-                <div class="i-solar:spinner-line-duotone text-xl" />
-              </div>
-              <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.loading') }}</span>
-            </div>
-
-            <!-- Error state -->
-            <template v-else-if="activeProviderModelError">
-              <Alert tone="danger" :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.error')">
-                <pre :class="['whitespace-pre-wrap break-all']">{{ String(activeProviderModelError) }}</pre>
-              </Alert>
-
-              <FieldInput
-                :model-value="activeSpeechModel || ''"
-                :label="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title')"
-                :description="t('settings.pages.modules.speech.sections.section.provider-voice-selection.manual-model.discovery-failed')"
-                :placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.manual_model_placeholder')"
-                @update:model-value="updateCustomModelName"
-              />
-            </template>
-
-            <!-- No models available -->
-            <template v-else-if="providerModels.length === 0 && !isLoadingActiveProviderModels">
-              <Alert tone="warning" :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models')">
-                {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models_description') }}
-              </Alert>
-
-              <FieldInput
-                :model-value="activeSpeechModel || ''"
-                :label="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title')"
-                :description="t('settings.pages.modules.speech.sections.section.provider-voice-selection.manual-model.none-returned')"
-                :placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.manual_model_placeholder')"
-                @update:model-value="updateCustomModelName"
-              />
-            </template>
-
-            <!-- Using the new RadioCardManySelect component -->
-            <template v-else-if="providerModels.length > 0">
-              <RadioCardManySelect
-                v-model="displayedSpeechModel"
-                v-model:search-query="modelSearchQuery"
-                :items="providerModels"
-                :search-key-of="model => moduleModelSearchKey('speech', activeSpeechProvider, model.id)"
-                :searchable="true"
-                :search-placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.search_placeholder')"
-                :search-no-results-title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_search_results')"
-                :search-no-results-description="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_search_results_description', { query: modelSearchQuery })"
-                :search-results-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.search_results', { count: '{count}', total: '{total}' })"
-                :custom-input-placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.custom_model_placeholder')"
-                :expand-button-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.expand')"
-                :collapse-button-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.collapse')"
-                expanded-class="mb-12"
-                @update:custom-value="updateCustomModelName"
-              />
-            </template>
-          </div>
-        </div>
-      </div>
-
-      <!-- Voice Configuration Section -->
-      <div v-if="speechStore.enabled && activeSpeechProvider && activeSpeechProvider !== 'speech-noop'">
-        <div class="flex flex-col gap-4">
-          <div>
-            <h2
-              :class="[
-                'text-lg text-neutral-500',
-                'md:text-2xl',
-                'dark:text-neutral-400',
-              ]"
-            >
-              {{ t('settings.pages.modules.speech.sections.section.voice-settings.title') }}
-            </h2>
-            <div
-              :class="[
-                'flex flex-col items-start gap-1',
-                'text-neutral-400',
-                'md:flex-row md:items-center md:justify-between',
-                'dark:text-neutral-500',
-              ]"
-            >
-              <span>{{ t('settings.pages.modules.speech.sections.section.voice-settings.description') }}</span>
-              <span
-                v-if="currentSpeechVoiceId" :class="[
-                  'text-sm text-neutral-400 font-medium',
-                  'dark:text-neutral-400',
-                ]"
-              >
-                {{ t('settings.pages.modules.speech.sections.section.voice-settings.current-voice') }} {{ displayedVoiceOptions.find(voice => voice.id === currentSpeechVoiceId)?.name ?? currentSpeechVoiceId }}
-              </span>
-            </div>
-          </div>
-
-          <!-- Loading state -->
-          <div v-if="isLoadingSpeechProviderVoices">
-            <div class="flex flex-col gap-4">
-              <Skeleton
-                :class="[
-                  'w-full',
-                  'rounded-lg',
-                  'p-2.5',
-                  'text-sm',
-                ]"
-              >
-                <div class="h-1lh" />
-              </Skeleton>
-              <div class="flex flex-row gap-4">
-                <Skeleton
-                  :class="[
-                    'w-full',
-                    'rounded-lg',
-                    'p-4',
-                    'text-sm',
-                  ]"
-                >
-                  <div class="h-1lh" />
-                </Skeleton>
-                <Skeleton
-                  :class="[
-                    'w-full',
-                    'rounded-lg',
-                    'p-4',
-                    'text-sm',
-                  ]"
-                >
-                  <div class="h-1lh" />
-                </Skeleton>
-                <Skeleton
-                  :class="[
-                    'w-full',
-                    'rounded-lg',
-                    'p-4',
-                    'text-sm',
-                  ]"
-                >
-                  <div class="h-1lh" />
-                </Skeleton>
-              </div>
-              <Skeleton
-                :class="[
-                  'w-full',
-                  'rounded-lg',
-                  'p-3',
-                  'text-sm',
-                ]"
-              >
-                <div class="h-1lh" />
-              </Skeleton>
-            </div>
-          </div>
-
-          <!-- Error state -->
-          <!-- Voice selection with RadioCardManySelect (skip for OpenAI Compatible) -->
-          <div
-            v-else-if="activeSpeechProvider !== 'openai-compatible-audio-speech' && displayedVoiceOptions.length > 0"
-            class="space-y-6"
-          >
-            <VoiceCardManySelect
-              v-model:search-query="voiceSearchQuery"
-              v-model:voice-id="displayedSpeechVoiceId"
-              :voices="displayedVoiceOptions"
-              :search-key-of="voice => speechVoiceSearchKey(activeSpeechProvider, voice.id)"
-              :searchable="true"
-              :search-placeholder="t('settings.pages.modules.speech.sections.section.provider-voice-selection.search_voices_placeholder')"
-              :search-no-results-title="t('settings.pages.modules.speech.sections.section.provider-voice-selection.no_voices')"
-              :search-no-results-description="t('settings.pages.modules.speech.sections.section.provider-voice-selection.no_voices_description')"
-              :search-results-text="t('settings.pages.modules.speech.sections.section.provider-voice-selection.search_voices_results', { count: '{count}', total: '{total}' })"
-              :unsupported-voice-warning-title="t('settings.pages.modules.speech.sections.section.provider-voice-selection.unsupported_voice_warning_title')"
-              :unsupported-voice-warning-content="t('settings.pages.modules.speech.sections.section.provider-voice-selection.unsupported_voice_warning_content')"
-              :custom-input-placeholder="t('settings.pages.modules.speech.sections.section.provider-voice-selection.custom_voice_placeholder')"
-              :expand-button-text="t('settings.pages.modules.speech.sections.section.provider-voice-selection.show_more')"
-              :collapse-button-text="t('settings.pages.modules.speech.sections.section.provider-voice-selection.show_less')"
-              :play-button-text="t('settings.pages.modules.speech.sections.section.provider-voice-selection.play_sample')"
-              :pause-button-text="t('settings.pages.modules.speech.sections.section.provider-voice-selection.pause')"
-              @update:custom-value="updateCustomVoiceName"
-              @update:voice-id="selectSpeechVoice"
-            />
-          </div>
-
-          <Alert
-            v-else-if="speechProviderError"
-            tone="danger"
-            :title="t('settings.pages.modules.speech.sections.section.provider-voice-selection.load_error')"
-            :class="['mb-2']"
-          >
-            <pre :class="['whitespace-pre-wrap break-all']">{{ String(speechProviderError) }}</pre>
-          </Alert>
-
-          <!-- No voices available -->
-          <Alert
-            v-else
-            tone="warning"
-            :title="t('settings.pages.modules.speech.sections.section.provider-voice-selection.no_voices')"
-            :class="['mb-2']"
-          >
-            {{ t('settings.pages.modules.speech.sections.section.provider-voice-selection.no_voices_description') }}.
-            {{ t('settings.pages.modules.speech.sections.section.provider-voice-selection.no_voices_hint') }}
-          </Alert>
-
-          <!-- Voice parameters -->
-          <div class="flex flex-col gap-4">
-            <FieldRange
-              v-model="pitch"
-              :label="t('settings.pages.providers.provider.common.fields.field.pitch.label')"
-              :description="t('settings.pages.modules.speech.sections.section.voice-settings.pitch-description')"
-              :min="-100" :max="100" :step="1"
-              :format-value="value => `${value}%`"
-            />
-            <!-- SSML Support -->
-            <FieldCheckbox
-              v-model="ssmlEnabled"
-              :label="t('settings.pages.modules.speech.sections.section.voice-settings.ssml.label')"
-              :description="t('settings.pages.modules.speech.sections.section.voice-settings.ssml.description')"
-            />
-          </div>
-
-          <!-- Manual voice input when no voices are available or for OpenAI Compatible -->
-          <div
-            v-if="activeSpeechProvider === 'openai-compatible-audio-speech' || !availableVoices[activeSpeechProvider] || availableVoices[activeSpeechProvider].length === 0"
-            class="mt-2 space-y-6"
-          >
-            <FieldInput
-              type="text"
-              :model-value="activeSpeechVoiceId || ''"
-              :label="t('settings.pages.modules.speech.sections.section.voice-settings.voice-name.label')"
-              :description="t('settings.pages.modules.speech.sections.section.voice-settings.voice-name.description')"
-              :placeholder="t('settings.pages.modules.speech.sections.section.voice-settings.voice-name.placeholder')"
-              @change="commitCustomVoiceSelection"
-              @update:model-value="updateCustomVoiceName"
-            />
-          </div>
-        </div>
-      </div>
+      <ModuleSessions
+        module="speech"
+        :module-title="t('settings.pages.modules.speech.title')"
+        :description="t('settings.pages.modules.sessions.descriptions.speech')"
+        :enabled="speechStore.enabled"
+        @use="trackSession"
+      />
     </SettingsCard>
 
-    <div
-      :class="[
-        'w-full',
-        'flex flex-col gap-6',
-        'md:w-[60%]',
-      ]"
-    >
-      <div class="w-full rounded-xl">
-        <h2
-          :class="[
-            'mb-4',
-            'w-full',
-            'text-lg text-neutral-500',
-            'md:text-2xl',
-            'dark:text-neutral-400',
-          ]"
+    <SettingsCard>
+      <h2 :class="['text-lg font-medium text-neutral-800 dark:text-neutral-100']">
+        {{ t('settings.pages.providers.provider.elevenlabs.playground.title') }}
+      </h2>
+      <Textarea
+        v-if="!useSSML"
+        v-model="testText"
+        :class="['h-24 w-full']"
+        :placeholder="t('settings.pages.providers.provider.elevenlabs.playground.fields.field.input.placeholder')"
+      />
+      <Textarea
+        v-else
+        v-model="ssmlText"
+        :class="['h-48 w-full font-mono']"
+        :placeholder="t('settings.pages.modules.speech.sections.section.voice-settings.input-ssml.placeholder')"
+      />
+      <FieldCheckbox
+        v-model="useSSML"
+        :label="t('settings.pages.modules.speech.sections.section.voice-settings.use-ssml.label')"
+        :description="t('settings.pages.modules.speech.sections.section.voice-settings.use-ssml.description')"
+      />
+
+      <Alert v-if="errorMessage" tone="danger">
+        <span :class="['whitespace-pre-wrap break-words']">{{ errorMessage }}</span>
+      </Alert>
+
+      <div :class="['flex flex-wrap gap-2']">
+        <Button
+          icon="i-solar:play-circle-bold-duotone"
+          :disabled="!speechStore.enabled || !activeSpeechVoice || !(useSSML ? ssmlText : testText).trim()"
+          :loading="isGenerating"
+          @click="generateTestSpeech"
         >
-          <div class="inline-flex items-center gap-4">
-            <TestDummyMarker />
-            <div>
-              {{ t('settings.pages.providers.provider.elevenlabs.playground.title') }}
-            </div>
-          </div>
-        </h2>
-        <div class="flex flex-col gap-4">
-          <FieldCheckbox
-            v-model="useSSML"
-            :label="t('settings.pages.modules.speech.sections.section.voice-settings.use-ssml.label')"
-            :description="t('settings.pages.modules.speech.sections.section.voice-settings.use-ssml.description')"
-          />
-
-          <template v-if="!useSSML">
-            <Textarea
-              v-model="testText" class="h-24 w-full"
-              :placeholder="t('settings.pages.providers.provider.elevenlabs.playground.fields.field.input.placeholder')"
-            />
-          </template>
-          <template v-else>
-            <textarea
-              v-model="ssmlText"
-              :placeholder="t('settings.pages.modules.speech.sections.section.voice-settings.input-ssml.placeholder')"
-              :class="[
-                'h-48 w-full',
-                'border-2 border-neutral-100 rounded-lg border-solid outline-none',
-                'bg-neutral-100',
-                'px-3 py-2',
-                'text-sm font-mono',
-                'transition-all duration-250 ease-in-out',
-                'dark:border-neutral-800 dark:bg-neutral-800',
-                'focus:border-neutral-200 focus:bg-neutral-50',
-                'dark:focus:border-neutral-700 dark:focus:bg-neutral-900',
-              ]"
-            />
-          </template>
-
-          <div class="flex flex-row gap-4">
-            <button
-              :disabled="!speechStore.enabled || isGenerating || (!testText.trim() && !useSSML) || (useSSML && !ssmlText.trim()) || !activeSpeechVoice"
-              :class="[
-                'rounded-lg px-4 py-2 text-sm transition-colors duration-250 ease-in-out',
-                'bg-neutral-700 text-neutral-100 dark:bg-neutral-300 dark:text-neutral-900',
-                { 'opacity-50 cursor-not-allowed': !speechStore.enabled || isGenerating || (!testText.trim() && !useSSML) || (useSSML && !ssmlText.trim()) || !activeSpeechVoice },
-              ]"
-              @click="generateTestSpeech"
-            >
-              <div :class="['flex flex-row items-center gap-2']">
-                <div :class="['i-solar:play-circle-bold-duotone']" />
-                <span>{{ isGenerating ? t('settings.pages.providers.provider.elevenlabs.playground.buttons.button.test-voice.generating') : t('settings.pages.providers.provider.elevenlabs.playground.buttons.button.test-voice.label') }}</span>
-              </div>
-            </button>
-            <button
-              v-if="audioUrl"
-              :class="['rounded-lg px-4 py-2 text-sm transition-colors duration-250 ease-in-out', 'bg-primary-100 dark:bg-primary-900/50']"
-              @click="stopTestAudio"
-            >
-              <div :class="['flex flex-row items-center gap-2']">
-                <div :class="['i-solar:stop-circle-bold-duotone']" />
-                <span>{{ t('settings.pages.modules.speech.sections.section.playground.buttons.stop.label') }}</span>
-              </div>
-            </button>
-          </div>
-          <audio v-if="audioUrl" ref="audioPlayer" :src="audioUrl" controls class="mt-2 w-full" />
-        </div>
+          {{ isGenerating ? t('settings.pages.providers.provider.elevenlabs.playground.buttons.button.test-voice.generating') : t('settings.pages.providers.provider.elevenlabs.playground.buttons.button.test-voice.label') }}
+        </Button>
+        <Button v-if="audioUrl" icon="i-solar:stop-circle-bold-duotone" @click="stopTestAudio">
+          {{ t('settings.pages.modules.speech.sections.section.playground.buttons.stop.label') }}
+        </Button>
       </div>
-    </div>
-  </div>
-
-  <div
-    v-motion
-    :class="[
-      'pointer-events-none',
-      'fixed bottom-0 right--5 top-[calc(100dvh-15rem)] z--1',
-      'size-60',
-      'flex items-center justify-center',
-      'text-neutral-200/50',
-      'dark:text-neutral-600/20',
-    ]"
-
-    :initial="{ scale: 0.9, opacity: 0, x: 20 }"
-    :enter="{ scale: 1, opacity: 1, x: 0 }"
-    :duration="500"
-  >
-    <div class="i-solar:user-speak-rounded-bold-duotone text-60" />
+      <audio v-if="audioUrl" ref="audioPlayer" :src="audioUrl" controls :class="['w-full']" />
+    </SettingsCard>
   </div>
 </template>
 

@@ -1008,8 +1008,6 @@ pages:
           description: Configure 3D VRM models and settings
         scene: Scene
   modules:
-    availability:
-      none: None
     beat_sync:
       description: Vibe with beats from the audio source
       title: Beat Sync
@@ -1146,22 +1144,11 @@ pages:
           provider-model-selection:
             collapse: Collapse
             custom_model_placeholder: Enter custom model name...
-            current_model_label: 'Current model:'
-            description: Select the default LLM provider. A character uses it unless it has its own.
-            error: Error loading models
-            health_check_failed: Health check failed
-            no_providers_configured_title: No Providers Configured
-            no_providers_configured_description: Click here to set up your LLM providers
             expand: Expand
-            loading: Loading available models...
             manual_model_name: Model Name
             manual_model_placeholder: Enter the model name to use with this provider
-            no_models: No models available
-            no_models_description: No models were found for this provider
             no_search_results: No matching models
             no_search_results_description: No models match '{query}'. Try a different search term.
-            not_supported: Model listing not supported
-            not_supported_description: This provider doesn't support model listing functionality
             search_placeholder: Search models...
             search_results: Found {count} of {total} models
             show_less: Show less
@@ -1173,16 +1160,13 @@ pages:
             temperature_description: Control the randomness of the model's output. A lower value (e.g. 0.2) results in more deterministic, precise, and analytical output, while a higher value (e.g. 1.0) increases creativity and diversity.
             top_p_label: Top P
             top_p_description: Control the diversity of the model's output via nucleus sampling. A lower value (e.g. 0.2) limits the output to only high-probability tokens, while a higher value (e.g. 1.0) includes a broader set of possibilities.
-            subtitle: Select a default model from the provider
             title: Model
           model-options:
-            title: Model options
             thinking:
               label: Thinking
               description: How much the model thinks before it replies. More thinking takes longer and costs more.
               required-description: This model requires Thinking.
               provider-default-description: Elaina has no reasoning settings for this model. OpenRouter applies its default.
-              no-control-description: Elaina has no thinking settings for this model.
               options:
                 default: Model default
                 default-with-level: Model default ({level})
@@ -1309,10 +1293,6 @@ pages:
           error: 'Enrollment failed: {error}'
       sections:
         section:
-          provider-selection:
-            description: Select the suitable speech recognition provider
-            no_providers_configured_description: Click here to set up your Transcription providers
-            manual_model_description: Enter the transcription model to use, for example whisper-1 or gpt-4o-transcribe
           microphone:
             title: Microphone
             error: The microphone is not available
@@ -1404,6 +1384,7 @@ pages:
               label: Pause Before Stop
               description: How long silence must last before speech is considered finished
             detection:
+              title: Speech detection
               volume: Volume Based
               model: Model Based
               use-model:
@@ -1426,9 +1407,6 @@ pages:
               own scale: with TinyASR, use -1.5 or lower, because it scores good
               casual speech down to about -1.2.
             disabled: Disabled
-            verbose-json-note: >-
-              Note: If your provider does not support verbose_json responses,
-              this setting will have no effect.
             verbose-json-unsupported: >-
               Your provider did not return verbose_json segments. Confidence
               filtering had no effect on the last transcription.
@@ -1655,6 +1633,54 @@ pages:
       api-key-description: A project API key with the project:read and project:write scopes
       api-key-placeholder: Enter your Photon project API key
       configured: iMessage is properly configured!
+    sessions:
+      title: Saved sessions
+      descriptions:
+        consciousness: Choose the model that Elaina thinks with. A character with its own model keeps it.
+        speech: Choose the voice that Elaina speaks with. A character with its own voice keeps it.
+        transcription: Choose what turns your speech into text.
+        vision: Choose the model that reads pictures and your screen.
+      new: New
+      edit: 'Edit {name}'
+      delete: 'Delete {name}'
+      delete-confirm: Delete?
+      not-saved: In use, not saved
+      save-current: Save
+      none-in-use: No session is in use. Choose one.
+      off: '{module} is off. Choose a session to turn it on.'
+      switch-error: Cannot switch to this session
+      empty:
+        title: No saved sessions
+        description: A session keeps a provider, its model, and your options. Add one, then switch to it with one click.
+      editor:
+        new-title: New session
+        edit-title: Edit session
+        provider: Provider
+        change-provider: Change
+        provider-settings: More settings of this provider
+        edit-connection: Edit connection
+        check: Check connection
+        checking: Checking the connection…
+        connected: Connected
+        check-failed: Cannot connect. You can still save this session.
+        model-search: Search models
+        model-placeholder: Enter the model name
+        model-error: Cannot load the models. Enter the model name, or try again.
+        voice: Voice
+        voice-search: Search voices
+        voice-placeholder: Enter the voice name or ID
+        voice-error: Cannot load the voices. Enter the voice name, or try again.
+        use-custom: 'Use "{value}"'
+        no-match: No matches
+        play: 'Play a sample of {name}'
+        stop: 'Stop the sample of {name}'
+        options: Options
+        name: Name
+        name-description: Optional. Without a name, the card shows the model.
+        save: Save
+        save-and-use: Save and use
+        cancel: Cancel
+        save-error: Cannot save this session
     speech:
       description: Speech synthesis
       sections:
@@ -1676,52 +1702,21 @@ pages:
             title: Voice Pack
           provider-voice-selection:
             cost_multiplier: Uses {multiplier}× Flux
-            load_error: Cannot load voices
             streaming_model_description: Low-latency streaming speech
             custom_model_placeholder: Enter custom model name...
-            custom_voice_placeholder: Enter custom voice ID...
-            description: Select the default speech provider. A character uses it unless it has its own.
             no_models: No models available
             no_models_description: No models were found for this provider
-            no_voices: No voices available
-            no_voices_description: No voices were found for this provider
-            no_voices_hint: You can enter a custom voice name below.
-            pause: Pause
-            play_sample: Play Sample
             search_models_placeholder: Search models...
             search_models_results: Found {count} of {total} models
-            search_voices_placeholder: Search voices...
-            search_voices_results: Found {count} of {total} voices
-            unsupported_voice_warning_title: No supported voices
-            unsupported_voice_warning_content: >-
-              Try a different model or provider. We are working on supporting
-              all the voice for this model as quickly as possible. If you need
-              it urgently, please let us know on GitHub at
-              https://github.com/moeru-ai/airi/issues.
-            show_less: Show less
-            show_more: Show more
-            title: Provider
-            no_providers_configured_description: Click here to set up your speech providers
-            no_providers_configured_title: No Speech Providers Configured
-            manual-model:
-              discovery-failed: Enter model name manually if model discovery fails
-              none-returned: Enter model name manually when no models are returned
           voice-settings:
             input-ssml:
               placeholder: Enter SSML text...
             use-ssml:
               description: Enable to input raw SSML instead of plain text
               label: Use Custom SSML
-            title: Voice Configuration
-            current-voice: 'Current voice:'
             ssml:
               label: Enable SSML
               description: Enable Speech Synthesis Markup Language for more control over speech output
-            voice-name:
-              label: Voice Name
-              description: Enter the voice name for your custom voice
-              placeholder: Enter the voice name, for example alloy or echo
-            description: Customize how your AI assistant speaks
             pitch-description: Tune the pitch of the voice
       title: Speech
     title: Modules
@@ -1738,6 +1733,7 @@ pages:
           label: Capture interval
           description: A lower value captures more often and uses more resources.
       stats:
+        title: Activity
         captures: Captures
         context-updates: Context updates
         inferences: Image recognition calls
@@ -1749,8 +1745,6 @@ pages:
         since-start: Since the app started
         never: Never
       ollama:
-        title: Provider request toggles
-        description: Control provider-specific request flags for vision inference.
         thinking:
           label: Thinking (Ollama)
           description: 'When on, vision requests through Ollama include `think: true`. When off, they include `think: false`.'

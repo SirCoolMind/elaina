@@ -1,36 +1,19 @@
 <script setup lang="ts">
-import { RadioCardManySelect, RadioCardSimple, ScrollRow } from '@proj-airi/stage-ui/components'
+import { ProviderAdvancedSettings } from '@proj-airi/stage-ui/components'
 import { useVisionActivityStore, useVisionProcessingStore, useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
-import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
-import { Alert, FieldCheckbox, FieldRange, SettingsCard } from '@proj-airi/ui'
+import { FieldCheckbox, FieldRange, SettingsCard } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
-import { computed, watch } from 'vue'
+import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { RouterLink } from 'vue-router'
 
-import { moduleModelSearchKey, moduleProviderSearchKey } from './module-model-search'
+import ModuleSessions from './components/module-sessions.vue'
 
 const providersStore = useProviderStore()
-const providerStore = useProviderConfigStore()
 const visionStore = useVisionStore()
 const visionProcessingStore = useVisionProcessingStore()
 const visionActivityStore = useVisionActivityStore()
-const { configuredProviders } = storeToRefs(providerStore)
-const { moduleVisionProvidersMetadata } = storeToRefs(providersStore)
-const {
-  useForChat,
-  useForToolImages,
-  activeProvider,
-  activeModel,
-  customModelName,
-  ollamaThinkingEnabled,
-  modelSearchQuery,
-  supportsModelListing,
-  providerModels,
-  isLoadingActiveProviderModels,
-  activeProviderModelError,
-} = storeToRefs(visionStore)
+const { useForChat, useForToolImages } = storeToRefs(visionStore)
 const { captureIntervalMs } = storeToRefs(visionProcessingStore)
 const {
   captureCount,
@@ -44,27 +27,6 @@ const {
 
 const { t, locale } = useI18n()
 
-watch(activeProvider, async (provider) => {
-  if (!provider)
-    return
-
-  await visionStore.loadModelsForProvider(provider)
-}, { immediate: true })
-
-async function selectProvider(provider: string) {
-  if (!provider) {
-    visionStore.enabled = false
-    return
-  }
-  await visionStore.selectProvider(provider)
-}
-
-const selectedProvider = computed(() => visionStore.enabled ? activeProvider.value : '')
-
-function updateCustomModelName(value: string) {
-  customModelName.value = value
-}
-
 const formattedLastCapture = computed(() => formatRelativeTime(lastCaptureAt.value))
 const formattedLastContextUpdate = computed(() => formatRelativeTime(lastContextUpdateAt.value))
 const formattedLastInferenceDuration = computed(() => lastInference.value
@@ -73,9 +35,8 @@ const formattedLastInferenceDuration = computed(() => lastInference.value
 const formattedLastInference = computed(() => formatRelativeTime(lastInference.value?.at ?? null))
 const lastInferenceProviderName = computed(() => {
   const providerId = lastInference.value?.provider
-  return moduleVisionProvidersMetadata.value.find(metadata => metadata.id === providerId)?.localizedName ?? providerId
+  return providersStore.allVisionProvidersMetadata.find(metadata => metadata.id === providerId)?.localizedName ?? providerId
 })
-const isOllamaVisionProvider = computed(() => activeProvider.value === 'vision-ollama')
 
 function formatRelativeTime(timestamp: number | null) {
   if (!timestamp)
@@ -109,221 +70,21 @@ function formatRelativeTime(timestamp: number | null) {
     </SettingsCard>
 
     <SettingsCard>
-      <div :class="['flex', 'flex-col', 'gap-4']">
-        <div>
-          <h2 :class="['text-lg', 'text-neutral-500', 'md:text-2xl', 'dark:text-neutral-500']">
-            {{ t('settings.pages.providers.title') }}
-          </h2>
-          <div :class="['text-neutral-400', 'dark:text-neutral-400']">
-            <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.description') }}</span>
-          </div>
-        </div>
-        <div :class="['max-w-full']">
-          <ScrollRow
-            as="fieldset"
-            role="radiogroup"
-          >
-            <RadioCardSimple
-              id="vision-none"
-              :model-value="selectedProvider"
-              name="provider"
-              value=""
-              :title="t('settings.pages.modules.availability.none')"
-              @update:model-value="selectProvider"
-            />
-            <RadioCardSimple
-              v-for="metadata in moduleVisionProvidersMetadata"
-              :id="metadata.id"
-              :key="metadata.id"
-              :data-settings-search="moduleProviderSearchKey('vision', metadata.id)"
-              :model-value="selectedProvider"
-              name="provider"
-              :value="metadata.id"
-              :title="metadata.localizedName || 'Unknown'"
-              :description="metadata.localizedDescription"
-              @update:model-value="selectProvider"
-            >
-              <template v-if="configuredProviders[metadata.id] === false" #bottomRight>
-                <div
-                  :class="[
-                    'rounded',
-                    'bg-amber-100',
-                    'px-2',
-                    'py-0.5',
-                    'text-xs',
-                    'font-medium',
-                    'text-amber-700',
-                    'dark:bg-amber-900/30',
-                    'dark:text-amber-300',
-                  ]"
-                >
-                  {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.health_check_failed') }}
-                </div>
-              </template>
-            </RadioCardSimple>
-            <RouterLink
-              to="/settings/providers#vision"
-              :class="[
-                'relative',
-                'min-w-50',
-                'w-fit',
-                'rounded-xl',
-                'border-2',
-                'border-neutral-100',
-                'bg-white',
-                'p-4',
-                'transition',
-                'duration-200',
-                'ease-in-out',
-                'hover:bg-neutral-50',
-                'dark:border-neutral-900',
-                'dark:bg-neutral-900/20',
-                'dark:hover:bg-neutral-900/50',
-                'flex',
-                'items-center',
-                'justify-center',
-              ]"
-            >
-              <div :class="['text-2xl', 'text-neutral-500', 'dark:text-neutral-500', 'i-solar:add-circle-line-duotone']" />
-              <div
-                :class="['absolute', 'inset-0', 'z--1', 'bg-dotted-neutral-200/80', 'dark:bg-dotted-neutral-700/50']"
-                :style="{ 'background-size': '10px 10px', 'mask-image': 'linear-gradient(165deg, white 30%, transparent 50%)' }"
-              />
-            </RouterLink>
-          </ScrollRow>
-          <div v-if="moduleVisionProvidersMetadata.length === 0">
-            <RouterLink
-              to="/settings/providers#vision"
-              :class="[
-                'flex',
-                'items-center',
-                'gap-3',
-                'rounded-lg',
-                'bg-neutral-50',
-                'p-4',
-                'transition',
-                'duration-200',
-                'ease-in-out',
-                'dark:bg-neutral-800',
-              ]"
-            >
-              <div :class="['text-2xl', 'text-amber-500', 'dark:text-amber-400', 'i-solar:warning-circle-line-duotone']" />
-              <div :class="['flex', 'flex-col']">
-                <span :class="['font-medium']">
-                  {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_providers_configured_title') }}
-                </span>
-                <span :class="['text-sm', 'text-neutral-400', 'dark:text-neutral-500']">
-                  {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_providers_configured_description') }}
-                </span>
-              </div>
-              <div :class="['ml-auto', 'text-xl', 'text-neutral-400', 'dark:text-neutral-500', 'i-solar:arrow-right-line-duotone']" />
-            </RouterLink>
-          </div>
-        </div>
-      </div>
-    </SettingsCard>
-
-    <SettingsCard v-if="selectedProvider && supportsModelListing">
-      <div :class="['flex', 'flex-col', 'gap-4']">
-        <div>
-          <h2 :class="['text-lg', 'text-neutral-500', 'md:text-2xl', 'dark:text-neutral-400']">
-            {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title') }}
-          </h2>
-          <div :class="['text-neutral-400', 'dark:text-neutral-400']">
-            <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.subtitle') }}</span>
-          </div>
-        </div>
-
-        <div v-if="isLoadingActiveProviderModels" :class="['flex', 'items-center', 'justify-center', 'py-4']">
-          <div :class="['mr-2', 'animate-spin']">
-            <div :class="['text-xl', 'i-solar:spinner-line-duotone']" />
-          </div>
-          <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.loading') }}</span>
-        </div>
-
-        <Alert
-          v-else-if="activeProviderModelError"
-          tone="danger"
-          :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.error')"
-        >
-          <pre :class="['whitespace-pre-wrap break-all']">{{ String(activeProviderModelError) }}</pre>
-        </Alert>
-
-        <Alert
-          v-else-if="providerModels.length === 0 && !isLoadingActiveProviderModels"
-          tone="warning"
-          :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models')"
-        >
-          {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models_description') }}
-        </Alert>
-
-        <template v-else-if="providerModels.length > 0">
-          <RadioCardManySelect
-            v-model="activeModel"
-            v-model:search-query="modelSearchQuery"
-            :items="providerModels.sort((a, b) => a.id === activeModel ? -1 : b.id === activeModel ? 1 : 0)"
-            :search-key-of="model => moduleModelSearchKey('vision', activeProvider, model.id)"
-            :searchable="true"
-            :search-placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.search_placeholder')"
-            :search-no-results-title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_search_results')"
-            :search-no-results-description="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_search_results_description', { query: modelSearchQuery })"
-            :search-results-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.search_results', { count: '{count}', total: '{total}' })"
-            :custom-input-placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.custom_model_placeholder')"
-            :expand-button-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.expand')"
-            :collapse-button-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.collapse')"
-            expanded-class="mb-12"
-            @update:custom-value="updateCustomModelName"
-          />
-        </template>
-      </div>
-    </SettingsCard>
-
-    <SettingsCard v-else-if="selectedProvider && !supportsModelListing">
-      <div :class="['flex', 'flex-col', 'gap-4']">
-        <div>
-          <h2 :class="['text-lg', 'text-neutral-500', 'md:text-2xl', 'dark:text-neutral-400']">
-            {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title') }}
-          </h2>
-          <div :class="['text-neutral-400', 'dark:text-neutral-500']">
-            <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.subtitle') }}</span>
-          </div>
-        </div>
-
-        <Alert tone="info" :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.not_supported')">
-          {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.not_supported_description') }}
-        </Alert>
-
-        <div :class="['mt-2']">
-          <label :class="['mb-1', 'block', 'text-sm', 'font-medium']">
-            {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.manual_model_name') }}
-          </label>
-          <input
-            v-model="activeModel"
-            type="text"
-            :class="[
-              'w-full',
-              'rounded',
-              'border',
-              'border-neutral-300',
-              'bg-white',
-              'px-3',
-              'py-2',
-              'dark:border-neutral-700',
-              'dark:bg-neutral-900',
-            ]"
-            :placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.manual_model_placeholder')"
-          >
-        </div>
-      </div>
+      <ModuleSessions
+        module="vision"
+        :module-title="t('settings.pages.modules.vision.title')"
+        :description="t('settings.pages.modules.sessions.descriptions.vision')"
+        :enabled="visionStore.enabled"
+      />
     </SettingsCard>
 
     <SettingsCard>
       <div :class="['flex', 'flex-col', 'gap-4']">
         <div>
-          <h2 :class="['text-lg', 'text-neutral-500', 'md:text-2xl', 'dark:text-neutral-400']">
+          <h2 :class="['text-lg font-medium text-neutral-800 dark:text-neutral-100']">
             {{ t('settings.pages.modules.vision.capture.title') }}
           </h2>
-          <div :class="['text-neutral-400', 'dark:text-neutral-400']">
+          <div :class="['text-sm text-neutral-600 dark:text-neutral-400']">
             {{ t('settings.pages.modules.vision.capture.description') }}
           </div>
         </div>
@@ -338,102 +99,85 @@ function formatRelativeTime(timestamp: number | null) {
           :format-value="value => `${(value / 1000).toFixed(2)}s`"
         />
 
-        <div :class="['grid', 'gap-4', 'md:grid-cols-3']">
-          <div :class="['rounded-lg p-3', 'bg-neutral-100/70 dark:bg-neutral-800/50']">
-            <div :class="['text-xs', 'uppercase', 'tracking-wide', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.captures') }}
+        <ProviderAdvancedSettings :title="t('settings.pages.modules.vision.stats.title')">
+          <div :class="['grid', 'gap-4', 'md:grid-cols-3']">
+            <div :class="['rounded-lg p-3', 'bg-white dark:bg-neutral-900']">
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.captures') }}
+              </div>
+              <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
+                {{ captureCount }}
+              </div>
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.last-update', { time: formattedLastCapture }) }}
+              </div>
             </div>
-            <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
-              {{ captureCount }}
+
+            <div :class="['rounded-lg p-3', 'bg-white dark:bg-neutral-900']">
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.context-updates') }}
+              </div>
+              <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
+                {{ contextUpdateCount }}
+              </div>
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.last-update', { time: formattedLastContextUpdate }) }}
+              </div>
             </div>
-            <div :class="['text-xs', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.last-update', { time: formattedLastCapture }) }}
+
+            <div :class="['rounded-lg p-3', 'bg-white dark:bg-neutral-900']">
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.inferences') }}
+              </div>
+              <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
+                {{ inferenceCount }}
+              </div>
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.inferences-description') }}
+              </div>
+            </div>
+
+            <div :class="['rounded-lg p-3', 'bg-white dark:bg-neutral-900']">
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.failed-inferences') }}
+              </div>
+              <div :class="['text-sm', 'font-medium', ...(failedInferenceCount > 0 ? ['text-red-500'] : ['text-neutral-600', 'dark:text-neutral-200'])]">
+                {{ failedInferenceCount }}
+              </div>
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.since-start') }}
+              </div>
+            </div>
+
+            <div :class="['rounded-lg p-3', 'bg-white dark:bg-neutral-900']">
+              <div :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ t('settings.pages.modules.vision.stats.last-inference') }}
+              </div>
+              <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
+                {{ formattedLastInference }}
+              </div>
+              <div v-if="lastInference" :class="['text-xs', 'text-neutral-600', 'dark:text-neutral-400']">
+                {{ lastInferenceProviderName }} / {{ lastInference.model }} · {{ formattedLastInferenceDuration }}
+              </div>
+              <div
+                v-if="lastInference?.error"
+                :class="['mt-1', 'flex', 'items-start', 'gap-1', 'text-xs', 'text-red-500']"
+              >
+                <div :class="['mt-0.5', 'shrink-0', 'i-solar:danger-triangle-bold-duotone']" />
+                <span :class="['max-h-40', 'overflow-y-auto', 'whitespace-pre-wrap']">
+                  <span :class="['font-medium']">{{ t('settings.pages.modules.vision.stats.error') }}</span>
+                  {{ lastInference.error }}
+                </span>
+              </div>
+              <div
+                v-else-if="lastInference"
+                :class="['mt-1', 'max-h-40', 'overflow-y-auto', 'whitespace-pre-wrap', 'text-xs', 'text-neutral-500']"
+              >
+                {{ lastInference.text }}
+              </div>
             </div>
           </div>
-
-          <div :class="['rounded-lg p-3', 'bg-neutral-100/70 dark:bg-neutral-800/50']">
-            <div :class="['text-xs', 'uppercase', 'tracking-wide', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.context-updates') }}
-            </div>
-            <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
-              {{ contextUpdateCount }}
-            </div>
-            <div :class="['text-xs', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.last-update', { time: formattedLastContextUpdate }) }}
-            </div>
-          </div>
-
-          <div :class="['rounded-lg p-3', 'bg-neutral-100/70 dark:bg-neutral-800/50']">
-            <div :class="['text-xs', 'uppercase', 'tracking-wide', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.inferences') }}
-            </div>
-            <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
-              {{ inferenceCount }}
-            </div>
-            <div :class="['text-xs', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.inferences-description') }}
-            </div>
-          </div>
-
-          <div :class="['rounded-lg p-3', 'bg-neutral-100/70 dark:bg-neutral-800/50']">
-            <div :class="['text-xs', 'uppercase', 'tracking-wide', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.failed-inferences') }}
-            </div>
-            <div :class="['text-sm', 'font-medium', ...(failedInferenceCount > 0 ? ['text-red-500'] : ['text-neutral-600', 'dark:text-neutral-200'])]">
-              {{ failedInferenceCount }}
-            </div>
-            <div :class="['text-xs', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.since-start') }}
-            </div>
-          </div>
-
-          <div :class="['rounded-lg p-3', 'bg-neutral-100/70 dark:bg-neutral-800/50']">
-            <div :class="['text-xs', 'uppercase', 'tracking-wide', 'text-neutral-400']">
-              {{ t('settings.pages.modules.vision.stats.last-inference') }}
-            </div>
-            <div :class="['text-sm', 'font-medium', 'text-neutral-600', 'dark:text-neutral-200']">
-              {{ formattedLastInference }}
-            </div>
-            <div v-if="lastInference" :class="['text-xs', 'text-neutral-400']">
-              {{ lastInferenceProviderName }} / {{ lastInference.model }} · {{ formattedLastInferenceDuration }}
-            </div>
-            <div
-              v-if="lastInference?.error"
-              :class="['mt-1', 'flex', 'items-start', 'gap-1', 'text-xs', 'text-red-500']"
-            >
-              <div :class="['mt-0.5', 'shrink-0', 'i-solar:danger-triangle-bold-duotone']" />
-              <span :class="['max-h-40', 'overflow-y-auto', 'whitespace-pre-wrap']">
-                <span :class="['font-medium']">{{ t('settings.pages.modules.vision.stats.error') }}</span>
-                {{ lastInference.error }}
-              </span>
-            </div>
-            <div
-              v-else-if="lastInference"
-              :class="['mt-1', 'max-h-40', 'overflow-y-auto', 'whitespace-pre-wrap', 'text-xs', 'text-neutral-500']"
-            >
-              {{ lastInference.text }}
-            </div>
-          </div>
-        </div>
-      </div>
-    </SettingsCard>
-
-    <SettingsCard v-if="isOllamaVisionProvider">
-      <div :class="['flex', 'flex-col', 'gap-4']">
-        <div>
-          <h2 :class="['text-lg', 'text-neutral-500', 'md:text-2xl', 'dark:text-neutral-400']">
-            {{ t('settings.pages.modules.vision.ollama.title') }}
-          </h2>
-          <div :class="['text-neutral-400', 'dark:text-neutral-400']">
-            {{ t('settings.pages.modules.vision.ollama.description') }}
-          </div>
-        </div>
-
-        <FieldCheckbox
-          v-model="ollamaThinkingEnabled"
-          :label="t('settings.pages.modules.vision.ollama.thinking.label')"
-          :description="t('settings.pages.modules.vision.ollama.thinking.description')"
-        />
+        </ProviderAdvancedSettings>
       </div>
     </SettingsCard>
   </div>

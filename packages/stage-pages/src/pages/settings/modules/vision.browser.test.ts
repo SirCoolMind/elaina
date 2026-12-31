@@ -5,7 +5,6 @@ import { useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
 import { createPinia, disposePinia } from 'pinia'
 import { expect, it, onTestFinished } from 'vitest'
 import { render } from 'vitest-browser-vue'
-import { page } from 'vitest/browser'
 import { createI18n } from 'vue-i18n'
 import { createMemoryHistory, createRouter } from 'vue-router'
 
@@ -15,8 +14,8 @@ import 'virtual:uno.css'
 
 // https://github.com/moeru-ai/airi/issues/3153
 // ROOT CAUSE:
-// Provider cards lacked a disabled choice. None now remains available even without configured providers.
-it.each(['provider', 'switch'] as const)('issue #3153: disables vision through the %s control even when the selected provider is unavailable', async (control) => {
+// The page had no way to turn vision off. The switch now keeps the provider and the model.
+it('issue #3153: turns vision off with the switch even when the selected provider is unavailable', async () => {
   seedProfileSetting('vision.active-provider', 'unavailable-vision')
   seedProfileSetting('vision.active-model', 'saved-model')
   const pinia = createPinia()
@@ -30,13 +29,11 @@ it.each(['provider', 'switch'] as const)('issue #3153: disables vision through t
     disposePinia(pinia)
   })
 
-  const noneCard = view.getByRole('radio', { name: 'None', exact: true }).element().closest('label')!
   const toggle = view.getByRole('switch', { name: 'Vision', exact: true })
-  if (control === 'switch')
-    await toggle.click()
-  else
-    await page.elementLocator(noneCard).click()
-  await expect.element(view.getByRole('radio', { name: 'None', exact: true })).toBeChecked()
+  const session = view.getByRole('radio', { name: /saved-model/ })
+  await expect.element(session).toBeChecked()
+  await toggle.click()
+  await expect.element(session).not.toBeChecked()
   const vision = useVisionStore(pinia)
   expect(vision.enabled).toBe(false)
   expect(vision.configured).toBe(false)

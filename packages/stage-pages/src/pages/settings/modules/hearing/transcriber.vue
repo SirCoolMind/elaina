@@ -3,56 +3,35 @@ import type { VoicePluginHandle } from '@proj-airi/core-agent'
 
 import { errorMessageFrom } from '@moeru/std'
 import { encodeWav } from '@proj-airi/audio/encoding'
-import { LevelMeter, MicrophonePicker, RadioCardManySelect, RadioCardSimple, ScrollRow, TestDummyMarker, ThresholdMeter, TimeSeriesChart } from '@proj-airi/stage-ui/components'
+import { LevelMeter, MicrophonePicker, ProviderAdvancedSettings, ThresholdMeter, TimeSeriesChart } from '@proj-airi/stage-ui/components'
 import { useHearingPlaygroundSegments } from '@proj-airi/stage-ui/composables'
 import { useVoiceController } from '@proj-airi/stage-ui/composables/audio/voice-controller'
 import { hearingProviderViewContextKey } from '@proj-airi/stage-ui/libs'
 import { createVoiceActivityPlugin } from '@proj-airi/stage-ui/libs/voice/voice-activity-plugin'
-import { CONFIDENCE_THRESHOLD_DISABLED, detectsSpokenLanguage, useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
+import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
 import { useProviderConfigStore } from '@proj-airi/stage-ui/stores/providers/config'
 import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
 import { useSettingsAudioDevice } from '@proj-airi/stage-ui/stores/settings'
 import { SileroVad } from '@proj-airi/stage-ui/workers/vad/silero-vad'
-import { Alert, Button, FieldCheckbox, FieldInput, FieldRange, SettingsCard } from '@proj-airi/ui'
+import { Alert, Button, FieldCheckbox, FieldRange, SettingsCard } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
-import { computed, defineAsyncComponent, onMounted, onUnmounted, provide, shallowRef, watch } from 'vue'
+import { computed, defineAsyncComponent, onUnmounted, provide, shallowRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import HearingPlaygroundTranscripts from '../components/hearing-playground-transcripts.vue'
-import HearingSpokenLanguages from '../components/hearing-spoken-languages.vue'
-
-import { moduleModelSearchKey, moduleProviderSearchKey } from '../module-model-search'
+import ModuleSessions from '../components/module-sessions.vue'
 
 const { t } = useI18n()
 
 const hearingStore = useHearingStore()
-const selectedProvider = computed({
-  get: () => hearingStore.enabled ? hearingStore.activeTranscriptionProvider : '',
-  set: (provider: string) => {
-    hearingStore.enabled = !!provider
-    if (provider)
-      hearingStore.activeTranscriptionProvider = provider
-  },
-})
-const {
-  activeTranscriptionProvider,
-  activeTranscriptionModel,
-  providerModels,
-  activeProviderModelError,
-  isLoadingActiveProviderModels,
-  supportsModelListing,
-  transcriptionModelSearchQuery,
-  activeCustomModelName,
-  confidenceThreshold,
-  verboseJsonNotSupported,
-} = storeToRefs(hearingStore)
+const { activeTranscriptionProvider, activeTranscriptionModel, verboseJsonNotSupported } = storeToRefs(hearingStore)
+/** Empty while Hearing is off. */
+const selectedProvider = computed(() => hearingStore.enabled ? activeTranscriptionProvider.value : '')
 const providersStore = useProviderStore()
 const providerStore = useProviderConfigStore()
-const { moduleTranscriptionProvidersMetadata } = storeToRefs(providersStore)
 
 const settingsAudioDeviceStore = useSettingsAudioDevice()
 const { audioInputOptions, permission, selectedAudioInput } = storeToRefs(settingsAudioDeviceStore)
-const supportsStreamInput = computed(() => providersStore.getTranscriptionFeatures(activeTranscriptionProvider.value).supportsStreamInput)
 const error = shallowRef('')
 const isMonitoring = shallowRef(false)
 const activeProviderConfig = computed(() => {
@@ -60,8 +39,6 @@ const activeProviderConfig = computed(() => {
     return undefined
   return providerStore.providers[activeTranscriptionProvider.value]?.config
 })
-const spokenLanguages = computed(() => (activeProviderConfig.value?.languages ?? []) as string[])
-const spokenExample = computed(() => String(activeProviderConfig.value?.prompt ?? ''))
 const activeProviderHearingView = computed(() => {
   const loadView = providersStore.findProviderDefinition(activeTranscriptionProvider.value)?.views?.hearing
   return loadView ? defineAsyncComponent(loadView) : undefined
@@ -82,16 +59,6 @@ const useVADThreshold = shallowRef(0.6) // 0.1 - 0.9
 const useVolumeThreshold = shallowRef(10) // 1 - 80
 const useVADMinSilenceDurationMs = shallowRef(800)
 const useVADModel = shallowRef(true) // Toggle between VAD and volume-based detection
-const sortedProviderModels = computed(() => {
-  return providerModels.value.toSorted((left, right) => {
-    if (left.id === activeTranscriptionModel.value)
-      return -1
-    if (right.id === activeTranscriptionModel.value)
-      return 1
-    return 0
-  })
-})
-
 function formatVADThreshold(value: number) {
   return value.toFixed(2)
 }
@@ -246,12 +213,6 @@ const speakingIndicatorClass = computed(() => {
   }
 })
 
-function updateCustomModelName(value: string | undefined) {
-  const modelValue = value || ''
-  activeCustomModelName.value = modelValue
-  activeTranscriptionModel.value = modelValue
-}
-
 async function updateActiveProviderConfig(patch: Record<string, unknown>) {
   const providerId = activeTranscriptionProvider.value
   if (!providerId)
@@ -296,25 +257,6 @@ provide(hearingProviderViewContextKey, {
   updateProviderConfig: updateActiveProviderConfig,
 })
 
-// Sync OpenAI Compatible model from provider config
-function syncOpenAICompatibleSettings() {
-  if (!hearingStore.enabled || activeTranscriptionProvider.value !== 'openai-compatible-audio-transcription')
-    return
-
-  const providerConfig = providerStore.getProviderConfig(activeTranscriptionProvider.value)
-  // Always sync model from provider config (override any existing value from previous provider)
-  if (providerConfig?.model) {
-    activeTranscriptionModel.value = providerConfig.model as string
-    updateCustomModelName(providerConfig.model as string)
-  }
-  else {
-    // If no model in provider config, use default
-    const defaultModel = 'whisper-1'
-    activeTranscriptionModel.value = defaultModel
-    updateCustomModelName(defaultModel)
-  }
-}
-
 watch([selectedAudioInput, useVADModel], async () => {
   if (!isMonitoring.value)
     return
@@ -322,33 +264,7 @@ watch([selectedAudioInput, useVADModel], async () => {
   await setupAudioMonitoring()
 })
 
-/** The provider that the selected model belongs to. */
-let modelProvider = activeTranscriptionProvider.value
-
-/** Selects a model of the active provider. Two providers can use the same model name, so a new provider starts with its own default. */
-function selectProviderModel() {
-  const provider = activeTranscriptionProvider.value
-  const models = providerModels.value
-  const isListed = (id: unknown) => models.some(model => model.id === id)
-  const isNewProvider = provider !== modelProvider
-  modelProvider = provider
-  if (!isNewProvider && (models.length === 0 || isListed(activeTranscriptionModel.value)))
-    return
-
-  const { model: defaultModel }: Record<string, unknown> = providersStore.getDefaultProviderConfig(provider)
-  // A local server can be stopped now. Its default model works after it starts.
-  if (typeof defaultModel === 'string' && (models.length === 0 || isListed(defaultModel)))
-    activeTranscriptionModel.value = defaultModel
-  else if (models.length > 0)
-    activeTranscriptionModel.value = models[0].id
-}
-
-async function reloadModels() {
-  await hearingStore.loadModelsForProvider(activeTranscriptionProvider.value)
-  selectProviderModel()
-}
-
-watch(selectedProvider, async (provider, _previous, onCleanup) => {
+watch([selectedProvider, activeTranscriptionModel], async ([provider], _previous, onCleanup) => {
   let cancelled = false
   onCleanup(() => cancelled = true)
   const shouldRestartMonitoring = isMonitoring.value
@@ -362,395 +278,195 @@ watch(selectedProvider, async (provider, _previous, onCleanup) => {
   error.value = ''
   vadModelError.value = ''
 
-  if (!provider)
-    return
-
-  await hearingStore.loadModelsForProvider(provider)
-  if (cancelled)
-    return
-  syncOpenAICompatibleSettings()
-  selectProviderModel()
-
-  if (shouldRestartMonitoring)
+  if (provider && shouldRestartMonitoring && !cancelled)
     await setupAudioMonitoring()
-}, { immediate: true })
-
-// Opening this page does not request microphone permission. Monitoring requests it when the user starts it.
-onMounted(() => {
-  syncOpenAICompatibleSettings()
 })
 
+// Opening this page does not request microphone permission. Monitoring requests it when the user starts it.
 onUnmounted(() => {
   void stopAudioMonitoring().catch(cause => console.warn('[Hearing Module] Failed to stop playground monitoring:', cause))
 })
 </script>
 
 <template>
-  <div :class="['flex flex-col gap-6 md:flex-row']">
-    <SettingsCard :class="['md:w-[40%]']">
+  <div :class="['flex flex-col gap-6']">
+    <SettingsCard>
       <FieldCheckbox v-model="hearingStore.enabled" :label="t('settings.pages.modules.hearing.title')" />
-      <div :class="['flex flex-col gap-4']">
-        <MicrophonePicker
-          v-model="selectedAudioInput"
-          :label="t('settings.pages.modules.hearing.sections.section.input-device.label')"
-          :description="t('settings.pages.modules.hearing.sections.section.input-device.playground-description')"
-          :options="audioInputOptions"
-          :placeholder="t('settings.pages.modules.hearing.sections.section.input-device.placeholder')"
-          :permission="permission"
-          :request-access="settingsAudioDeviceStore.askPermission"
-        />
-
-        <div :class="['flex flex-col gap-4']">
-          <div>
-            <h2 :class="['text-lg text-neutral-500 md:text-2xl dark:text-neutral-500']">
-              {{ t('settings.pages.providers.title') }}
-            </h2>
-            <div :class="['text-neutral-400 dark:text-neutral-400']">
-              <span>{{ t('settings.pages.modules.hearing.sections.section.provider-selection.description') }}</span>
-            </div>
-          </div>
-          <div :class="['max-w-full']">
-            <ScrollRow
-              as="fieldset"
-              role="radiogroup"
-            >
-              <RadioCardSimple
-                id="hearing-none"
-                v-model="selectedProvider"
-                name="provider"
-                value=""
-                :title="t('settings.pages.modules.availability.none')"
-              />
-              <RadioCardSimple
-                v-for="metadata in moduleTranscriptionProvidersMetadata"
-                :id="metadata.id"
-                :key="metadata.id"
-                v-model="selectedProvider"
-                :data-settings-search="moduleProviderSearchKey('transcription', metadata.id)"
-                name="provider"
-                :value="metadata.id"
-                :title="metadata.localizedName || 'Unknown'"
-                :description="metadata.localizedDescription"
-              />
-              <RouterLink
-                to="/settings/providers#transcription"
-                :class="[
-                  'relative min-w-50 w-fit flex flex-col items-center justify-center rounded-xl p-4',
-                  'border-2 border-solid border-neutral-100 bg-white dark:border-neutral-900 dark:bg-neutral-900/20',
-                  'hover:bg-neutral-50 dark:hover:bg-neutral-900/50',
-                  'transition-all duration-200 ease-in-out',
-                ]"
-              >
-                <div :class="['i-solar:add-circle-line-duotone text-2xl text-neutral-500 dark:text-neutral-500']" />
-                <div
-                  :class="['absolute inset-0 z--1 bg-dotted-neutral-200/80 dark:bg-dotted-neutral-700/50']"
-                  style="background-size: 10px 10px; mask-image: linear-gradient(165deg, white 30%, transparent 50%);"
-                />
-              </RouterLink>
-            </ScrollRow>
-            <div v-if="moduleTranscriptionProvidersMetadata.length === 0">
-              <RouterLink
-                to="/settings/providers"
-                :class="[
-                  'flex items-center gap-3 rounded-lg p-4',
-                  'bg-neutral-50 dark:bg-neutral-800',
-                  'transition-colors duration-200 ease-in-out',
-                ]"
-              >
-                <div :class="['i-solar:warning-circle-line-duotone text-2xl text-amber-500 dark:text-amber-400']" />
-                <div :class="['flex flex-col']">
-                  <span :class="['font-medium']">{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_providers_configured_title') }}</span>
-                  <span :class="['text-sm text-neutral-400 dark:text-neutral-500']">{{ t('settings.pages.modules.hearing.sections.section.provider-selection.no_providers_configured_description') }}</span>
-                </div>
-                <div :class="['i-solar:arrow-right-line-duotone ml-auto text-xl text-neutral-400 dark:text-neutral-500']" />
-              </RouterLink>
-            </div>
-          </div>
-        </div>
-
-        <component
-          :is="activeProviderHearingView"
-          v-if="hearingStore.enabled && activeProviderHearingView"
-        />
-
-        <!-- Model selection section -->
-        <div v-if="selectedProvider">
-          <div :class="['flex flex-col gap-4']">
-            <div>
-              <h2 :class="['text-lg text-neutral-500 md:text-2xl dark:text-neutral-400']">
-                {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.title') }}
-              </h2>
-              <div :class="['flex flex-col items-start gap-1 text-neutral-400 md:flex-row md:items-center md:justify-between dark:text-neutral-400']">
-                <span v-if="supportsModelListing && providerModels.length > 0">
-                  {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.subtitle') }}
-                </span>
-                <span v-else>
-                  {{ t('settings.pages.modules.hearing.sections.section.provider-selection.manual_model_description') }}
-                </span>
-                <span v-if="activeTranscriptionModel" :class="['text-sm text-neutral-400 font-medium dark:text-neutral-400']">{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.current_model_label') }} {{ providerModels.find(model => model.id === activeTranscriptionModel)?.name ?? activeTranscriptionModel }}</span>
-              </div>
-            </div>
-
-            <!-- Loading state -->
-            <div v-if="isLoadingActiveProviderModels && supportsModelListing" :class="['flex items-center justify-center py-4']">
-              <div :class="['mr-2 animate-spin']">
-                <div :class="['i-solar:spinner-line-duotone text-xl']" />
-              </div>
-              <span>{{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.loading') }}</span>
-            </div>
-
-            <!-- Error state -->
-            <Alert
-              v-else-if="activeProviderModelError && supportsModelListing"
-              tone="danger"
-              :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.error')"
-            >
-              <pre :class="['whitespace-pre-wrap break-words font-sans']">{{ String(activeProviderModelError) }}</pre>
-              <template #actions>
-                <Button size="sm" @click="reloadModels">
-                  {{ t('settings.pages.providers.catalog.edit.config.retry') }}
-                </Button>
-              </template>
-            </Alert>
-
-            <!-- Manual input for providers without model listing or when no models are available -->
-            <div
-              v-else-if="!supportsModelListing || (activeTranscriptionProvider === 'openai-compatible-audio-transcription' && providerModels.length === 0 && !isLoadingActiveProviderModels)"
-              :class="['mt-2']"
-            >
-              <FieldInput
-                :model-value="activeTranscriptionModel || activeCustomModelName || ''"
-                placeholder="whisper-1"
-                @update:model-value="updateCustomModelName"
-              />
-            </div>
-
-            <!-- No models available (for other providers with model listing but no models) -->
-            <Alert
-              v-else-if="providerModels.length === 0 && !isLoadingActiveProviderModels && supportsModelListing"
-              tone="warning"
-              :title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models')"
-            >
-              {{ t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_models_description') }}
-            </Alert>
-
-            <!-- Using the new RadioCardManySelect component for providers with models -->
-            <template v-else-if="providerModels.length > 0 && supportsModelListing">
-              <RadioCardManySelect
-                v-model="activeTranscriptionModel"
-                v-model:search-query="transcriptionModelSearchQuery"
-                :items="sortedProviderModels"
-                :search-key-of="model => moduleModelSearchKey('transcription', activeTranscriptionProvider, model.id)"
-                :searchable="true"
-                :search-placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.search_placeholder')"
-                :search-no-results-title="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_search_results')"
-                :search-no-results-description="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.no_search_results_description', { query: transcriptionModelSearchQuery })"
-                :search-results-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.search_results', { count: '{count}', total: '{total}' })"
-                :custom-input-placeholder="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.custom_model_placeholder')"
-                :expand-button-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.expand')"
-                :collapse-button-text="t('settings.pages.modules.consciousness.sections.section.provider-model-selection.collapse')"
-                expanded-class="mb-12"
-                @update:custom-value="updateCustomModelName"
-              />
-            </template>
-          </div>
-        </div>
-
-        <HearingSpokenLanguages
-          v-if="hearingStore.enabled && detectsSpokenLanguage(activeTranscriptionProvider)"
-          :languages="spokenLanguages"
-          :prompt="spokenExample"
-          @save="settings => updateActiveProviderConfig(settings).catch(() => {})"
-        />
-
-        <!-- Confidence threshold (only for non-streaming providers) -->
-        <div v-if="hearingStore.enabled && !supportsStreamInput" :class="['border-t border-neutral-200 pt-4 dark:border-neutral-700']">
-          <div :class="['mb-4']">
-            <h2 :class="['text-lg text-neutral-500 md:text-2xl dark:text-neutral-500']">
-              {{ t('settings.pages.modules.hearing.sections.section.confidence-threshold.title') }}
-            </h2>
-            <div :class="['text-neutral-400 dark:text-neutral-400']">
-              {{ t('settings.pages.modules.hearing.sections.section.confidence-threshold.description') }}
-            </div>
-          </div>
-          <FieldRange
-            v-model="confidenceThreshold"
-            :min="CONFIDENCE_THRESHOLD_DISABLED"
-            :max="0"
-            :step="0.1"
-            :format-value="value => value <= CONFIDENCE_THRESHOLD_DISABLED ? t('settings.pages.modules.hearing.sections.section.confidence-threshold.disabled') : value.toFixed(1)"
-          />
-          <div v-if="confidenceThreshold > CONFIDENCE_THRESHOLD_DISABLED" :class="['mt-2 text-xs text-neutral-400 dark:text-neutral-500']">
-            {{ t('settings.pages.modules.hearing.sections.section.confidence-threshold.verbose-json-note') }}
-          </div>
-          <div v-if="verboseJsonNotSupported" :class="['mt-2 flex items-center gap-1.5 text-xs text-amber-500 dark:text-amber-400']">
-            <div :class="['i-solar:warning-circle-line-duotone shrink-0']" />
-            {{ t('settings.pages.modules.hearing.sections.section.confidence-threshold.verbose-json-unsupported') }}
-          </div>
-        </div>
+      <ModuleSessions
+        module="transcription"
+        :module-title="t('settings.pages.modules.hearing.title')"
+        :description="t('settings.pages.modules.sessions.descriptions.transcription')"
+        :enabled="hearingStore.enabled"
+      />
+      <component
+        :is="activeProviderHearingView"
+        v-if="hearingStore.enabled && activeProviderHearingView"
+      />
+      <div v-if="verboseJsonNotSupported" :class="['flex items-center gap-1.5 text-xs text-amber-700 dark:text-amber-400']">
+        <div :class="['i-solar:warning-circle-line-duotone shrink-0']" />
+        {{ t('settings.pages.modules.hearing.sections.section.confidence-threshold.verbose-json-unsupported') }}
       </div>
     </SettingsCard>
 
-    <div :class="['flex flex-col gap-6 w-full md:w-[60%]']">
-      <!-- Audio Monitoring Section -->
-      <div :class="['w-full rounded-xl']">
-        <h2 :class="['mb-4 w-full', 'text-lg text-neutral-500 md:text-2xl dark:text-neutral-400']">
-          <div :class="['inline-flex items-center gap-4']">
-            <TestDummyMarker />
-            <div>
-              {{ t('settings.pages.modules.hearing.sections.section.playground.title') }}
-            </div>
-          </div>
+    <SettingsCard>
+      <div>
+        <h2 :class="['text-lg font-medium text-neutral-800 dark:text-neutral-100']">
+          {{ t('settings.pages.modules.hearing.sections.section.playground.title') }}
         </h2>
-
-        <p :class="['mb-4', 'text-sm text-neutral-400 dark:text-neutral-500']">
+        <p :class="['text-sm text-neutral-600 dark:text-neutral-400']">
           {{ t('settings.pages.modules.hearing.sections.section.playground.description') }}
         </p>
+      </div>
 
-        <Alert
-          v-if="hearingStore.enabled && (error || transcriptionPipelineError)"
-          tone="danger"
-          :title="t('settings.pages.modules.hearing.sections.section.playground.error-title')"
-          :class="['mb-4']"
-        >
-          <pre :class="['whitespace-pre-wrap break-all']">{{ String(error || transcriptionPipelineError) }}</pre>
-        </Alert>
+      <MicrophonePicker
+        v-model="selectedAudioInput"
+        :label="t('settings.pages.modules.hearing.sections.section.input-device.label')"
+        :description="t('settings.pages.modules.hearing.sections.section.input-device.playground-description')"
+        :options="audioInputOptions"
+        :placeholder="t('settings.pages.modules.hearing.sections.section.input-device.placeholder')"
+        :permission="permission"
+        :request-access="settingsAudioDeviceStore.askPermission"
+      />
 
-        <!-- Browsers list device IDs only after permission, so starting with no selection uses the default device and asks for permission. -->
-        <Button
-          :class="['mb-4', 'w-full']"
-          data-testid="hearing-playground-monitor-toggle"
-          :disabled="!selectedProvider"
-          @click="toggleMonitoring"
-        >
-          {{ isMonitoring
-            ? t('settings.pages.modules.hearing.sections.section.playground.stop')
-            : t('settings.pages.modules.hearing.sections.section.playground.start') }}
-        </Button>
+      <Alert
+        v-if="hearingStore.enabled && (error || transcriptionPipelineError)"
+        tone="danger"
+        :title="t('settings.pages.modules.hearing.sections.section.playground.error-title')"
+      >
+        <span :class="['whitespace-pre-wrap break-words']">{{ error || transcriptionPipelineError }}</span>
+      </Alert>
 
-        <HearingPlaygroundTranscripts
-          :current="currentTranscription"
-          :is-monitoring="isMonitoring"
-          :segments="playgroundSegments"
-        />
+      <!-- Browsers list device IDs only after permission, so starting with no selection uses the default device and asks for permission. -->
+      <Button
+        :class="['self-start']"
+        :icon="isMonitoring ? 'i-solar:stop-circle-bold-duotone' : 'i-solar:microphone-3-bold-duotone'"
+        data-testid="hearing-playground-monitor-toggle"
+        :disabled="!selectedProvider"
+        @click="toggleMonitoring"
+      >
+        {{ isMonitoring
+          ? t('settings.pages.modules.hearing.sections.section.playground.stop')
+          : t('settings.pages.modules.hearing.sections.section.playground.start') }}
+      </Button>
 
+      <HearingPlaygroundTranscripts
+        :current="currentTranscription"
+        :is-monitoring="isMonitoring"
+        :segments="playgroundSegments"
+      />
+
+      <LevelMeter :level="volumeLevel" :label="t('settings.pages.modules.hearing.sections.section.playground.input-level')" />
+
+      <ProviderAdvancedSettings :title="t('settings.pages.modules.hearing.sections.section.playground.detection.title')">
         <div :class="['flex flex-col gap-4']">
-          <div :class="['space-y-4']">
-            <!-- Audio Level Visualization -->
-            <div :class="['space-y-3']">
-              <!-- Volume Meter -->
-              <LevelMeter :level="volumeLevel" :label="t('settings.pages.modules.hearing.sections.section.playground.input-level')" />
+          <!-- VAD Probability Meter (when VAD model is active) -->
+          <ThresholdMeter
+            v-if="useVADModel && loadedVAD"
+            :value="isSpeechProb"
+            :threshold="useVADThreshold"
+            :label="t('settings.pages.modules.hearing.sections.section.playground.speech-probability')"
+            :below-label="t('settings.pages.modules.hearing.sections.section.playground.silence')"
+            :above-label="t('settings.pages.modules.hearing.sections.section.playground.speech')"
+            :threshold-label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
+          />
 
-              <!-- VAD Probability Meter (when VAD model is active) -->
-              <ThresholdMeter
-                v-if="useVADModel && loadedVAD"
-                :value="isSpeechProb"
-                :threshold="useVADThreshold"
-                :label="t('settings.pages.modules.hearing.sections.section.playground.speech-probability')"
-                :below-label="t('settings.pages.modules.hearing.sections.section.playground.silence')"
-                :above-label="t('settings.pages.modules.hearing.sections.section.playground.speech')"
-                :threshold-label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
-              />
+          <!-- Threshold Controls -->
+          <div v-if="useVADModel && loadedVAD" :class="['space-y-3']">
+            <FieldRange
+              v-model="useVADThreshold"
+              :label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
+              :description="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.description')"
+              :min="0.1"
+              :max="0.9"
+              :step="0.05"
+              :format-value="formatVADThreshold"
+            />
 
-              <!-- Threshold Controls -->
-              <div v-if="useVADModel && loadedVAD" :class="['space-y-3']">
-                <FieldRange
-                  v-model="useVADThreshold"
-                  :label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
-                  :description="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.description')"
-                  :min="0.1"
-                  :max="0.9"
-                  :step="0.05"
-                  :format-value="formatVADThreshold"
-                />
+            <FieldRange
+              v-model="useVADMinSilenceDurationMs"
+              :label="t('settings.pages.modules.hearing.sections.section.playground.end-pause.label')"
+              :description="t('settings.pages.modules.hearing.sections.section.playground.end-pause.description')"
+              :min="200"
+              :max="1500"
+              :step="50"
+              :format-value="value => `${value} ms`"
+            />
+          </div>
 
-                <FieldRange
-                  v-model="useVADMinSilenceDurationMs"
-                  :label="t('settings.pages.modules.hearing.sections.section.playground.end-pause.label')"
-                  :description="t('settings.pages.modules.hearing.sections.section.playground.end-pause.description')"
-                  :min="200"
-                  :max="1500"
-                  :step="50"
-                  :format-value="value => `${value} ms`"
-                />
+          <div v-else :class="['space-y-3']">
+            <FieldRange
+              v-model="useVolumeThreshold"
+              :label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
+              :description="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.description')"
+              :min="1"
+              :max="80"
+              :step="1"
+              :format-value="value => `${value}%`"
+            />
+          </div>
+
+          <!-- Speaking Indicator -->
+          <div :class="['flex items-center gap-3']">
+            <div :class="['h-4 w-4 rounded-full transition-all duration-200', speakingIndicatorClass]" />
+            <span :class="['text-sm font-medium']">
+              {{ isSpeech ? t('settings.pages.modules.hearing.sections.section.playground.speaking') : t('settings.pages.modules.hearing.sections.section.playground.silence') }}
+            </span>
+            <span :class="['ml-auto text-xs text-neutral-500']">
+              {{ useVADModel && loadedVAD ? t('settings.pages.modules.hearing.sections.section.playground.detection.model') : t('settings.pages.modules.hearing.sections.section.playground.detection.volume') }}
+            </span>
+          </div>
+
+          <!-- VAD Method Selection -->
+          <div>
+            <FieldCheckbox
+              v-model="useVADModel"
+              :label="t('settings.pages.modules.hearing.sections.section.playground.detection.use-model.label')"
+              :description="t('settings.pages.modules.hearing.sections.section.playground.detection.use-model.description')"
+            />
+
+            <!-- VAD Model Status -->
+            <div v-if="useVADModel" :class="['mt-3 space-y-2']">
+              <div v-if="loadingVAD" :class="['flex items-center gap-2 text-primary-600 dark:text-primary-400']">
+                <div :class="['i-solar:spinner-line-duotone animate-spin text-sm']" />
+                <span :class="['text-sm']">{{ t('settings.pages.modules.hearing.sections.section.playground.detection.loading') }}</span>
               </div>
 
-              <div v-else :class="['space-y-3']">
-                <FieldRange
-                  v-model="useVolumeThreshold"
-                  :label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
-                  :description="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.description')"
-                  :min="1"
-                  :max="80"
-                  :step="1"
-                  :format-value="value => `${value}%`"
-                />
-              </div>
+              <Alert
+                v-else-if="vadModelError"
+                tone="danger"
+                :title="t('settings.pages.modules.hearing.sections.section.playground.vad-error-title')"
+              >
+                <pre :class="['whitespace-pre-wrap break-all']">{{ String(vadModelError) }}</pre>
+              </Alert>
 
-              <!-- Speaking Indicator -->
-              <div :class="['flex items-center gap-3']">
-                <div :class="['h-4 w-4 rounded-full transition-all duration-200', speakingIndicatorClass]" />
-                <span :class="['text-sm font-medium']">
-                  {{ isSpeech ? t('settings.pages.modules.hearing.sections.section.playground.speaking') : t('settings.pages.modules.hearing.sections.section.playground.silence') }}
-                </span>
+              <div v-else-if="loadedVAD" :class="['flex items-center gap-2 text-green-600 dark:text-green-400']">
+                <div :class="['i-solar:check-circle-bold-duotone text-sm']" />
+                <span :class="['text-sm']">{{ t('settings.pages.modules.hearing.sections.section.playground.detection.ready') }}</span>
                 <span :class="['ml-auto text-xs text-neutral-500']">
-                  {{ useVADModel && loadedVAD ? t('settings.pages.modules.hearing.sections.section.playground.detection.model') : t('settings.pages.modules.hearing.sections.section.playground.detection.volume') }}
+                  {{ t('settings.pages.modules.hearing.sections.section.playground.detection.probability', { value: `${(isSpeechProb * 100).toFixed(1)}%` }) }}
                 </span>
               </div>
-
-              <!-- VAD Method Selection -->
-              <div :class="['border-t border-neutral-200 pt-3 dark:border-neutral-700']">
-                <FieldCheckbox
-                  v-model="useVADModel"
-                  :label="t('settings.pages.modules.hearing.sections.section.playground.detection.use-model.label')"
-                  :description="t('settings.pages.modules.hearing.sections.section.playground.detection.use-model.description')"
-                />
-
-                <!-- VAD Model Status -->
-                <div v-if="useVADModel" :class="['mt-3 space-y-2']">
-                  <div v-if="loadingVAD" :class="['flex items-center gap-2 text-primary-600 dark:text-primary-400']">
-                    <div :class="['i-solar:spinner-line-duotone animate-spin text-sm']" />
-                    <span :class="['text-sm']">{{ t('settings.pages.modules.hearing.sections.section.playground.detection.loading') }}</span>
-                  </div>
-
-                  <Alert
-                    v-else-if="vadModelError"
-                    tone="danger"
-                    :title="t('settings.pages.modules.hearing.sections.section.playground.vad-error-title')"
-                  >
-                    <pre :class="['whitespace-pre-wrap break-all']">{{ String(vadModelError) }}</pre>
-                  </Alert>
-
-                  <div v-else-if="loadedVAD" :class="['flex items-center gap-2 text-green-600 dark:text-green-400']">
-                    <div :class="['i-solar:check-circle-bold-duotone text-sm']" />
-                    <span :class="['text-sm']">{{ t('settings.pages.modules.hearing.sections.section.playground.detection.ready') }}</span>
-                    <span :class="['ml-auto text-xs text-neutral-500']">
-                      {{ t('settings.pages.modules.hearing.sections.section.playground.detection.probability', { value: `${(isSpeechProb * 100).toFixed(1)}%` }) }}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- Voice Activity Visualization (when VAD model is active) -->
-              <TimeSeriesChart
-                v-if="useVADModel && loadedVAD"
-                :history="isSpeechHistory"
-                :current-value="isSpeechProb"
-                :threshold="useVADThreshold"
-                :is-active="isSpeech"
-                :title="t('settings.pages.modules.hearing.sections.section.playground.activity.title')"
-                :subtitle="t('settings.pages.modules.hearing.sections.section.playground.activity.subtitle')"
-                :active-label="t('settings.pages.modules.hearing.sections.section.playground.activity.speaking')"
-                :active-legend-label="t('settings.pages.modules.hearing.sections.section.playground.activity.voice-detected')"
-                :inactive-legend-label="t('settings.pages.modules.hearing.sections.section.playground.silence')"
-                :threshold-label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
-                :format-threshold="formatVADThreshold"
-              />
             </div>
           </div>
+
+          <!-- Voice Activity Visualization (when VAD model is active) -->
+          <TimeSeriesChart
+            v-if="useVADModel && loadedVAD"
+            :history="isSpeechHistory"
+            :current-value="isSpeechProb"
+            :threshold="useVADThreshold"
+            :is-active="isSpeech"
+            :title="t('settings.pages.modules.hearing.sections.section.playground.activity.title')"
+            :subtitle="t('settings.pages.modules.hearing.sections.section.playground.activity.subtitle')"
+            :active-label="t('settings.pages.modules.hearing.sections.section.playground.activity.speaking')"
+            :active-legend-label="t('settings.pages.modules.hearing.sections.section.playground.activity.voice-detected')"
+            :inactive-legend-label="t('settings.pages.modules.hearing.sections.section.playground.silence')"
+            :threshold-label="t('settings.pages.modules.hearing.sections.section.playground.detection-threshold.label')"
+            :format-threshold="formatVADThreshold"
+          />
         </div>
-      </div>
-    </div>
+      </ProviderAdvancedSettings>
+    </SettingsCard>
   </div>
 </template>
 

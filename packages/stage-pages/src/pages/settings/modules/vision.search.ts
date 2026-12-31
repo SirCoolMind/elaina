@@ -1,13 +1,11 @@
 import type { SettingsSearchModule } from '@proj-airi/stage-ui/libs/settings-search'
 
-import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
+import { moduleSessionItems } from './module-session-search'
 
-import { moduleModelItems } from './module-model-search'
-
-/** The vision page, with its vision providers and their models. */
+/** The vision page, with its saved sessions. */
 export default {
   routes: [{
     path: '/settings/modules/vision',
-    items: () => moduleModelItems('vision', useProviderStore().moduleVisionProvidersMetadata),
+    items: () => moduleSessionItems('vision'),
   }],
 } satisfies SettingsSearchModule

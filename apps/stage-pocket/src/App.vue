@@ -13,6 +13,7 @@ import { useAiriCardStore } from '@proj-airi/stage-ui/stores/modules/airi-card'
 import { useArtistryStore } from '@proj-airi/stage-ui/stores/modules/artistry'
 import { useConsciousnessStore } from '@proj-airi/stage-ui/stores/modules/consciousness'
 import { useHearingStore } from '@proj-airi/stage-ui/stores/modules/hearing'
+import { useModuleSessionsStore } from '@proj-airi/stage-ui/stores/modules/module-sessions'
 import { useSpeechStore } from '@proj-airi/stage-ui/stores/modules/speech'
 import { useVisionStore } from '@proj-airi/stage-ui/stores/modules/vision'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
@@ -62,6 +63,8 @@ useHearingStore()
 useSpeechStore()
 useSettingsStageModel()
 useVisionStore()
+// The leader window runs the actions of the saved sessions, so it needs the store without an open settings page.
+useModuleSessionsStore()
 
 // Defined in `styles/main.css`, so they follow the theme hue (including `dynamic-hue`) and dark mode.
 const primaryColor = 'var(--stage-transition-primary)'

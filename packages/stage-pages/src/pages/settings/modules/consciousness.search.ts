@@ -1,13 +1,11 @@
 import type { SettingsSearchModule } from '@proj-airi/stage-ui/libs/settings-search'
 
-import { useProviderStore } from '@proj-airi/stage-ui/stores/providers/provider'
+import { moduleSessionItems } from './module-session-search'
 
-import { moduleModelItems } from './module-model-search'
-
-/** The consciousness page, with its chat providers and their models. */
+/** The consciousness page, with its saved sessions. */
 export default {
   routes: [{
     path: '/settings/modules/consciousness',
-    items: () => moduleModelItems('consciousness', useProviderStore().moduleChatProvidersMetadata),
+    items: () => moduleSessionItems('consciousness'),
   }],
 } satisfies SettingsSearchModule

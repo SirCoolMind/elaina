@@ -76,7 +76,7 @@ export const providerPocketTts = defineProvider<z.input<typeof configSchema>, ty
   description: 'Fast English voices that run on the processor of this computer.',
   descriptionLocalize: ({ t }) => t('settings.pages.providers.provider.pocket-tts.description'),
   tasks: ['text-to-speech'],
-  icon: 'i-lobe-icons:speaker',
+  icon: 'i-solar:user-speak-rounded-bold-duotone',
   requiresCredentials: false,
   isAvailableBy: isHost,
   createProviderConfig: () => configSchema,
