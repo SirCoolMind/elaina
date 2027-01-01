@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ModelSettingsRuntimeSnapshot } from './runtime'
 
-import { useModelStore } from '@proj-airi/stage-ui-three'
+import { AUTO_MAX_FPS, useModelStore } from '@proj-airi/stage-ui-three'
 import { Button, Callout, GhostButton, SelectTab } from '@proj-airi/ui'
 import { storeToRefs } from 'pinia'
 import { computed } from 'vue'
@@ -55,6 +55,7 @@ const {
 const controlsLocked = computed(() => props.runtimeSnapshot.controlsLocked)
 // Bare numbers and an i18n'd unlimited label, matching the Live2D and Spine frame-rate controls.
 const fpsOptions = computed(() => [
+  { value: AUTO_MAX_FPS, label: t('settings.vrm.fps.options.auto') },
   { value: 0, label: t('settings.vrm.fps.options.unlimited') },
   { value: 60, label: '60' },
   { value: 30, label: '30' },

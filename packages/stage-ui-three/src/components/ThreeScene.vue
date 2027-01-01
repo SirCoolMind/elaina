@@ -21,7 +21,7 @@ import { coverRect, presenceBubbleIdle } from '@proj-airi/stage-shared'
 import { Screen } from '@proj-airi/ui'
 import { TresCanvas } from '@tresjs/core'
 import { EffectComposerPmndrs, HueSaturationPmndrs } from '@tresjs/post-processing'
-import { defaultWindow, useElementBounding, useEventListener, useResizeObserver } from '@vueuse/core'
+import { defaultWindow, useElementBounding, useEventListener, useResizeObserver, useTimeout } from '@vueuse/core'
 import { formatHex } from 'culori'
 import { storeToRefs } from 'pinia'
 import { BlendFunction } from 'postprocessing'
@@ -56,6 +56,7 @@ import {
   stageThreeTraceThreeSceneSubtreeEvent,
   stageThreeTraceThreeSceneTransactionEvent,
 } from '../trace'
+import { frameLimit } from '../utils/frame-limit'
 import { resolveZoomLift } from '../utils/zoom-framing'
 import { OrbitControls } from './Controls'
 import { SkyBox } from './Environment'
@@ -533,6 +534,10 @@ function isTransparentAt(clientX: number, clientY: number, radius: number, thres
 */
 // === OrbitControls ===
 // Get camera update => update camera info in pinia
+const isCharacterLively = ref(false)
+const { ready: isCameraStill, start: noteCameraMove } = useTimeout(500, { controls: true, immediate: false })
+const fpsLimit = computed(() => frameLimit(maxFps.value, isCharacterLively.value || !isCameraStill.value))
+
 function onOrbitControlsCameraChanged(value: {
   newCameraPosition: Vec3
   newCameraDistance: number
@@ -540,6 +545,8 @@ function onOrbitControlsCameraChanged(value: {
   const posChanged = Math.abs(cameraPosition.value.x - value.newCameraPosition.x) > 1e-6
     || Math.abs(cameraPosition.value.y - value.newCameraPosition.y) > 1e-6
     || Math.abs(cameraPosition.value.z - value.newCameraPosition.z) > 1e-6
+  if (posChanged)
+    noteCameraMove()
   if (posChanged) {
     cameraPosition.value = value.newCameraPosition
   }
@@ -845,10 +852,6 @@ onUnmounted(() => {
   backgroundTexture.value = undefined
 })
 
-// The loop skips a frame that comes before `1000 / limit` ms. Frames of a 60 Hz display are not exactly 16.7 ms apart,
-// so an exact limit of 60 skips every second one there. The margin prevents this.
-const fpsLimit = computed(() => maxFps.value > 0 ? maxFps.value * 1.1 : Infinity)
-
 /** The place of the camera in the scene. The stored position does not contain the lift of the zoom. */
 const liftedCameraPosition = computed(() => ({
   ...cameraPosition.value,
@@ -1147,6 +1150,7 @@ defineExpose({
         :camera-position="liftedCameraPosition"
         :camera="camera"
         :screen-bounding-box="getScreenBBox"
+        @lively="isCharacterLively = $event"
         @loading-progress="(val: number) => emit('loadModelProgress', val)"
         @load-start="onVRMModelLoadStart"
         @scene-bootstrap="onVRMSceneBootstrap"

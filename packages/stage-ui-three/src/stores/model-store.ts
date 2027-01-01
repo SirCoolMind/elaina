@@ -11,6 +11,7 @@ import { computed, ref, watch } from 'vue'
 import defaultSkyBoxSrc from '../components/Environment/assets/sky_linekotsi_23_HDRI.hdr?url'
 
 import { VRM_HAIR_SETTING } from '../composables/vrm/hair'
+import { AUTO_MAX_FPS } from '../utils/frame-limit'
 import { resolveCharacterView } from '../utils/zoom-framing'
 import { DEFAULT_CAMERA_POSITION, useThreeCamera } from './camera'
 import { supportedControl, useThreeViewControl } from './view-control'
@@ -100,7 +101,7 @@ const { cameraDistance, cameraFOV, cameraPosition } = useThreeCamera()
 const modelRotationY = useModelScopedSetting('three', 'stage-ui-three.modelRotationY', 0)
 const trackingMode = useModelScopedSetting<TrackingMode>('three', 'stage-ui-three.trackingMode', 'none')
 /** A display with a high refresh rate otherwise draws the character more than 100 times each second, and the app gets slow. */
-const DEFAULT_MAX_FPS = 60
+const DEFAULT_MAX_FPS = AUTO_MAX_FPS
 const maxFps = useDeviceSetting('three.max-fps', DEFAULT_MAX_FPS)
 
 export const useModelStore = defineStore('modelStore', () => {

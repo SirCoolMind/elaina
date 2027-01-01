@@ -39,6 +39,9 @@ interface ArmChannel {
 
 /** Seconds for an arm to move from one pose to the next. */
 const ARM_BLEND_SECONDS = 0.42
+/** The speed in radians each second where a turn to the cursor needs a higher frame rate. */
+const LIVELY_SPEED = 0.25
+const LIVELY_KEYS = ['spineX', 'spineY', 'spineZ', 'headX', 'headY', 'headZ'] as const
 /** A longer frame is a stall. She continues instead of jumping. */
 const MAX_FRAME_SECONDS = 0.1
 const SPRING_STEP_SECONDS = 1 / 120
@@ -92,6 +95,7 @@ export class VrmBodyMotion {
   private readonly offsets = Object.fromEntries(OFFSET_KEYS.map(key => [key, 0])) as unknown as BodyOffsets
   private readonly velocities = Object.fromEntries(OFFSET_KEYS.map(key => [key, 0])) as unknown as BodyOffsets
   private energy = 0
+  private isWatching = false
   /** The direction of the watched thing. It follows a fast cursor softly, so a pointing arm does not shake. */
   private readonly aim: BodyAim = { turn: 0, nod: 0 }
   private readonly mirror = new MirrorFollow()
@@ -149,6 +153,12 @@ export class VrmBodyMotion {
     return this.oneShot?.name
   }
 
+  /** Whether she moves so much that a higher frame rate shows. The small tilts and sways of a rest do not count. */
+  get isLively() {
+    return Boolean(this.oneShot) || this.mode === 'talk' || this.mirror.weight > 0
+      || (this.isWatching && LIVELY_KEYS.some(key => Math.abs(this.velocities[key]) > LIVELY_SPEED))
+  }
+
   /** The state of the pose, for diagnostics: a motion name, or the kind and number of a quiet pose. */
   get poseKey() {
     return this.motion.key
@@ -202,6 +212,7 @@ export class VrmBodyMotion {
     this.mirror.update(delta, state.mirror)
     const started = this.selectMotion(state)
 
+    this.isWatching = Boolean(state.watch?.weight)
     if (state.watch) {
       const follow = 1 - Math.exp(-delta * AIM_FOLLOW_PER_SECOND)
       this.aim.turn += (state.watch.aim.turn - this.aim.turn) * follow

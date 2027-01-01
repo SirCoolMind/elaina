@@ -3555,8 +3555,9 @@ vrm:
     reset: Reset the hair
   fps:
     title: Frame rate limit
-    description: Limit VRM rendering in the stage and model preview. Lower limits reduce GPU use without changing animation speed.
+    description: Limit VRM rendering in the stage and model preview. Auto draws more frames while the character moves a lot, and fewer while the character is calm. Lower limits reduce GPU use without changing animation speed.
     options:
+      auto: Auto
       unlimited: Unlimited
   change-model:
     from-file: Load from File

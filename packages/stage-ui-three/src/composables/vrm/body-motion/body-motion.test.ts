@@ -247,6 +247,32 @@ describe('vrmBodyMotion states', () => {
     expect(fastest).toBeLessThan(0.08)
   })
 
+  it('is lively while she talks, gestures, or turns to the cursor, and calm while she rests', () => {
+    vi.spyOn(Math, 'random').mockReturnValue(0.99)
+    const motion = new VrmBodyMotion(createVrm('1').vrm)
+    const quiet = { talking: false, thinking: false }
+    for (let second = 0; second < 12; second++) {
+      run(motion, 1, quiet)
+      expect(motion.isLively).toBe(false)
+    }
+
+    run(motion, 0.1, { ...quiet, talking: true })
+    expect(motion.isLively).toBe(true)
+    run(motion, 1, quiet)
+    expect(motion.isLively).toBe(false)
+
+    motion.play('greet')
+    run(motion, 0.5, quiet)
+    expect(motion.isLively).toBe(true)
+    run(motion, 5, quiet)
+
+    const watch = { aim: { turn: 1, nod: 0 }, weight: 1 }
+    run(motion, 0.3, { ...quiet, watch })
+    expect(motion.isLively).toBe(true)
+    run(motion, 4, { ...quiet, watch })
+    expect(motion.isLively).toBe(false)
+  })
+
   it('stays finite after a long stall', () => {
     const { bones, vrm } = createVrm('1')
     const motion = new VrmBodyMotion(vrm)

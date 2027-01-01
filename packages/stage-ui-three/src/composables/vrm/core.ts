@@ -8,6 +8,7 @@ import { Group, Quaternion, Vector3 } from 'three'
 import { measureModelBounds } from '../../utils/model-bounds'
 import { addFallbackSprings } from './fallback-springs'
 import { useVRMLoader } from './loader'
+import { orderModelTriangles } from './triangle-order'
 
 interface GLTFUserdata extends Record<string, any> {
   vrmCore?: VRMCore
@@ -37,6 +38,7 @@ export async function loadVrm(model: string, options?: {
   // calling these functions greatly improves the performance
   VRMUtils.removeUnnecessaryVertices(_vrm.scene)
   VRMUtils.combineSkeletons(_vrm.scene)
+  orderModelTriangles(_vrm.scene)
 
   addFallbackSprings(_vrm)
 

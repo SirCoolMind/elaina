@@ -81,6 +81,7 @@ import { aimToward, cursorPointInScene, CursorWatch, findVrmBodyMotion, reachInV
 import { loadVrm } from '../../composables/vrm/core'
 import { useVRMEmote } from '../../composables/vrm/expression'
 import { applyVrmHair, vrmHairShapes } from '../../composables/vrm/hair'
+import { skipInvisibleMaterials } from '../../composables/vrm/hidden-materials'
 import { createVrmInteractionColliders } from '../../composables/vrm/interaction'
 import { resolveInternalVrmHooks } from '../../composables/vrm/internal-hooks'
 import { useVRMLipSync } from '../../composables/vrm/lip-sync'
@@ -169,6 +170,8 @@ const emit = defineEmits<{
 
   (e: 'error', value: unknown): void
   (e: 'loaded', value: string): void
+  /** She starts or stops to move so much that a higher frame rate shows. */
+  (e: 'lively', value: boolean): void
 }>()
 
 const {
@@ -555,6 +558,20 @@ function showMirroredFace(activeVrm: VRM, motion: VrmBodyMotion, isSpeaking: boo
     expressions.setValue('aa', mouthOpen * weight)
 }
 
+/** A short pause between two movements does not change the frame rate. */
+const LIVELY_HOLD_SECONDS = 1
+let isLively = false
+let calmSeconds = 0
+
+function updateLively(motion: VrmBodyMotion | undefined, delta: number) {
+  calmSeconds = motion?.isLively ? 0 : calmSeconds + delta
+  const next = calmSeconds < LIVELY_HOLD_SECONDS
+  if (next === isLively)
+    return
+  isLively = next
+  emit('lively', next)
+}
+
 function bindManagedVrmInstanceRenderLoop() {
   disposeBeforeRenderLoop?.()
 
@@ -581,6 +598,7 @@ function bindManagedVrmInstanceRenderLoop() {
       if (started && !vrmEmote.value?.isEmoteActive.value)
         showMotionFace(started)
     })
+    updateLively(bodyMotion.value, delta)
     const activeVrm = vrm.value
     const activeVrmGroup = vrmGroup.value
     updateManagedVrmMaterials(activeVrm, delta)
@@ -649,6 +667,8 @@ function bindManagedVrmInstanceRenderLoop() {
     })
     const expressionMs = measureFrameStep(tracingEnabled, () => {
       activeVrm?.expressionManager?.update()
+      if (activeVrm)
+        skipInvisibleMaterials(activeVrm)
     })
     const nodeConstraintMs = measureFrameStep(tracingEnabled, () => {
       activeVrm?.nodeConstraintManager?.update()

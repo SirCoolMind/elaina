@@ -82,7 +82,9 @@ The camera orbits the model origin, which is at the chest. When the user zooms i
 
 ## Performance
 
-- The scene draws 60 frames each second at most. The user can change this limit in the model settings.
+- The frame limit is automatic. The scene draws at most 60 frames each second while the character is calm. It draws at most 90 while she talks, gestures, mirrors, or watches the cursor, and while the camera moves. The user can choose a fixed limit in the model settings.
+- `orderModelTriangles` changes the order of the triangles after the load, so the graphics card calculates most points only once. The shape stays the same.
+- `skipInvisibleMaterials` skips materials whose color is fully transparent. A model hides its other hairstyles this way.
 - `CanvasAlphaMask` answers if the cursor is over the character. It copies the alpha of the drawn frame and does not wait for the graphics card. Do not draw the scene again for a cursor test, because this stops the page for some milliseconds.
 - The effect composer does the antialiasing. Keep the antialiasing of the canvas off, because the mask cannot copy such a canvas.
 
