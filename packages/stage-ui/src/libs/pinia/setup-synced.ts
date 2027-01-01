@@ -4,7 +4,6 @@ import type { Plugin } from 'vue'
 
 import { createSyncedPiniaPlugin } from 'pinia-plugin-synced'
 
-import { deserializeFollowerSnapshot } from './replicated-chat-history'
 import { injectKeyPiniaSynced } from './synced-context'
 
 export { injectKeyPiniaSynced, syncedRoles, usePiniaSynced } from './synced-context'
@@ -33,7 +32,6 @@ export function setupSynced(options: Pick<SyncedOptions, 'leadership'> & { profi
     // default. Keep the timeout aligned with the previous Electron coordinator.
     callTimeout: 5 * 60 * 1000,
     ...syncedOptions,
-    ...(syncedOptions.leadership === 'follower-only' ? { deserialize: deserializeFollowerSnapshot } : {}),
     onError(error) {
       console.error('[stage-synced-pinia] Synchronization failed:', error)
     },
