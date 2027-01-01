@@ -32,6 +32,9 @@ const {
   modelSize,
   hairShapes,
   maxFps,
+  renderScale,
+  multisampling,
+  qualityPreset,
   modelOffset,
   cameraFOV,
   modelRotationY,
@@ -59,6 +62,24 @@ const fpsOptions = computed(() => [
   { value: 0, label: t('settings.vrm.fps.options.unlimited') },
   { value: 60, label: '60' },
   { value: 30, label: '30' },
+])
+type QualityPresetOption = 'low' | 'balanced' | 'high'
+const qualityPresetOptions = computed<{ value: QualityPresetOption, label: string }[]>(() => [
+  { value: 'low', label: t('settings.vrm.render-quality.presets.low') },
+  { value: 'balanced', label: t('settings.vrm.render-quality.presets.balanced') },
+  { value: 'high', label: t('settings.vrm.render-quality.presets.high') },
+])
+const selectedQualityPreset = computed<QualityPresetOption | 'custom'>({
+  get: () => qualityPreset.value,
+  set: (preset) => {
+    if (preset !== 'custom')
+      modelStore.applyQualityPreset(preset)
+  },
+})
+const multisamplingOptions = computed(() => [
+  { value: 0, label: t('settings.vrm.render-quality.multisampling.options.off') },
+  { value: 2, label: t('settings.vrm.render-quality.multisampling.options.2x') },
+  { value: 4, label: t('settings.vrm.render-quality.multisampling.options.4x') },
 ])
 const canExtractColors = computed(() => props.runtimeSnapshot.canCapturePreview)
 const trackingOptions = computed<{
@@ -102,6 +123,33 @@ const envOptions = computed(() => [
       {{ t('settings.vrm.fps.description') }}
     </p>
     <SelectTab v-model="maxFps" :options="fpsOptions" size="sm" :class="['shrink-0']" />
+  </Container>
+  <Container :title="t('settings.vrm.render-quality.title')" icon="i-solar:settings-bold-duotone">
+    <p :class="['text-xs', 'text-neutral-500 dark:text-neutral-400']">
+      {{ t('settings.vrm.render-quality.description') }}
+    </p>
+    <div :class="['flex', 'items-center', 'gap-2']">
+      <SelectTab v-model="selectedQualityPreset" :options="qualityPresetOptions" size="sm" :class="['flex-1']" />
+      <span
+        v-if="qualityPreset === 'custom'"
+        :class="['shrink-0', 'text-xs', 'text-neutral-500 dark:text-neutral-400']"
+      >
+        {{ t('settings.vrm.render-quality.presets.custom') }}
+      </span>
+    </div>
+    <div :class="['grid grid-cols-5 gap-1', 'p-2']">
+      <PropertyNumber
+        v-model="renderScale"
+        :config="{ min: 0.5, max: 2, step: 0.1, label: t('settings.vrm.render-quality.render-scale'), formatValue: val => val?.toFixed(1) }"
+        :label="t('settings.vrm.render-quality.render-scale')"
+      />
+    </div>
+    <div :class="['px-2', 'pt-2', 'text-xs', 'text-neutral-500 dark:text-neutral-400']">
+      {{ t('settings.vrm.render-quality.multisampling.title') }}
+    </div>
+    <div :class="['p-2']">
+      <SelectTab v-model="multisampling" :options="multisamplingOptions" size="sm" />
+    </div>
   </Container>
   <Container
     :title="t('settings.pages.models.sections.section.scene')"

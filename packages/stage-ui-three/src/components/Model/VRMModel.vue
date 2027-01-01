@@ -82,6 +82,7 @@ import { loadVrm } from '../../composables/vrm/core'
 import { useVRMEmote } from '../../composables/vrm/expression'
 import { applyVrmHair, vrmHairShapes } from '../../composables/vrm/hair'
 import { skipInvisibleMaterials } from '../../composables/vrm/hidden-materials'
+import { getHiddenSpringController } from '../../composables/vrm/hidden-springs'
 import { createVrmInteractionColliders } from '../../composables/vrm/interaction'
 import { resolveInternalVrmHooks } from '../../composables/vrm/internal-hooks'
 import { useVRMLipSync } from '../../composables/vrm/lip-sync'
@@ -240,6 +241,7 @@ const vrmEmote = shallowRef<ReturnType<typeof useVRMEmote>>()
 const bodyMotion = shallowRef<VrmBodyMotion>()
 const silentMouth = new SilentMouth()
 const cursorWatch = new CursorWatch()
+let didUpdateLookAt = false
 /** Scratch for {@link watchCursor}, so a rendered frame allocates little. */
 const watchScratch = { cursor: new Vector2(), head: new Vector3(), point: new Vector3(), usual: new Vector3() }
 const vrmLipSync = useVRMLipSync(audioContext, connectSpeech, toRef(props, 'speechActive'))
@@ -385,6 +387,7 @@ function destroyManagedVrmInstance(instance?: ManagedVrmInstance) {
 
   instance.emote.dispose()
   instance.mixer.stopAllAction()
+  instance.mixer.uncacheRoot(instance.vrm.scene)
   instance.interactionColliders.dispose()
   disposeDetachedVrm(instance.vrm, instance.group)
 }
@@ -409,13 +412,21 @@ function shouldStashVrmResources(reason: VrmLifecycleReason) {
   return reason === 'component-unmount'
 }
 
+/** Bounds a spring step after a stall or hidden tab so hair and clothes do not explode. */
+const MAX_SPRING_DELTA_SECONDS = 0.1
+
 function updateManagedVrmMaterials(activeVrm: VRM | undefined, delta: number) {
   // NOTICE: three-vrm drives MToon per-frame uniforms, including alphaTest used by MASK cutout,
   // through material.update(delta). Our render loop updates VRM subsystems manually instead of
   // calling vrm.update(delta), so material updates must be forwarded here as well.
-  activeVrm?.materials?.forEach((material) => {
-    (material as UpdatableMaterial).update?.(delta)
-  })
+  const materials = activeVrm?.materials
+  if (!materials)
+    return
+
+  for (const material of materials) {
+    if (material.visible)
+      (material as UpdatableMaterial).update?.(delta)
+  }
 }
 
 function runVrmLoadHooks(context: VrmLoadHookContext) {
@@ -513,8 +524,10 @@ function watchCursor(activeVrm: VRM, motion: VrmBodyMotion, delta: number) {
   const weight = cursorWatch.weight
   const headBone = activeVrm.humanoid?.getNormalizedBoneNode('head')
   if (weight <= 0 || !props.cursorPosition || !headBone) {
-    if (wasWatching)
+    if (wasWatching) {
       idleEyeSaccades.instantUpdate(activeVrm, focusPos.value)
+      didUpdateLookAt = true
+    }
     return undefined
   }
 
@@ -531,6 +544,7 @@ function watchCursor(activeVrm: VRM, motion: VrmBodyMotion, delta: number) {
   usual.copy(focusPos.value).sub(head).normalize()
   point.sub(head).normalize().lerp(usual, 1 - weight).add(head)
   idleEyeSaccades.instantUpdate(activeVrm, point)
+  didUpdateLookAt = true
 
   if (reaction)
     playBodyMotion(reaction === 'point' ? (aim.turn > 0 ? 'pointLeft' : 'pointRight') : reaction)
@@ -582,6 +596,7 @@ function bindManagedVrmInstanceRenderLoop() {
     // 2. https://github.com/pixiv/three-vrm/blob/2c4aac612467216e0c8e7dc4500c2fa309208cc7/packages/three-vrm/src/VRM.ts#L49-L67
     const traceStart = isStageThreeRuntimeTraceEnabled() ? performance.now() : 0
     const tracingEnabled = traceStart > 0
+    didUpdateLookAt = false
 
     const animationMixerMs = measureFrameStep(tracingEnabled, () => {
       const mirror = props.mirrorPose?.()
@@ -620,7 +635,8 @@ function bindManagedVrmInstanceRenderLoop() {
       activeVrm?.humanoid.update()
     })
     const lookAtMs = measureFrameStep(tracingEnabled, () => {
-      activeVrm?.lookAt?.update?.(delta)
+      if (!didUpdateLookAt)
+        activeVrm?.lookAt?.update?.(delta)
       if (activeVrm?.lookAt && bodyMotion.value) {
         const { yaw, pitch } = bodyMotion.value.eyeOffset
         activeVrm.lookAt.applier.applyYawPitch(activeVrm.lookAt.yaw + yaw, activeVrm.lookAt.pitch + pitch)
@@ -667,14 +683,15 @@ function bindManagedVrmInstanceRenderLoop() {
     })
     const expressionMs = measureFrameStep(tracingEnabled, () => {
       activeVrm?.expressionManager?.update()
-      if (activeVrm)
-        skipInvisibleMaterials(activeVrm)
+      if (activeVrm && skipInvisibleMaterials(activeVrm) && getHiddenSpringController(activeVrm).sync())
+        applyVrmHair(activeVrm, props.hair)
     })
     const nodeConstraintMs = measureFrameStep(tracingEnabled, () => {
       activeVrm?.nodeConstraintManager?.update()
     })
     const springBoneMs = measureFrameStep(tracingEnabled, () => {
-      activeVrm?.springBoneManager?.update(delta)
+      if (delta > 0)
+        activeVrm?.springBoneManager?.update(Math.min(delta, MAX_SPRING_DELTA_SECONDS))
     })
 
     if (traceStart > 0) {
@@ -698,6 +715,51 @@ function bindManagedVrmInstanceRenderLoop() {
   }).off
 }
 
+function applyNprShaderSetting(activeVrm: VRM, mode = normalizeEnvMode(envSelect.value)) {
+  // force the program to flush
+  nprProgramVersion.value += 1
+
+  // TODO: after bumping up to three 0.180.0 with @types/three 0.180.0,
+  //   Argument of type 'Group<Object3DEventMap>' is not assignable to parameter of type 'Object3D<Object3DEventMap>'.
+  //     Type 'Group<Object3DEventMap>' is missing the following properties from type 'Object3D<Object3DEventMap>': setPointerCapture, releasePointerCapture, hasPointerCapture
+  //
+  // Currently, AFAIK, https://github.com/pmndrs/xr/blob/456aa380206e93888cd3a5741a1534e672ae3106/packages/pointer-events/src/pointer.ts#L69-L100 declares
+  // declare module 'three' {
+  //   interface Object3D {
+  //     setPointerCapture(pointerId: number): void
+  //     releasePointerCapture(pointerId: number): void
+  //     hasPointerCapture(pointerId: number): boolean
+  //
+  //     intersectChildren?: boolean
+  //     interactableDescendants?: Array<Object3D>
+  //     /**
+  //      * @deprecated
+  //      */
+  //     ancestorsHaveListeners?: boolean
+  //     ancestorsHavePointerListeners?: boolean
+  //     ancestorsHaveWheelListeners?: boolean
+  //   }
+  // }
+  //
+  // And in @tresjs/core v5, it uses the @pmndrs/pointer-events internally.
+  // Somehow the Object3D from @types/three and the one augmented by @pmndrs/pointer-events are not compatible.
+  // This needs to be fixed later.
+  updateNprShaderSetting(activeVrm.scene as unknown as Object3D, {
+    mode,
+    intensity: skyBoxIntensity.value,
+    sh: nprIrrSH.value ?? null,
+  })
+  activeVrm.scene.traverse((child) => {
+    if (!(child instanceof Mesh) || !child.material)
+      return
+    const materials = Array.isArray(child.material) ? child.material : [child.material]
+    for (const mat of materials) {
+      if (mat instanceof MeshStandardMaterial || mat instanceof MeshPhysicalMaterial)
+        mat.envMapIntensity = skyBoxIntensity.value
+    }
+  })
+}
+
 function commitManagedVrmInstance(
   instance: ManagedVrmInstance,
   reason: 'initial-load' | 'model-reload' | 'model-switch',
@@ -707,9 +769,16 @@ function commitManagedVrmInstance(
   if (reason !== 'initial-load')
     componentCleanUp(reason, { invalidate: false })
 
-  updateIblProbe()
+  const mode = normalizeEnvMode(envSelect.value)
+  updateIblProbe(mode)
   scene.value?.add(instance.group)
   applyManagedVrmInstance(instance)
+  const springController = getHiddenSpringController(instance.vrm)
+  instance.vrm.expressionManager?.update()
+  skipInvisibleMaterials(instance.vrm)
+  springController.sync()
+  applyNprShaderSetting(instance.vrm, mode)
+  idleEyeSaccades.instantUpdate(instance.vrm, focusPos.value)
   bindManagedVrmInstanceRenderLoop()
   emit('loaded', modelSrc.value!)
   modelLoaded.value = true
@@ -745,6 +814,11 @@ function componentCleanUp(
 
   disposeBeforeRenderLoop?.()
   disposeBeforeRenderLoop = undefined
+  if (isLively) {
+    isLively = false
+    emit('lively', false)
+  }
+  calmSeconds = 0
 
   if (activeInstance)
     detachVrmGroup(activeInstance.group)
@@ -918,10 +992,11 @@ async function loadModel() {
 
     const _vrmInfo = await loadVrm(modelSrc.value, {
       lookAt: true,
-      onProgress: progress => emit(
-        'loadingProgress',
-        Number((100 * progress.loaded / progress.total).toFixed(2)),
-      ),
+      renderer: getRendererInstance(),
+      onProgress: (progress) => {
+        if (progress.total > 0)
+          emit('loadingProgress', Number((100 * progress.loaded / progress.total).toFixed(2)))
+      },
     })
     if (!_vrmInfo || !_vrmInfo._vrm || !_vrmInfo._vrmGroup) {
       if (isLoadRequestCurrent(requestId)) {
@@ -1002,14 +1077,40 @@ async function loadModel() {
       injectDiffuseIBL(mat)
     }
 
+    const targetAnisotropy = Math.min(4, getRendererInstance()?.capabilities.getMaxAnisotropy() ?? 1)
+    const anisotropyTextureKeys = [
+      'map',
+      'normalMap',
+      'emissiveMap',
+      'shadeMultiplyTexture',
+      'shadingShiftTexture',
+      'matcapTexture',
+      'rimMultiplyTexture',
+      'outlineWidthMultiplyTexture',
+    ] as const
+
+    function applyTextureAnisotropy(mat: Material) {
+      if (targetAnisotropy <= 1)
+        return
+      const record = mat as unknown as Record<string, unknown>
+      for (const key of anisotropyTextureKeys) {
+        const candidate = record[key]
+        if (candidate && typeof candidate === 'object' && 'anisotropy' in candidate) {
+          const tex = candidate as Texture
+          if (tex.anisotropy < targetAnisotropy)
+            tex.anisotropy = targetAnisotropy
+        }
+      }
+    }
+
     // Material traverse setting
     _vrm.scene.traverse((child) => {
       if (child instanceof Mesh && child.material) {
         const material = Array.isArray(child.material) ? child.material : [child.material]
         material.forEach((mat, materialIndex) => {
+          applyTextureAnisotropy(mat)
           if (mat instanceof MeshStandardMaterial || mat instanceof MeshPhysicalMaterial) {
-            // Should read envMap intensity from outside props
-            mat.envMapIntensity = 1.0
+            mat.envMapIntensity = skyBoxIntensity.value
             mat.needsUpdate = true
           }
           else if (mat?.isMToonMaterial) {
@@ -1093,18 +1194,13 @@ async function loadModel() {
 }
 
 onMounted(async () => {
-  // watch if the model needs to be reloaded
-  // Registered BEFORE the initial load to avoid missing src changes
-  // that arrive while the first loadModel() is still in-flight.
+  // Register all watchers synchronously before the first await so Vue binds
+  // them to the component scope and disposes them on unmount.
   watch(modelSrc, (newSrc, oldSrc) => {
     if (newSrc !== oldSrc) {
       loadModel()
     }
   })
-
-  // wait until scene is not undefined
-  await until(() => scene.value).toBeTruthy()
-  await loadModel()
 
   /*
     * Downward info flow
@@ -1130,48 +1226,21 @@ onMounted(async () => {
       applyModelTransform(vrmGroup.value)
   }, { immediate: true })
   // update NPR sky box
-  watch([envSelect, skyBoxIntensity, nprIrrSH], async () => {
+  watch([envSelect, skyBoxIntensity, nprIrrSH], () => {
     if (!vrm.value)
       return
-    // force the program to flush
-    nprProgramVersion.value += 1
     const mode = normalizeEnvMode(envSelect.value)
-
-    // TODO: after bumping up to three 0.180.0 with @types/three 0.180.0,
-    //   Argument of type 'Group<Object3DEventMap>' is not assignable to parameter of type 'Object3D<Object3DEventMap>'.
-    //     Type 'Group<Object3DEventMap>' is missing the following properties from type 'Object3D<Object3DEventMap>': setPointerCapture, releasePointerCapture, hasPointerCapture
-    //
-    // Currently, AFAIK, https://github.com/pmndrs/xr/blob/456aa380206e93888cd3a5741a1534e672ae3106/packages/pointer-events/src/pointer.ts#L69-L100 declares
-    // declare module 'three' {
-    //   interface Object3D {
-    //     setPointerCapture(pointerId: number): void
-    //     releasePointerCapture(pointerId: number): void
-    //     hasPointerCapture(pointerId: number): boolean
-
-    //     intersectChildren?: boolean
-    //     interactableDescendants?: Array<Object3D>
-    //     /**
-    //      * @deprecated
-    //      */
-    //     ancestorsHaveListeners?: boolean
-    //     ancestorsHavePointerListeners?: boolean
-    //     ancestorsHaveWheelListeners?: boolean
-    //   }
-    // }
-    //
-    // And in @tresjs/core v5, it uses the @pmndrs/pointer-events internally.
-    // Somehow the Object3D from @types/three and the one augmented by @pmndrs/pointer-events are not compatible.
-    // This needs to be fixed later.
-    updateNprShaderSetting(vrm.value?.scene as unknown as Object3D, {
-      mode,
-      intensity: skyBoxIntensity.value,
-      sh: nprIrrSH.value ?? null,
-    })
+    applyNprShaderSetting(vrm.value, mode)
     updateIblProbe(mode)
   }, { immediate: true })
   watch(focusPos, (newPos) => {
-    idleEyeSaccades.instantUpdate(vrm.value, newPos)
+    if (vrm.value)
+      idleEyeSaccades.instantUpdate(vrm.value, newPos)
   }, { immediate: true })
+
+  // wait until scene is not undefined
+  await until(() => scene.value).toBeTruthy()
+  await loadModel()
 })
 
 onUnmounted(() => {

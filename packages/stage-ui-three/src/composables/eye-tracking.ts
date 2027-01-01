@@ -17,6 +17,11 @@ export interface VRMEyeFocusSource {
   y: number
 }
 
+// Scratch math objects reused during raycast computation. Computed outputs are
+// still returned as fresh Vector3 instances so Vue watchers detect changes.
+const screenPoint = new Vector2()
+const rayDirection = new Vector3()
+
 /**
  * Maps cursor and camera tracking modes into a VRM world-space eye focus target.
  *
@@ -51,14 +56,11 @@ export function useVRMEyeFocusFor(options: {
       return ctx.defaultLookAt
     const screen = toValue(options.screenBoundingBox)
     if (trackingMode === 'mouse') {
-      const castedPos = castScreenToCam(
-        ctx,
-        new Vector2(
-          ((trackingSource.x - screen.left) / screen.width) * 2 - 1,
-          -((trackingSource.y - screen.top) / screen.height) * 2 + 1,
-        ),
+      screenPoint.set(
+        ((trackingSource.x - screen.left) / screen.width) * 2 - 1,
+        -((trackingSource.y - screen.top) / screen.height) * 2 + 1,
       )
-      return castedPos
+      return castScreenToCam(ctx, screenPoint)
     }
     return ctx.defaultLookAt
   })
@@ -69,8 +71,6 @@ export function useVRMEyeFocusFor(options: {
 function castScreenToCam(ctx: VRMWorldContext, point: Vector2): Vector3 {
   ctx.raycaster.setFromCamera(point, ctx.camera)
   const nearPlaneDistance = ctx.camera.near
-  const direction = ctx.raycaster.ray.direction.clone().normalize().multiplyScalar(8)
-  const pointOnNearPlane = ctx.raycaster.ray.origin.clone()
-    .add(direction.multiplyScalar(nearPlaneDistance))
-  return pointOnNearPlane
+  rayDirection.copy(ctx.raycaster.ray.direction).normalize().multiplyScalar(8).multiplyScalar(nearPlaneDistance)
+  return new Vector3().copy(ctx.raycaster.ray.origin).add(rayDirection)
 }

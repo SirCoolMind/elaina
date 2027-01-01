@@ -57,6 +57,7 @@ const controls = shallowRef<OrbitControls>()
 const camera = shallowRef<PerspectiveCamera | null>(null)
 const canvas = shallowRef<HTMLCanvasElement>()
 let disposeControlsChange: (() => void) | undefined
+let isUnmounted = false
 /** How far the zoom moves the camera and its target up from the model origin. The stored camera position leaves it out. */
 let zoomLift = 0
 
@@ -110,7 +111,33 @@ function updateDistanceBounds() {
   controls.value.maxDistance = distanceBounds.maxDistance
 }
 
-// Initialisation on onMounted
+function applyCameraPosition(position: Vec3) {
+  if (!camera.value || !controls.value)
+    return
+  camera.value.position.set(
+    position.x,
+    position.y + zoomLift,
+    position.z,
+  )
+  updateZoomLift()
+  controls.value.update()
+}
+
+function applyCameraTarget(target: Vec3) {
+  if (!controls.value)
+    return
+  controls.value.target.set(target.x, target.y + zoomLift, target.z)
+  updateZoomLift()
+  controls.value.update()
+}
+
+function applyControlEnable(enable: boolean) {
+  if (!camera.value || !controls.value)
+    return
+  controls.value.enableRotate = enable
+  controls.value.enableZoom = enable
+}
+
 function registerInfoFlow() {
   /*
     * Downward info flow
@@ -124,24 +151,11 @@ function registerInfoFlow() {
   }, { immediate: true, deep: true })
   // Get camera position => update position
   watch(cameraPosition, (newPosition) => {
-    if (!camera.value || !controls.value)
-      return
-    camera.value.position.set(
-      newPosition.x,
-      newPosition.y + zoomLift,
-      newPosition.z,
-    )
-    updateZoomLift()
-    camera.value.updateProjectionMatrix()
-    controls.value.update()
+    applyCameraPosition(newPosition)
   }, { immediate: true, deep: true })
   // Get camera target => update target (actually the model center)
   watch(cameraTarget, (newTarget) => {
-    if (!controls.value)
-      return
-    controls.value.target.set(newTarget.x, newTarget.y + zoomLift, newTarget.z)
-    updateZoomLift()
-    controls.value.update()
+    applyCameraTarget(newTarget)
   }, { immediate: true, deep: true })
   // Get fov => update camera fov
   watch(cameraFOV, (newFOV) => {
@@ -152,7 +166,7 @@ function registerInfoFlow() {
     updateZoomLift()
     camera.value.updateProjectionMatrix()
     controls.value.update()
-  }, { immediate: true })
+  })
   // Get camera distance => update camera distance
   watch(cameraDistance, (newDistance) => {
     if (!camera.value || !controls.value)
@@ -167,21 +181,18 @@ function registerInfoFlow() {
       newPosition.z,
     )
     updateZoomLift()
-    camera.value.updateProjectionMatrix()
     controls.value.update()
   })
   watch(controlEnable, (newEnable) => {
-    if (!camera.value || !controls.value)
-      return
-    controls.value.enableRotate = newEnable
-    controls.value.enableZoom = newEnable
+    applyControlEnable(newEnable)
   }, { immediate: true })
+}
 
+function bindControlsChange() {
   /*
     * Upward info flow
     * - Emit info => update pinia store
   */
-  // send camera update info
   const onChange = () => {
     updateZoomLift()
     if (!controlEnable.value || !camera.value || !controls.value)
@@ -206,8 +217,14 @@ function registerInfoFlow() {
 }
 
 onMounted(async () => {
+  // Register watchers synchronously before the first await so Vue binds them
+  // to the component scope and disposes them on unmount.
+  registerInfoFlow()
+
   // wait until camera is not undefined
   await until(() => cameraTres.value && renderer.domElement).toBeTruthy()
+  if (isUnmounted)
+    return
   if (!cameraTres.value || !renderer.domElement) {
     console.warn('Camera or Renderer initialisation failure!')
     return
@@ -235,14 +252,20 @@ onMounted(async () => {
     TWO: TOUCH.DOLLY_PAN,
   }
 
-  // define watch props and emit
-  registerInfoFlow()
+  updateDistanceBounds()
+  updateZoomLift()
+  controls.value.update()
+  applyCameraPosition(cameraPosition.value)
+  applyCameraTarget(cameraTarget.value)
+  applyControlEnable(controlEnable.value)
+  bindControlsChange()
   controls.value.update()
 
   emit('orbitControlsReady')
 })
 
 onUnmounted(() => {
+  isUnmounted = true
   disposeControlsChange?.()
   disposeControlsChange = undefined
   controls.value?.dispose()

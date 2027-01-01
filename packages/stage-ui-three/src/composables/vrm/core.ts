@@ -1,5 +1,5 @@
 import type { VRM, VRMCore } from '@pixiv/three-vrm'
-import type { Object3D, Scene } from 'three'
+import type { Object3D, Scene, WebGLRenderer } from 'three'
 
 import { VRMUtils } from '@pixiv/three-vrm'
 import { VRMLookAtQuaternionProxy } from '@pixiv/three-vrm-animation'
@@ -17,6 +17,7 @@ interface GLTFUserdata extends Record<string, any> {
 export async function loadVrm(model: string, options?: {
   scene?: Scene
   lookAt?: boolean
+  renderer?: WebGLRenderer
   onProgress?: (progress: ProgressEvent<EventTarget>) => void | Promise<void>
 }): Promise<{
   _vrm: VRM
@@ -25,7 +26,7 @@ export async function loadVrm(model: string, options?: {
   modelSize: Vector3
   initialCameraOffset: Vector3
 } | undefined> {
-  const loader = useVRMLoader()
+  const loader = useVRMLoader(options?.renderer)
   const gltf = await loader.loadAsync(model, progress => options?.onProgress?.(progress))
 
   const userData = gltf.userData as GLTFUserdata

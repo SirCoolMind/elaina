@@ -43,24 +43,44 @@ const FOREARM_TWIST_SHARE = 0.6
 const MAX_REACH = 0.985
 const MIN_REACH = 0.25
 
+const AXIS_Y = new Vector3(0, 1, 0)
+const AXIS_NEG_Y = new Vector3(0, -1, 0)
+const AXIS_Z = new Vector3(0, 0, 1)
+
+// Scratch objects reused inside solveArmPose so intermediate math avoids per-frame allocations.
 const basisY = new Vector3()
 const basisZ = new Vector3()
 const matrix = new Matrix4()
+const restOut = new Vector3()
+const restHinge = new Vector3()
+const target = new Vector3()
+const elbowSide = new Vector3()
+const upperDirection = new Vector3()
+const lowerDirection = new Vector3()
+const hinge = new Vector3()
+const fingers = new Vector3()
+const palm = new Vector3()
+const restArm = new Quaternion()
+const restHand = new Quaternion()
+const lowerWorld = new Quaternion()
+const handWorld = new Quaternion()
+const twist = new Quaternion()
+const forearmTwist = new Quaternion()
 
 /** Converts `[out, up, forward]` to the VRM 1.0 model space: +Z is forward and +X is the left of the character. */
-function toModelSpace(value: Vector3Tuple, side: BodySide) {
-  return new Vector3(side === 'left' ? value[0] : -value[0], value[1], value[2])
+function toModelSpace(value: Vector3Tuple, side: BodySide, out: Vector3) {
+  return out.set(side === 'left' ? value[0] : -value[0], value[1], value[2])
 }
 
 /** The rotation of the orthonormal frame that has `x` and, as near as possible, `yHint` as its axes. */
-function frame(x: Vector3, yHint: Vector3) {
+function frame(x: Vector3, yHint: Vector3, out: Quaternion) {
   basisZ.crossVectors(x, yHint)
   if (basisZ.lengthSq() < 1e-8)
-    basisZ.crossVectors(x, Math.abs(x.y) < 0.9 ? new Vector3(0, 1, 0) : new Vector3(0, 0, 1))
+    basisZ.crossVectors(x, Math.abs(x.y) < 0.9 ? AXIS_Y : AXIS_Z)
   basisZ.normalize()
   basisY.crossVectors(basisZ, x).normalize()
   matrix.makeBasis(x, basisY, basisZ)
-  return new Quaternion().setFromRotationMatrix(matrix)
+  return out.setFromRotationMatrix(matrix)
 }
 
 /**
@@ -69,15 +89,15 @@ function frame(x: Vector3, yHint: Vector3) {
  * The rest pose is the T-pose of VRM: the arm points outward and the palm faces down.
  */
 export function solveArmPose(pose: ArmPose, side: BodySide, upperLength: number, lowerLength: number): ArmRotations {
-  const restOut = new Vector3(side === 'left' ? 1 : -1, 0, 0)
-  const restHinge = new Vector3().crossVectors(restOut, new Vector3(0, 0, 1))
+  restOut.set(side === 'left' ? 1 : -1, 0, 0)
+  restHinge.crossVectors(restOut, AXIS_Z)
   const armLength = upperLength + lowerLength
 
-  const target = toModelSpace(pose.hand, side).multiplyScalar(armLength)
+  toModelSpace(pose.hand, side, target).multiplyScalar(armLength)
   const reach = Math.min(armLength * MAX_REACH, Math.max(armLength * MIN_REACH, target.length()))
   const direction = target.normalize()
 
-  const elbowSide = toModelSpace(pose.elbow, side)
+  toModelSpace(pose.elbow, side, elbowSide)
   elbowSide.addScaledVector(direction, -elbowSide.dot(direction))
   if (elbowSide.lengthSq() < 1e-8)
     elbowSide.set(0, -1, 0).addScaledVector(direction, direction.y)
@@ -85,32 +105,37 @@ export function solveArmPose(pose: ArmPose, side: BodySide, upperLength: number,
 
   const cosShoulder = (upperLength ** 2 + reach ** 2 - lowerLength ** 2) / (2 * upperLength * reach)
   const shoulderAngle = Math.acos(Math.min(1, Math.max(-1, cosShoulder)))
-  const upperDirection = direction.clone().multiplyScalar(Math.cos(shoulderAngle)).addScaledVector(elbowSide, Math.sin(shoulderAngle))
-  const lowerDirection = direction.clone().multiplyScalar(reach).addScaledVector(upperDirection, -upperLength).normalize()
-  const hinge = new Vector3().crossVectors(upperDirection, lowerDirection).normalize()
+  upperDirection.copy(direction).multiplyScalar(Math.cos(shoulderAngle)).addScaledVector(elbowSide, Math.sin(shoulderAngle))
+  lowerDirection.copy(direction).multiplyScalar(reach).addScaledVector(upperDirection, -upperLength).normalize()
+  hinge.crossVectors(upperDirection, lowerDirection).normalize()
 
-  const restArm = frame(restOut, restHinge).invert()
-  const upperWorld = frame(upperDirection, hinge).multiply(restArm)
-  const lowerWorld = frame(lowerDirection, hinge).multiply(restArm)
+  frame(restOut, restHinge, restArm).invert()
+  // Returned quaternions are freshly allocated so callers cannot alias shared scratch state.
+  const upperArm = frame(upperDirection, hinge, new Quaternion()).multiply(restArm)
+  frame(lowerDirection, hinge, lowerWorld).multiply(restArm)
 
-  const restHand = frame(restOut, new Vector3(0, -1, 0)).invert()
-  const handWorld = frame(toModelSpace(pose.fingers, side).normalize(), toModelSpace(pose.palm, side).normalize()).multiply(restHand)
+  frame(restOut, AXIS_NEG_Y, restHand).invert()
+  frame(
+    toModelSpace(pose.fingers, side, fingers).normalize(),
+    toModelSpace(pose.palm, side, palm).normalize(),
+    handWorld,
+  ).multiply(restHand)
 
-  const lowerArm = upperWorld.clone().invert().multiply(lowerWorld)
-  const hand = lowerWorld.clone().invert().multiply(handWorld)
+  const lowerArm = new Quaternion().copy(upperArm).invert().multiply(lowerWorld)
+  const hand = new Quaternion().copy(lowerWorld).invert().multiply(handWorld)
 
   // The twist is the part of the wrist rotation about the forearm axis.
-  const twist = new Quaternion(hand.x, 0, 0, hand.w)
+  twist.set(hand.x, 0, 0, hand.w)
   if (twist.lengthSq() > 1e-8) {
     twist.normalize()
     if (twist.w < 0)
       twist.set(-twist.x, 0, 0, -twist.w)
-    const forearmTwist = new Quaternion().slerp(twist, FOREARM_TWIST_SHARE)
+    forearmTwist.identity().slerp(twist, FOREARM_TWIST_SHARE)
     lowerArm.multiply(forearmTwist)
     hand.premultiply(forearmTwist.invert())
   }
 
-  return { upperArm: upperWorld, lowerArm, hand }
+  return { upperArm, lowerArm, hand }
 }
 
 export const FINGERS = ['Thumb', 'Index', 'Middle', 'Ring', 'Little'] as const

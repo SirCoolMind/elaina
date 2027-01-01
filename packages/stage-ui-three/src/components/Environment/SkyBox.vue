@@ -6,7 +6,6 @@
 */
 
 import type {
-  CanvasTexture,
   DataTexture,
   LightProbe,
   Scene,
@@ -21,8 +20,8 @@ import { until } from '@vueuse/core'
 import {
   ACESFilmicToneMapping,
   EquirectangularReflectionMapping,
+  HalfFloatType,
   LinearFilter,
-  LinearMipmapLinearFilter,
   LinearSRGBColorSpace,
   PMREMGenerator,
   SRGBColorSpace,
@@ -63,10 +62,10 @@ interface EnvPayload {
   irrSH: SphericalHarmonics3 | null
 }
 
-// Add these reactive variables to your setup
-const environment = ref<DataTexture | CanvasTexture>()
 let _pmrem: PMREMGenerator | null = null
 let _envRT: WebGLRenderTarget | null = null // WebGLRenderTarget from PMREM
+const isDisposed = ref(false)
+let loadGeneration = 0
 
 // ThreeScene also writes scene.background to show the card's scene, and yields the
 // slot to whichever the user picked. Remembering what this component installed keeps
@@ -76,66 +75,86 @@ let installedBackground: Texture | null = null
 const { scene, renderer } = useTres()
 
 // Remove the sky box
-function clearEnvironment() {
+function clearEnvironment(options?: { disposeGenerator?: boolean }) {
   const scn = scene.value as Scene | null
-  if (!scn)
-    return
-  scn.environment = null
-  if (installedBackground && scn.background === installedBackground) {
-    scn.background = null
-    scn.backgroundBlurriness = 0
-    scn.backgroundIntensity = 1
+  if (scn) {
+    scn.environment = null
+    if (installedBackground && scn.background === installedBackground) {
+      scn.background = null
+      scn.backgroundBlurriness = 0
+      scn.backgroundIntensity = 1
+    }
   }
   installedBackground = null
   _envRT?.dispose?.()
-  _pmrem?.dispose?.()
   _envRT = null
-  _pmrem = null
+  if (options?.disposeGenerator) {
+    _pmrem?.dispose?.()
+    _pmrem = null
+  }
 }
 
 // load HDRI environment from sky box
 async function loadEnvironment(skyBoxSrc: string) {
-  // Wait until renderer is ready
-  await until(() => !!renderer && !!renderer.domElement).toBeTruthy()
-  // Always dispose previous env when switching
+  const generation = ++loadGeneration
+  // Wait until renderer is ready or the component unmounts
+  await until(() => isDisposed.value || (!!renderer && !!renderer.domElement)).toBeTruthy()
+  if (isDisposed.value || generation !== loadGeneration)
+    return
+
+  // Dispose the previous render target before switching sky boxes
   clearEnvironment()
 
   // Recommended renderer configuration for HDR + PBR
   renderer.outputColorSpace = SRGBColorSpace
-  // This tone mapping is only for BPR parts, for NPR parts, this mapping will be disabled when loading model (as per parts)
+  // This tone mapping is only for PBR parts. NPR parts disable it when loading the model.
   renderer.toneMapping = ACESFilmicToneMapping
 
+  let hdrTex: DataTexture | null = null
+  let rt: WebGLRenderTarget | null = null
+  let cubeRT: WebGLCubeRenderTarget | null = null
+  let committed = false
   try {
-    // Resources
+    // Resources:
     // - polyhaven.com
     // - hdrihaven.com
-    const hdrTex = await new RGBELoader().loadAsync(skyBoxSrc)
-    hdrTex.mapping = EquirectangularReflectionMapping
+    hdrTex = await new RGBELoader().loadAsync(skyBoxSrc)
+    if (isDisposed.value || generation !== loadGeneration)
+      return
 
-    // IBL requires mipmaps
-    hdrTex.generateMipmaps = true
-    hdrTex.minFilter = LinearMipmapLinearFilter
+    hdrTex.mapping = EquirectangularReflectionMapping
+    // PMREMGenerator and cubemap conversion sample the base level directly
+    hdrTex.generateMipmaps = false
+    hdrTex.minFilter = LinearFilter
     hdrTex.magFilter = LinearFilter
     hdrTex.colorSpace = LinearSRGBColorSpace
 
-    // PMREM prefiltering for physically correct IBL
-    _pmrem = new PMREMGenerator(renderer as WebGLRenderer)
-    const rt = _pmrem.fromEquirectangular(hdrTex)
-    _envRT = rt
+    const glRenderer = renderer as WebGLRenderer
+    // Reuse the PMREM generator across reloads to avoid shader recompilation
+    _pmrem ??= new PMREMGenerator(glRenderer)
+    rt = _pmrem.fromEquirectangular(hdrTex)
 
-    // Convert equirectangular to cube render target
-    const cubeRT = new WebGLCubeRenderTarget(256)
-    cubeRT.fromEquirectangularTexture(renderer as WebGLRenderer, hdrTex)
+    // Use a 64px half-float cube target to cut readback cost and keep HDR peaks above 1.0
+    cubeRT = new WebGLCubeRenderTarget(64, { type: HalfFloatType })
+    cubeRT.fromEquirectangularTexture(glRenderer, hdrTex)
+
+    hdrTex.dispose()
+    hdrTex = null
 
     // Generate SH from cube render target
     const probe: LightProbe = await LightProbeGenerator.fromCubeRenderTarget(
-      renderer as WebGLRenderer,
+      glRenderer,
       cubeRT,
     )
+    if (isDisposed.value || generation !== loadGeneration)
+      return
 
-    // PBR IBL
-    environment.value = hdrTex
-    const scn = scene.value as Scene
+    const scn = scene.value as Scene | null
+    if (!scn)
+      return
+
+    _envRT = rt
+    committed = true
     scn.environment = rt.texture // drives PBR materials (Standard/Physical)
     // The blur and intensity controls apply to whatever sits in the background slot,
     // so they are set only while this component is the one filling it.
@@ -146,25 +165,28 @@ async function loadEnvironment(skyBoxSrc: string) {
     emit('skyBoxReady', { irrSH: probe.sh })
   }
   catch (error) {
-    console.warn('Failed to load HDRI environment:', error)
+    if (!isDisposed.value && generation === loadGeneration)
+      console.warn('Failed to load HDRI environment:', error)
+  }
+  finally {
+    cubeRT?.dispose()
+    hdrTex?.dispose()
+    if (!committed)
+      rt?.dispose()
   }
 }
 
-// Usage in your component
-onMounted(async () => {
-  // load environment from sky box (default or user input)
-  await loadEnvironment(props.skyBoxSrc)
+// Register the watcher synchronously so changes during the first load are not missed
+watch(
+  // TODO: expose background blurriness and intensity controls if settings need them
+  () => props.skyBoxSrc,
+  (nextSrc) => {
+    void loadEnvironment(nextSrc)
+  },
+)
 
-  // hot switch: react to sky box change
-  watch(
-    // Actually we can also let user set background blurriness or intensity
-    // TODO: maybe we can open more options for users regarding to the settings of the background in the future
-    () => [props.skyBoxSrc],
-    ([skyBoxSrc]) => {
-      loadEnvironment(skyBoxSrc as string)
-    },
-    { deep: false },
-  )
+onMounted(() => {
+  void loadEnvironment(props.skyBoxSrc)
 })
 
 function showAsBackground(scn: Scene, texture: Texture) {
@@ -186,8 +208,10 @@ defineExpose({
   },
 })
 
-onUnmounted(async () => {
-  await clearEnvironment()
+onUnmounted(() => {
+  isDisposed.value = true
+  loadGeneration += 1
+  clearEnvironment({ disposeGenerator: true })
 })
 </script>
 

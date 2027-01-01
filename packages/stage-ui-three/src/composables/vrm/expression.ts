@@ -22,7 +22,7 @@ export function useVRMEmote(vrm: VRMCore) {
   const visemeBlendDuration = ref(0.3)
   const currentExpressionValues = ref(new Map<string, number>())
   const targetExpressionValues = ref(new Map<string, number>())
-  const resetTimeout = ref<number>()
+  let resetRemainingSeconds: number | undefined
   let wasSkippingVisemes = false
   // Morph names captured while entering an emotion, kept until the neutral
   // transition fully settles. ownedExpressionNames() only reflects emotion
@@ -118,11 +118,8 @@ export function useVRMEmote(vrm: VRMCore) {
   // speech is active so phoneme weights are not overwritten.
   const VISEME_NAMES = new Set(['aa', 'ee', 'ih', 'oh', 'ou'])
 
-  const clearResetTimeout = () => {
-    if (resetTimeout.value) {
-      clearTimeout(resetTimeout.value)
-      resetTimeout.value = undefined
-    }
+  const clearResetTimer = () => {
+    resetRemainingSeconds = undefined
   }
 
   const setEmotion = (emotionName: string, intensity = 1) => {
@@ -135,7 +132,7 @@ export function useVRMEmote(vrm: VRMCore) {
       return
     }
 
-    clearResetTimeout()
+    clearResetTimer()
 
     const emotionState = emotionStates.get(emotionName)!
     currentEmotion.value = emotionName
@@ -194,14 +191,10 @@ export function useVRMEmote(vrm: VRMCore) {
     if (clampIntensity(intensity) <= 0)
       return
 
-    clearResetTimeout()
+    clearResetTimer()
     setEmotion(emotionName, intensity)
-
-    // Set timeout to reset to neutral
-    resetTimeout.value = setTimeout(() => {
-      setEmotion('neutral')
-      resetTimeout.value = undefined
-    }, ms) as unknown as number
+    if (currentEmotion.value === emotionName)
+      resetRemainingSeconds = Math.max(0, ms) / 1000
   }
 
   // isEmoteActive's only consumer (VRMModel.vue) uses it to suppress
@@ -233,6 +226,17 @@ export function useVRMEmote(vrm: VRMCore) {
   const update = (deltaTime: number, options?: { skipVisemes?: boolean }) => {
     if (!currentEmotion.value)
       return
+
+    if (resetRemainingSeconds !== undefined) {
+      resetRemainingSeconds -= Math.max(0, deltaTime)
+      if (resetRemainingSeconds <= 0) {
+        clearResetTimer()
+        setEmotion('neutral')
+        // Start the neutral blend at progress 0 on the next frame instead of
+        // consuming the expiring frame delta into the new transition.
+        return
+      }
+    }
 
     // While lip sync owns the mouth, viseme writes are skipped but the
     // transition and reset lifecycle keep advancing, so emotions triggered
@@ -364,7 +368,7 @@ export function useVRMEmote(vrm: VRMCore) {
 
   // Cleanup function
   const dispose = () => {
-    clearResetTimeout()
+    clearResetTimer()
   }
 
   return {

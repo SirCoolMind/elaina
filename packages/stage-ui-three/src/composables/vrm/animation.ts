@@ -15,23 +15,34 @@ export interface GLTFUserdata extends Record<string, any> {
   vrmAnimations: VRMAnimation[]
 }
 
-export async function loadVRMAnimation(url: string) {
+const animationCache = new Map<string, Promise<VRMAnimation | undefined>>()
+
+export function loadVRMAnimation(url: string) {
+  const cached = animationCache.get(url)
+  if (cached)
+    return cached
+
   const loader = useVRMLoader()
 
-  // load VRM Animation .vrma file
-  const gltf = await loader.loadAsync(url)
+  // Share in-flight and resolved loads per URL, and evict failures so callers can retry.
+  const pending = loader.loadAsync(url)
+    .then((gltf) => {
+      const userData = gltf.userData as GLTFUserdata
+      if (!userData.vrmAnimations || userData.vrmAnimations.length === 0) {
+        console.warn('No VRM animations found in the .vrma file')
+        animationCache.delete(url)
+        return undefined
+      }
 
-  const userData = gltf.userData as GLTFUserdata
-  if (!userData.vrmAnimations) {
-    console.warn('No VRM animations found in the .vrma file')
-    return
-  }
-  if (userData.vrmAnimations.length === 0) {
-    console.warn('No VRM animations found in the .vrma file')
-    return
-  }
+      return userData.vrmAnimations[0]
+    })
+    .catch((error) => {
+      animationCache.delete(url)
+      throw error
+    })
 
-  return userData.vrmAnimations[0]
+  animationCache.set(url, pending)
+  return pending
 }
 
 export async function clipFromVRMAnimation(vrm?: VRMCore, animation?: VRMAnimation) {

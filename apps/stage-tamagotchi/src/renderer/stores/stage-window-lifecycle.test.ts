@@ -4,7 +4,7 @@ import { shouldSampleStageTransparency } from '../utils/stage-three-transparency
 import { createDefaultWindowLifecycleState, shouldPauseStageFromLifecycle } from './stage-window-lifecycle'
 
 describe('stage window lifecycle helpers', () => {
-  it('pauses only for hidden or minimized window lifecycle states', () => {
+  it('pauses only for minimized window lifecycle states, not desktop-switch visibility changes', () => {
     expect(shouldPauseStageFromLifecycle({
       ...createDefaultWindowLifecycleState(),
       reason: 'show',
@@ -28,6 +28,18 @@ describe('stage window lifecycle helpers', () => {
       minimized: true,
       reason: 'minimize',
     })).toBe(true)
+  })
+
+  it('pauses when the system is suspended or locked', () => {
+    expect(shouldPauseStageFromLifecycle(
+      createDefaultWindowLifecycleState(),
+      { powerSuspended: true },
+    )).toBe(true)
+
+    expect(shouldPauseStageFromLifecycle(
+      createDefaultWindowLifecycleState(),
+      { powerSuspended: false },
+    )).toBe(false)
   })
 
   it('samples stage transparency for a mounted vrm stage regardless of Auto Hide', () => {

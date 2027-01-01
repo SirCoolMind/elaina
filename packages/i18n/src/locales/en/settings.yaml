@@ -3590,6 +3590,21 @@ vrm:
     options:
       auto: Auto
       unlimited: Unlimited
+  render-quality:
+    title: Render quality
+    description: Choose a preset or set render scale and anti-aliasing for VRM models.
+    presets:
+      low: Low
+      balanced: Balanced
+      high: High
+      custom: Custom
+    render-scale: Render scale
+    multisampling:
+      title: Anti-aliasing
+      options:
+        off: Off
+        '2x': 2x
+        '4x': 4x
   change-model:
     from-file: Load from File
     from-file-select: Select

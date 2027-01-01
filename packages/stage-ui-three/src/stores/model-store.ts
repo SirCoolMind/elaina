@@ -39,6 +39,7 @@ export interface SceneBootstrap {
 }
 export type TrackingMode = 'camera' | 'mouse' | 'none'
 export type ScenePhase = 'pending' | 'loading' | 'binding' | 'mounted' | 'no-model' | 'error'
+export type VrmQualityPreset = 'low' | 'balanced' | 'high' | 'custom'
 export type HexColor = string & { __hex?: true }
 
 export interface FieldBase<T> {
@@ -268,8 +269,43 @@ export const useModelStore = defineStore('modelStore', () => {
   const ambientLightIntensity = useModelScopedSetting('three', 'stage-ui-three.scenes.scene.ambient-light.intensity', 0.6)
 
   // Rendering quality
-  const renderScale = useDeviceSetting('three.render-scale', Math.min(window.devicePixelRatio, 2))
-  const multisampling = useDeviceSetting('three.multisampling', 4)
+  function getDevicePixelRatio() {
+    return typeof window === 'undefined' ? 1 : window.devicePixelRatio
+  }
+
+  const renderScale = useDeviceSetting('three.render-scale', Math.min(getDevicePixelRatio(), 2))
+  const multisampling = useDeviceSetting('three.multisampling', 2)
+  const isScaleClose = (value: number, target: number) => Math.abs(value - target) < 0.01
+
+  const qualityPreset = computed<VrmQualityPreset>(() => {
+    const dpr = getDevicePixelRatio()
+    if (isScaleClose(renderScale.value, 1) && multisampling.value === 0 && maxFps.value === 30)
+      return 'low'
+    if (isScaleClose(renderScale.value, Math.min(dpr, 1.5)) && multisampling.value === 2 && maxFps.value === AUTO_MAX_FPS)
+      return 'balanced'
+    if (isScaleClose(renderScale.value, Math.min(dpr, 2)) && multisampling.value === 4 && maxFps.value === AUTO_MAX_FPS)
+      return 'high'
+    return 'custom'
+  })
+
+  function applyQualityPreset(preset: Exclude<VrmQualityPreset, 'custom'>) {
+    const dpr = getDevicePixelRatio()
+    if (preset === 'low') {
+      renderScale.value = 1
+      multisampling.value = 0
+      maxFps.value = 30
+    }
+    else if (preset === 'balanced') {
+      renderScale.value = Math.min(dpr, 1.5)
+      multisampling.value = 2
+      maxFps.value = AUTO_MAX_FPS
+    }
+    else {
+      renderScale.value = Math.min(dpr, 2)
+      multisampling.value = 4
+      maxFps.value = AUTO_MAX_FPS
+    }
+  }
 
   // environment related setting
   const envSelect = useModelScopedSetting('three', 'stage-ui-three.envEnabled', 'hemisphere' as 'hemisphere' | 'skyBox')
@@ -314,6 +350,8 @@ export const useModelStore = defineStore('modelStore', () => {
     hair,
     renderScale,
     multisampling,
+    qualityPreset,
+    applyQualityPreset,
 
     envSelect,
     skyBoxSrc,

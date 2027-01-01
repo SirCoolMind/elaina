@@ -6,6 +6,7 @@ import { AmbientLight, AnimationMixer, DirectionalLight, PerspectiveCamera, Scen
 
 import { animations } from '../assets/vrm'
 import { clipFromVRMAnimation, loadVrm, loadVRMAnimation, reAnchorRootPositionTrack } from '../composables/vrm'
+import { skipInvisibleMaterials } from '../composables/vrm/hidden-materials'
 
 function disposePreviewVrm(vrm?: VRM, group?: Group) {
   group?.removeFromParent()
@@ -40,8 +41,8 @@ function updatePreviewVrmMaterials(vrm: VRM | undefined, delta: number) {
  */
 export async function loadVrmModelPreview(file: File) {
   const offscreenCanvas = document.createElement('canvas')
-  offscreenCanvas.width = 1440
-  offscreenCanvas.height = 2560
+  offscreenCanvas.width = 512
+  offscreenCanvas.height = 912
 
   const renderer = new WebGLRenderer({
     canvas: offscreenCanvas,
@@ -66,7 +67,7 @@ export async function loadVrmModelPreview(file: File) {
   const previewDelta = 0.1
 
   try {
-    const vrmData = await loadVrm(objUrl, { scene, lookAt: true })
+    const vrmData = await loadVrm(objUrl, { scene, lookAt: true, renderer })
     if (!vrmData)
       return
 
@@ -98,10 +99,12 @@ export async function loadVrmModelPreview(file: File) {
       console.warn('Failed to load VRM animation for preview:', err)
     }
 
+    vrmInstance.expressionManager?.update()
+    skipInvisibleMaterials(vrmInstance)
     updatePreviewVrmMaterials(vrmInstance, previewDelta)
     renderer.render(scene, camera)
 
-    const dataUrl = offscreenCanvas.toDataURL()
+    const dataUrl = offscreenCanvas.toDataURL('image/webp', 0.9)
     return dataUrl
   }
   finally {

@@ -1,6 +1,7 @@
 import type { ElectronWindowLifecycleState } from '../../shared/eventa'
 
 import { defineInvoke } from '@moeru/eventa'
+import { electronEvents } from '@proj-airi/electron-eventa'
 import { getElectronEventaContext } from '@proj-airi/electron-vueuse'
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
@@ -17,16 +18,22 @@ export function createDefaultWindowLifecycleState(): ElectronWindowLifecycleStat
   }
 }
 
-export function shouldPauseStageFromLifecycle(state: ElectronWindowLifecycleState) {
+export function shouldPauseStageFromLifecycle(
+  state: ElectronWindowLifecycleState,
+  options?: { powerSuspended?: boolean },
+) {
   // When the app window is moved to another virtual desktop on Windows, it may be treated as not visible
   // by the platform even though we still need the stage to keep animating (for window capture usage).
-  // Only pause when minimized, and keep running for desktop-switch visibility changes.
-  return state.minimized
+  // Only pause when minimized or while the system is suspended or locked.
+  return state.minimized || Boolean(options?.powerSuspended)
 }
 
 export const useStageWindowLifecycleStore = defineStore('stageWindowLifecycle', () => {
   const windowLifecycle = ref<ElectronWindowLifecycleState>(createDefaultWindowLifecycleState())
-  const stagePaused = computed(() => shouldPauseStageFromLifecycle(windowLifecycle.value))
+  const powerSuspended = ref(false)
+  const stagePaused = computed(() => shouldPauseStageFromLifecycle(windowLifecycle.value, {
+    powerSuspended: powerSuspended.value,
+  }))
 
   let initialized = false
 
@@ -46,6 +53,18 @@ export const useStageWindowLifecycleStore = defineStore('stageWindowLifecycle', 
         return
       updateWindowLifecycle(event.body)
     })
+    context.on(electronEvents.powerMonitor.suspended, () => {
+      powerSuspended.value = true
+    })
+    context.on(electronEvents.powerMonitor.lockScreen, () => {
+      powerSuspended.value = true
+    })
+    context.on(electronEvents.powerMonitor.resumed, () => {
+      powerSuspended.value = false
+    })
+    context.on(electronEvents.powerMonitor.unlockScreen, () => {
+      powerSuspended.value = false
+    })
 
     try {
       const getWindowLifecycleState = defineInvoke(context, electronGetWindowLifecycleState)
@@ -58,6 +77,7 @@ export const useStageWindowLifecycleStore = defineStore('stageWindowLifecycle', 
 
   return {
     initializeWindowLifecycleBridge,
+    powerSuspended,
     stagePaused,
     updateWindowLifecycle,
     windowLifecycle,

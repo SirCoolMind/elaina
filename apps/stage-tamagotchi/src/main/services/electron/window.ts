@@ -1,5 +1,5 @@
 import type { createContext } from '@moeru/eventa/adapters/electron/main'
-import type { BrowserWindow } from 'electron'
+import type { BrowserWindow, Rectangle } from 'electron'
 
 import type { ElectronWindowControlsState, ElectronWindowLifecycleState } from '../../../shared/eventa'
 
@@ -63,10 +63,22 @@ export function createWindowService(params: {
     params.context.emit(electronWindowControlsStateChanged, getWindowControlsState())
   }
 
+  // The last bounds sent to the renderer. Unchanged bounds need no message on each frame.
+  let sentBounds: Rectangle | undefined
   const { start, stop } = createRendererLoop({
     window: params.window,
     run: () => {
-      params.context.emit(bounds, params.window.getBounds())
+      const nextBounds = params.window.getBounds()
+      if (
+        sentBounds?.x === nextBounds.x
+        && sentBounds?.y === nextBounds.y
+        && sentBounds?.width === nextBounds.width
+        && sentBounds?.height === nextBounds.height
+      ) {
+        return
+      }
+      sentBounds = nextBounds
+      params.context.emit(bounds, nextBounds)
     },
   })
 
@@ -77,7 +89,11 @@ export function createWindowService(params: {
     offAllClosed()
     offBeforeQuit()
   })
-  defineInvokeHandler(params.context, startLoopGetBounds, () => start())
+  // A reloaded renderer starts with zeroed bounds, so the next tick sends them even if unchanged.
+  defineInvokeHandler(params.context, startLoopGetBounds, () => {
+    sentBounds = undefined
+    start()
+  })
   defineInvokeHandler(params.context, electronGetWindowLifecycleState, (_, options) => {
     if (params.window.webContents.id === options?.raw.ipcMainEvent.sender.id)
       return getWindowLifecycleState('snapshot')

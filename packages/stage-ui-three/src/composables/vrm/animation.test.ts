@@ -1,10 +1,19 @@
+import type { VRMAnimation } from '@pixiv/three-vrm-animation'
 import type { VRMCore } from '@pixiv/three-vrm-core'
 
 import { VRMCore as Core, VRMHumanoid } from '@pixiv/three-vrm-core'
 import { AnimationClip, AnimationMixer, Group, Object3D, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { reAnchorRootPositionTrack, useBlink } from './animation'
+import { loadVRMAnimation, reAnchorRootPositionTrack, useBlink } from './animation'
+
+const mockLoadAsync = vi.fn()
+
+vi.mock('./loader', () => ({
+  useVRMLoader: () => ({
+    loadAsync: mockLoadAsync,
+  }),
+}))
 
 /** Creates a real normalized rig without a model file or a renderer. */
 function createRig() {
@@ -233,5 +242,39 @@ describe('useBlink', () => {
     for (let i = 0; i < 64; i++)
       blink.update(vrm, 0.016)
     expect(lastBlinkValue(vrm)).toBeGreaterThan(0)
+  })
+})
+
+describe('loadVRMAnimation', () => {
+  afterEach(() => {
+    mockLoadAsync.mockReset()
+  })
+
+  it('caches in-flight and resolved loads per URL', async () => {
+    const animation = { duration: 1 } as VRMAnimation
+    mockLoadAsync.mockResolvedValue({ userData: { vrmAnimations: [animation] } })
+
+    const first = loadVRMAnimation('https://example.com/idle-cached.vrma')
+    const second = loadVRMAnimation('https://example.com/idle-cached.vrma')
+
+    expect(first).toBe(second)
+    expect(await first).toBe(animation)
+    expect(await loadVRMAnimation('https://example.com/idle-cached.vrma')).toBe(animation)
+    expect(mockLoadAsync).toHaveBeenCalledTimes(1)
+  })
+
+  it('evicts failed and empty loads so later calls retry', async () => {
+    const animation = { duration: 2 } as VRMAnimation
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    mockLoadAsync
+      .mockRejectedValueOnce(new Error('network error'))
+      .mockResolvedValueOnce({ userData: { vrmAnimations: [] } })
+      .mockResolvedValueOnce({ userData: { vrmAnimations: [animation] } })
+
+    await expect(loadVRMAnimation('https://example.com/retry.vrma')).rejects.toThrow('network error')
+    expect(await loadVRMAnimation('https://example.com/retry.vrma')).toBeUndefined()
+    expect(await loadVRMAnimation('https://example.com/retry.vrma')).toBe(animation)
+    expect(mockLoadAsync).toHaveBeenCalledTimes(3)
+    warnSpy.mockRestore()
   })
 })

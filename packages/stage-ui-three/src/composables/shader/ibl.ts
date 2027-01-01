@@ -85,6 +85,10 @@ function assignSHUniform(u: any, sh: THREE.SphericalHarmonics3 | null | undefine
 
 // ===== Shader Material: IBL shader injection =====
 export function injectDiffuseIBL(mat: THREE.ShaderMaterial) {
+  if (mat.userData?.__airiIblInjected)
+    return
+  (mat.userData ||= {}).__airiIblInjected = true
+
   const baseKey = mat.customProgramCacheKey?.() ?? ''
   mat.customProgramCacheKey = () => `${baseKey}|airi-diffuse-ibl`
 
@@ -112,16 +116,30 @@ export function injectDiffuseIBL(mat: THREE.ShaderMaterial) {
       )
     }
 
-    // fragement shader apply
+    // Inject in linear space before tone mapping and sRGB conversion.
     if (!shader.fragmentShader.includes('AIRI_DIFFUSE_APPLY')) {
-      shader.fragmentShader = shader.fragmentShader.replace(
-        '#include <dithering_fragment>',
-        `${FS_APPLY}\n#include <dithering_fragment>`,
-      )
+      if (shader.fragmentShader.includes('#include <tonemapping_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <tonemapping_fragment>',
+          `${FS_APPLY}\n#include <tonemapping_fragment>`,
+        )
+      }
+      else if (shader.fragmentShader.includes('#include <colorspace_fragment>')) {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <colorspace_fragment>',
+          `${FS_APPLY}\n#include <colorspace_fragment>`,
+        )
+      }
+      else {
+        shader.fragmentShader = shader.fragmentShader.replace(
+          '#include <dithering_fragment>',
+          `${FS_APPLY}\n#include <dithering_fragment>`,
+        )
+      }
     }
 
     // uniforms
-    const emptySH = Array.from({ length: 9 }).fill(new THREE.Vector3())
+    const emptySH = Array.from({ length: 9 }, () => new THREE.Vector3())
     shader.uniforms.uNprEnvMode ||= { value: 0 }
     shader.uniforms.uEnvIntensity ||= { value: 0.0 }
     shader.uniforms.uSHCoeffs ||= { value: emptySH };

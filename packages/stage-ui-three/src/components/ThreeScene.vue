@@ -20,11 +20,9 @@ import type { VrmLifecycleReason } from '../trace'
 import { coverRect, presenceBubbleIdle } from '@proj-airi/stage-shared'
 import { Screen } from '@proj-airi/ui'
 import { TresCanvas } from '@tresjs/core'
-import { EffectComposerPmndrs, HueSaturationPmndrs } from '@tresjs/post-processing'
-import { defaultWindow, useElementBounding, useEventListener, useResizeObserver, useTimeout } from '@vueuse/core'
+import { defaultWindow, useElementBounding, useEventListener, useResizeObserver, useTimeout, useWindowFocus } from '@vueuse/core'
 import { formatHex } from 'culori'
 import { storeToRefs } from 'pinia'
-import { BlendFunction } from 'postprocessing'
 import {
   ACESFilmicToneMapping,
   Euler,
@@ -36,12 +34,13 @@ import {
   Vector2,
   Vector3,
 } from 'three'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, nextTick, onUnmounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
 
 import PresenceBubble from './presence-bubble.vue'
 
 // From stage-ui-three package
 import { CanvasAlphaMask } from '../composables/alpha-mask'
+import { StagePostProcess } from '../composables/shader/post-process'
 import { getVrmInteractionTargetFromObjectName, isClickLikePointerGesture } from '../composables/vrm/interaction'
 // pinia store
 import { useModelStore } from '../stores/model-store'
@@ -238,13 +237,13 @@ const tresContextRef = shallowRef<TresContext>()
 const backgroundTexture = shallowRef<Texture>()
 
 const skyBoxEnvRef = ref<InstanceType<typeof SkyBox>>()
-// The composer owns render targets of its own and follows TresCanvas's debounced sizing,
-// so it has to be resized alongside the renderer or it draws nothing for those frames.
-const effectComposerRef = ref<{ composer?: { setSize: (width: number, height: number, updateStyle?: boolean) => void, render: () => void } }>()
+let postProcess: StagePostProcess | undefined
+let restoreRenderFunction: (() => void) | undefined
 
 /** Last size handed to the renderer, so an unchanged box does not reallocate the buffer. */
 let rendererWidth = 0
 let rendererHeight = 0
+const backgroundViewportSize = new Vector2()
 
 /**
  * Fits the scene over the canvas, matching the `cover` framing it had as a CSS layer.
@@ -266,7 +265,7 @@ function layoutBackground() {
   if (!image?.width || !image?.height)
     return
 
-  const size = renderer.getSize(new Vector2())
+  const size = renderer.getSize(backgroundViewportSize)
   if (!size.x || !size.y)
     return
 
@@ -337,11 +336,7 @@ useResizeObserver(() => tresContextRef.value?.renderer.instance.domElement, ([en
 
     // The canvas keeps its own styled size; only the drawing buffer is being corrected.
     renderer.setSize(width, height, false)
-    const composer = effectComposerRef.value?.composer
-    // EffectComposer forwards this flag to renderer.setSize, where three defaults it to
-    // true and writes pixel sizes onto the canvas. Saying false keeps that off whatever
-    // order these two run in.
-    composer?.setSize(width, height, false)
+    postProcess?.setSize(width, height, renderer.getPixelRatio())
     for (const camera of context.camera.cameras.value) {
       if (camera instanceof PerspectiveCamera) {
         camera.aspect = width / height
@@ -350,9 +345,10 @@ useResizeObserver(() => tresContextRef.value?.renderer.instance.domElement, ([en
     }
 
     layoutBackground()
-    // Resizing reallocates the drawing buffer and leaves it empty. Drawing now means the
-    // frame the compositor picks up during a drag is never the blank one.
-    composer?.render()
+    // Resizing reallocates the drawing buffer and leaves it empty. Drawing now avoids a blank
+    // frame during a drag, except while rendering is paused.
+    if (!props.paused)
+      postProcess?.render(context.scene.value, context.camera.activeCamera.value ?? camera.value)
     return
   }
 
@@ -375,8 +371,9 @@ const pendingCommittedModelRevision = ref<number>()
 const pendingSceneBootstrap = shallowRef<SceneBootstrap>()
 
 function emitThreeSceneTrace(label: string, event: any, payload: Record<string, unknown>) {
-  if (isStageThreeRuntimeTraceEnabled())
-    stageThreeRuntimeTraceContext.emit(event, payload)
+  if (!isStageThreeRuntimeTraceEnabled())
+    return
+  stageThreeRuntimeTraceContext.emit(event, payload)
   if (import.meta.env.DEV)
     console.info(`[stage-ui-three][trace][three-scene][${label}]`, payload)
 }
@@ -534,9 +531,10 @@ function isTransparentAt(clientX: number, clientY: number, radius: number, thres
 */
 // === OrbitControls ===
 // Get camera update => update camera info in pinia
+const isWindowFocused = useWindowFocus()
 const isCharacterLively = ref(false)
 const { ready: isCameraStill, start: noteCameraMove } = useTimeout(500, { controls: true, immediate: false })
-const fpsLimit = computed(() => frameLimit(maxFps.value, isCharacterLively.value || !isCameraStill.value))
+const fpsLimit = computed(() => frameLimit(maxFps.value, isCharacterLively.value || !isCameraStill.value, isWindowFocused.value))
 
 function onOrbitControlsCameraChanged(value: {
   newCameraPosition: Vec3
@@ -728,11 +726,35 @@ function onSkyBoxReady(EnvPayload: {
   irrSHTex.value = EnvPayload.irrSH || null
 }
 
+const DEFAULT_POST_PROCESS_SATURATION = 0.3
+
 // === Tres Canvas ===
 function onTresReady(context: TresContext) {
   tresContextRef.value = context
   alphaMask.value?.dispose()
-  alphaMask.value = new CanvasAlphaMask(context.renderer.instance as WebGLRenderer)
+  alphaMask.value = new CanvasAlphaMask(context.renderer.instance as WebGLRenderer, {
+    getCanvasBox: getCachedScreenBBox,
+  })
+  restoreRenderFunction?.()
+  restoreRenderFunction = undefined
+  postProcess?.dispose()
+  const renderer = context.renderer.instance as WebGLRenderer
+  const initialSize = renderer.getSize(backgroundViewportSize)
+  postProcess = new StagePostProcess(renderer, {
+    width: initialSize.x,
+    height: initialSize.y,
+    pixelRatio: renderer.getPixelRatio() || renderScale.value,
+    samples: multisampling.value,
+    saturation: DEFAULT_POST_PROCESS_SATURATION,
+  })
+  restoreRenderFunction = context.renderer.replaceRenderFunction((notifyFrameRendered) => {
+    const activeCamera = context.camera.activeCamera.value
+    if (!activeCamera || !postProcess)
+      return
+    postProcess.render(context.scene.value, activeCamera)
+    // notifyFrameRendered triggers TresCanvas @render (onTresRender) and updates on-demand frame counts.
+    notifyFrameRendered()
+  })
   // The size memo below describes one renderer. A new context starts with none.
   rendererWidth = 0
   rendererHeight = 0
@@ -747,7 +769,7 @@ function onTresReady(context: TresContext) {
 
 function onTresRender() {
   const copyStart = performance.now()
-  alphaMask.value?.copy(copyStart)
+  const copyResult = alphaMask.value?.copy(copyStart)
   if (!isStageThreeRuntimeTraceEnabled())
     return
 
@@ -755,13 +777,15 @@ function onTresRender() {
   if (!renderer)
     return
 
-  stageThreeRuntimeTraceContext.emit(stageThreeTraceHitTestReadEvent, {
-    durationMs: performance.now() - copyStart,
-    radius: 0,
-    readHeight: renderer.domElement.height,
-    readWidth: renderer.domElement.width,
-    ts: copyStart,
-  })
+  if (copyResult?.copied) {
+    stageThreeRuntimeTraceContext.emit(stageThreeTraceHitTestReadEvent, {
+      durationMs: performance.now() - copyStart,
+      radius: 0,
+      readHeight: copyResult.height,
+      readWidth: copyResult.width,
+      ts: copyStart,
+    })
+  }
   stageThreeRuntimeTraceContext.emit(stageThreeTraceRenderInfoEvent, {
     drawCalls: renderer.info.render.calls,
     geometries: renderer.info.memory.geometries,
@@ -820,12 +844,6 @@ function handleCanvasInteraction(event: PointerEvent) {
     emit('vrmInteract', target)
 }
 
-onMounted(() => {
-  if (envSelect.value === 'skyBox') {
-    skyBoxEnvRef.value?.reload(skyBoxSrc.value)
-  }
-})
-
 onUnmounted(() => {
   const canvas = tresContextRef.value?.renderer.instance.domElement
   if (canvas) {
@@ -838,6 +856,11 @@ onUnmounted(() => {
   invalidateBindingRevision()
   if (tresContextRef.value)
     emitSceneSubtreeTrace('tresCanvasRef', 'detached')
+
+  restoreRenderFunction?.()
+  restoreRenderFunction = undefined
+  postProcess?.dispose()
+  postProcess = undefined
 
   canvasReady.value = false
   tresContextRef.value = undefined
@@ -858,11 +881,20 @@ const liftedCameraPosition = computed(() => ({
   y: cameraPosition.value.y + resolveZoomLift(modelSize.value, cameraDistance.value, cameraFOV.value),
 }))
 
-const effectProps = {
-  saturation: 0.3,
-  hue: 0,
-  blendFunction: BlendFunction.SRC,
-}
+/** Matches the saturation previously passed to HueSaturationPmndrs. */
+
+watch(multisampling, (samples) => {
+  postProcess?.setMultisampling(samples)
+})
+
+watch(renderScale, (scale) => {
+  const renderer = tresContextRef.value?.renderer.instance
+  if (!renderer || !postProcess)
+    return
+  const size = renderer.getSize(backgroundViewportSize)
+  if (size.x > 0 && size.y > 0)
+    postProcess.setSize(size.x, size.y, renderer.getPixelRatio() || scale)
+}, { flush: 'post' })
 
 function applyVrmFrameRuntimeHook() {
   modelRef.value?.setVrmFrameHook(vrmFrameRuntimeHook.value)
@@ -1011,10 +1043,9 @@ const screenContainerBounding = useElementBounding(() => screenRef.value?.contai
 // Measure after Vue applies that transform, so eye tracking uses the new position.
 useEventListener(defaultWindow?.visualViewport, ['resize', 'scroll'], screenContainerBounding.update)
 
-function getScreenBBox() {
-  // No measured box before the first observation; the previous inline read had the same fallback.
-  if (!screenContainerBounding.width.value && !screenContainerBounding.height.value)
-    return { top: 0, left: 0, width: 500, height: 500 }
+function getCachedScreenBBox() {
+  if (screenContainerBounding.width.value <= 0 || screenContainerBounding.height.value <= 0)
+    return undefined
 
   return {
     top: screenContainerBounding.top.value,
@@ -1022,6 +1053,11 @@ function getScreenBBox() {
     width: screenContainerBounding.width.value,
     height: screenContainerBounding.height.value,
   }
+}
+
+function getScreenBBox() {
+  // No measured box before the first observation; the previous inline read had the same fallback.
+  return getCachedScreenBBox() ?? { top: 0, left: 0, width: 500, height: 500 }
 }
 
 watch(directionalLightRotation, (newRotation) => {
@@ -1054,7 +1090,10 @@ defineExpose({
       return null
 
     const { renderer, scene } = tresContextRef.value
-    renderer.instance.render(scene.value, camera.value)
+    if (postProcess)
+      postProcess.render(scene.value, camera.value)
+    else
+      renderer.instance.render(scene.value, camera.value)
 
     return new Promise<Blob | null>((resolve) => {
       renderer.instance.domElement.toBlob(resolve)
@@ -1106,25 +1145,17 @@ defineExpose({
         :ground-color="formatHex(hemisphereGroundColor)"
         :position="hemisphereLightPosition"
         :intensity="hemisphereLightIntensity"
-        cast-shadow
       />
       <TresAmbientLight
         :color="formatHex(ambientLightColor)"
         :intensity="ambientLightIntensity"
-        cast-shadow
       />
       <TresDirectionalLight
         ref="dirLightRef"
         :color="formatHex(directionalLightColor)"
         :position="directionalLightPositionVector"
         :intensity="directionalLightIntensity"
-        cast-shadow
       />
-      <Suspense>
-        <EffectComposerPmndrs ref="effectComposerRef" :multisampling="multisampling">
-          <HueSaturationPmndrs v-bind="effectProps" />
-        </EffectComposerPmndrs>
-      </Suspense>
       <VRMModel
         ref="modelRef"
         :audio-context="props.audioContext"

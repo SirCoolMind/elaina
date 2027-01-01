@@ -24,7 +24,7 @@ import { useFeatureFlagsStore } from '@proj-airi/stage-ui/stores/feature-flags'
 import { useOnboardingStore } from '@proj-airi/stage-ui/stores/onboarding'
 import { useSettings, useSettingsStageModel } from '@proj-airi/stage-ui/stores/settings'
 import { useVoiceStore } from '@proj-airi/stage-ui/stores/voice'
-import { refDebounced, until } from '@vueuse/core'
+import { refDebounced, until, useEventListener } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
 import { computed, nextTick, onMounted, onScopeDispose, ref, shallowRef, toRef, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -175,9 +175,11 @@ const isTransparent = computed(() => {
  * the cursor instead. This is a hit test, not an event, so it still answers while the
  * window is click-through.
  */
-const isPointerOverStageCanvas = computed(() =>
-  document.elementFromPoint(relativeMouseX.value, relativeMouseY.value) === stageCanvas.value,
-)
+const isPointerOverStageCanvas = computed(() => {
+  if (isOutsideWindow.value)
+    return false
+  return document.elementFromPoint(relativeMouseX.value, relativeMouseY.value) === stageCanvas.value
+})
 /**
  * Whether the cursor sits on the empty Stage of a hidden character. That Stage has no canvas to sample. The layout
  * elements around it paint nothing, and interface that is drawn over it holds none of them.
@@ -241,6 +243,15 @@ until(isLoading).toBe(false).then(() => reportPageMounted())
 const cursorAwayFromWindow = computed(() => characterVisible.value && !isWayland.value && isOutsideWindow.value && !isAroundWindowBorder.value)
 
 const setIgnoreMouseEvents = useElectronEventaInvoke(electron.window.setIgnoreMouseEvents)
+// Tracks the last ignore flag sent to main so repeated unchanged updates skip IPC.
+let lastIgnoreMouseEvents: boolean | undefined
+
+function applyIgnoreMouseEvents(ignore: boolean) {
+  if (lastIgnoreMouseEvents === ignore)
+    return
+  lastIgnoreMouseEvents = ignore
+  void setIgnoreMouseEvents([ignore, { forward: true }])
+}
 
 const controlsOverlayActive = computed(() => controlsIslandRef.value?.overlayActive ?? false)
 
@@ -625,14 +636,14 @@ watch(fullscreenPhase, (phase) => {
  *
  * Downstream:
  * - {@link resolveFadeOnHoverInteraction}
- * - {@link setIgnoreMouseEvents}
+ * - {@link applyIgnoreMouseEvents}
  */
 function handleFadeOnHoverInteractionChange() {
   // Settings cover the work area, so the whole window takes the pointer and the stage never fades.
   if (stagePaused.value || fullscreenActive.value) {
     isIgnoringMouseEvents.value = false
     shouldFadeOnCursorWithin.value = false
-    setIgnoreMouseEvents([false, { forward: true }])
+    applyIgnoreMouseEvents(false)
     return
   }
 
@@ -640,7 +651,7 @@ function handleFadeOnHoverInteractionChange() {
     // Portaled controls must receive clicks even outside the Island's bounds.
     isIgnoringMouseEvents.value = false
     shouldFadeOnCursorWithin.value = false
-    setIgnoreMouseEvents([false, { forward: true }])
+    applyIgnoreMouseEvents(false)
     return
   }
 
@@ -654,7 +665,7 @@ function handleFadeOnHoverInteractionChange() {
     // Inside interactive controls or near resize border: do NOT ignore events
     isIgnoringMouseEvents.value = false
     shouldFadeOnCursorWithin.value = false
-    setIgnoreMouseEvents([false, { forward: true }])
+    applyIgnoreMouseEvents(false)
   }
   else {
     const interaction = resolveFadeOnHoverInteraction({
@@ -674,7 +685,7 @@ function handleFadeOnHoverInteractionChange() {
 
     isIgnoringMouseEvents.value = interaction.ignoreMouseEvents
     shouldFadeOnCursorWithin.value = interaction.fadeStage
-    setIgnoreMouseEvents([interaction.ignoreMouseEvents, { forward: true }])
+    applyIgnoreMouseEvents(interaction.ignoreMouseEvents)
   }
 }
 
@@ -683,6 +694,12 @@ watch(
   handleFadeOnHoverInteractionChange,
   { immediate: true },
 )
+
+// Re-sync click-through after focus in case main updated the window state directly.
+useEventListener(window, 'focus', () => {
+  lastIgnoreMouseEvents = undefined
+  handleFadeOnHoverInteractionChange()
+})
 
 useModelSettingsRuntimeOwner({
   ownerInstanceId: modelSettingsRuntimeOwnerInstanceId,

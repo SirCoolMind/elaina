@@ -504,11 +504,6 @@
       "count": 1
     }
   },
-  "packages/stage-ui-three/src/composables/vrm/loader.ts": {
-    "ts/no-explicit-any": {
-      "count": 1
-    }
-  },
   "packages/stage-ui-three/src/stores/model-store.ts": {
     "ts/no-explicit-any": {
       "count": 1

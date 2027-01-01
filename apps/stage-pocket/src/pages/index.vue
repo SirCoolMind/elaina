@@ -14,12 +14,19 @@ import { useSettings } from '@proj-airi/stage-ui/stores/settings'
 import { useStartupResourcesStore } from '@proj-airi/stage-ui/stores/startup-resources'
 import { breakpointsTailwind, useBreakpoints, useMouse } from '@vueuse/core'
 import { storeToRefs } from 'pinia'
-import { computed, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { computed, onActivated, onDeactivated, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 
 import WebSocketStatusButton from '../components/websocket-status-button.vue'
 
 const paused = ref(false)
+const isRouteActive = ref(true)
+onActivated(() => {
+  isRouteActive.value = true
+})
+onDeactivated(() => {
+  isRouteActive.value = false
+})
 const modelRenderState = ref<'pending' | 'loading' | 'mounted'>('pending')
 const modelRenderError = ref<Error>()
 const startup = useStartupResourcesStore()
@@ -106,8 +113,8 @@ const interactiveArea = useTemplateRef<InstanceType<typeof InteractiveArea>>('in
             v-model:state="modelRenderState"
             :class="['h-full w-full']"
             :enable-orbit-controls="!isMobile"
-            :paused="paused"
-            :focus-at="{
+            :paused="paused || !isRouteActive"
+            :cursor-position="{
               x: positionCursor.x.value,
               y: positionCursor.y.value,
             }"

@@ -1,6 +1,6 @@
 import type { VRMCore } from '@pixiv/three-vrm-core'
 
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import { useVRMEmote } from './expression'
 
@@ -33,6 +33,10 @@ function createMockVRMCore() {
 }
 
 describe('useVRMEmote', () => {
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
   it('updates expression weights during transition and maintains hold after transition completes', () => {
     const vrm = createMockVRMCore()
     const emote = useVRMEmote(vrm)
@@ -245,5 +249,49 @@ describe('useVRMEmote', () => {
     expect(emote.currentEmotion.value).toBeNull()
     emote.update(0.016)
     expect(vrm.expressionManager?.setValue).not.toHaveBeenCalled()
+  })
+
+  it('resets to neutral on the frame clock rather than the wall clock', () => {
+    vi.useFakeTimers()
+    const vrm = createMockVRMCore()
+    const emote = useVRMEmote(vrm)
+
+    emote.setEmotionWithResetAfter('happy', 1000, 1)
+    emote.update(0.4)
+    expect(emote.currentEmotion.value).toBe('happy')
+    expect(emote.isTransitioning.value).toBe(false)
+
+    // Wall clock advancing without frame updates must not trigger reset.
+    vi.advanceTimersByTime(5000)
+    expect(emote.currentEmotion.value).toBe('happy')
+
+    emote.update(0.5)
+    expect(emote.currentEmotion.value).toBe('happy')
+
+    // Reaches 1.0s on the frame clock and starts the neutral transition cleanly.
+    emote.update(0.1)
+    expect(emote.currentEmotion.value).toBe('neutral')
+    expect(emote.isTransitioning.value).toBe(true)
+
+    emote.update(0.6)
+    expect(emote.currentEmotion.value).toBeNull()
+    expect(emote.isTransitioning.value).toBe(false)
+    expect(vrm.expressionManager?.setValue).toHaveBeenCalledWith('happy', 0)
+    expect(vrm.expressionManager?.setValue).toHaveBeenCalledWith('neutral', 1)
+  })
+
+  it('cancels a pending reset when setEmotion or dispose is called', () => {
+    const vrm = createMockVRMCore()
+    const emote = useVRMEmote(vrm)
+
+    emote.setEmotionWithResetAfter('sad', 500, 1)
+    emote.setEmotion('happy', 1)
+    emote.update(1.0)
+    expect(emote.currentEmotion.value).toBe('happy')
+
+    emote.setEmotionWithResetAfter('angry', 500, 1)
+    emote.dispose()
+    emote.update(1.0)
+    expect(emote.currentEmotion.value).toBe('angry')
   })
 })
