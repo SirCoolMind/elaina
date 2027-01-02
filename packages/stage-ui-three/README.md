@@ -50,6 +50,7 @@ The shared driver produces AEIOU weights. The VRM adapter maps these weights to 
 - `thinking` plays the thinking poses. `speechActive` and `silentSpeechActive` play a new gesture for each phrase.
 - `silentSpeechActive` also moves the mouth, because a reply without a voice gives no audio for lip sync.
 - `ThreeScene.playMotion(cue)` plays a motion by its name or by a free text cue, for example `waves her hand`.
+- `playMotion(cue, { repeat: 4 })` plays a motion four times back to back. `{ hold: true }` keeps it until another motion or `stopMotion()` ends it. A motion with `holdAt` freezes at that second.
 
 `CursorWatch` lets an idle character watch a cursor that moves. She follows it with her eyes and her head for 15 seconds, and then she rests for 20 to 40 seconds. She points at the cursor, or she hops when it moves very fast. Speech, thought, and other motions end the watch.
 

@@ -299,6 +299,12 @@ const emotionsQueue = createQueue<EmotionPayload>({
         if (!value)
           return
 
+        // An emotion alone changes only the face while she holds a pose or repeats a motion.
+        if (vrmViewerRef.value?.isMotionPersisting()) {
+          vrmViewerRef.value.setExpression(value, ctx.data.intensity)
+          return
+        }
+
         const motions: VrmBodyMotionName[] = EMOTION_VRMBodyMotion_value[ctx.data.name]
         const motion = motions[Math.floor(Math.random() * motions.length)]
         if (!motion || !vrmViewerRef.value?.playMotion(motion, { intensity: ctx.data.intensity }))
@@ -368,11 +374,11 @@ chatHookCleanups.push(streamingControl.onSignal(async (signal) => {
 
     if (stageModelRenderer.value === 'vrm' && act.motion) {
       const expression = act.emotion && EMOTION_VRMExpressionName_value[toStageEmotionPayload(act.emotion)?.name ?? Emotion.Neutral]
-      if (vrmViewerRef.value?.playMotion(act.motion, { expression: !expression })) {
-        if (expression)
-          vrmViewerRef.value.setExpression(expression, act.emotion?.intensity)
+      if (vrmViewerRef.value?.playMotion(act.motion, { expression, intensity: act.emotion?.intensity, repeat: act.repeat, hold: act.hold }))
         return
-      }
+    }
+    else if (stageModelRenderer.value === 'vrm' && act.hold === false) {
+      vrmViewerRef.value?.stopMotion()
     }
 
     if (act.emotion && !explicitLive2DMotion) {

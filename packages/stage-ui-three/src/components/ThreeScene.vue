@@ -12,6 +12,7 @@ import type { PresenceBubblePalette, PresenceBubbleState } from '@proj-airi/stag
 import type { TresContext } from '@tresjs/core'
 import type { DirectionalLight, SphericalHarmonics3, Texture, WebGLRenderer, WebGLRenderTarget } from 'three'
 
+import type { PlayMotionOptions } from '../composables/vrm/body-motion'
 import type { MirrorPose } from '../composables/vrm/body-motion/mirror'
 import type { VrmInteractionTarget } from '../composables/vrm/interaction'
 import type { SceneBootstrap, ScenePhase, Vec3 } from '../stores/model-store'
@@ -1069,8 +1070,12 @@ defineExpose({
     modelRef.value?.setExpression(expression, intensity)
   },
   /** Plays a body motion by its name or by a free text cue. Returns whether a motion matched. */
-  playMotion: (cue: string, options?: { expression?: boolean, intensity?: number }) =>
+  playMotion: (cue: string, options?: PlayMotionOptions & { expression?: string, intensity?: number }) =>
     modelRef.value?.playMotion(cue, options) ?? false,
+  /** Whether the model holds a pose or repeats a motion now. */
+  isMotionPersisting: () => modelRef.value?.isMotionPersisting() ?? false,
+  /** Ends a held or repeated motion. */
+  stopMotion: () => modelRef.value?.stopMotion(),
   // NOTICE: External runtime hooks are intentionally separate from internal VRM model hooks.
   // This public frame hook is reserved for live pose/tracking input and is forwarded to VRMModel
   // without exposing the internal model/material lifecycle hook pipeline.

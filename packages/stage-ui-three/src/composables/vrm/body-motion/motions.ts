@@ -43,6 +43,8 @@ export interface BodyAim {
 export interface MotionDefinition {
   /** Seconds. A motion without a duration continues until another motion replaces it. */
   duration?: number
+  /** The second where a held motion freezes. Without it, a held motion keeps moving until something ends it. */
+  holdAt?: number
   /** The VRM expression that plays with the motion. */
   expression?: 'happy' | 'sad' | 'angry' | 'surprised' | 'relaxed'
   /** Returns the pose after `seconds` of the motion. `aim` is the direction of the thing that she watches. */
@@ -228,6 +230,7 @@ export const VRM_BODY_MOTIONS = {
   },
   stretch: {
     duration: 4.7,
+    holdAt: 1.3,
     expression: 'relaxed',
     sample: (t) => {
       // She folds her hands in front of her, pushes them up over her head, leans to both sides, and lets go with a sigh.

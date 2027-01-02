@@ -1,3 +1,4 @@
+import { normalizeActPayload } from '@proj-airi/pipelines-audio'
 import { findVrmBodyMotion } from '@proj-airi/stage-ui-three/body-motions'
 import { describe, expect, it } from 'vitest'
 
@@ -9,5 +10,13 @@ describe('vrm ACT prompt', () => {
 
     expect(names.length).toBeGreaterThan(5)
     expect(names.filter(name => findVrmBodyMotion(name) !== name)).toEqual([])
+  })
+
+  it('gives only example tokens that the stage reads', () => {
+    const examples = [...formatVrmActPrompt().matchAll(/<\|ACT (.*?)\|>/g)].map(match => normalizeActPayload(JSON.parse(match[1])))
+
+    expect(examples).toContainEqual(expect.objectContaining({ motion: 'peace', repeat: 4 }))
+    expect(examples).toContainEqual(expect.objectContaining({ motion: 'peace', hold: true }))
+    expect(examples).toContainEqual({ hold: false })
   })
 })

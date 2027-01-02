@@ -42,7 +42,14 @@ export interface NormalizedActPayload {
   expression?: StreamingControlExpressionPayload | null
   /** Motion cue emitted by the model, when present. */
   motion?: string
+  /** How many times the motion plays, back to back, from 2 to 10. */
+  repeat?: number
+  /** True keeps the motion until something changes it. False ends a motion that she holds or repeats. */
+  hold?: boolean
 }
+
+/** A higher count is a mistake of the model. It blocks the other motions for minutes. */
+const MAX_MOTION_REPEATS = 10
 
 /**
  * Converts arbitrary emotion text into canonical emotion.
@@ -147,6 +154,18 @@ function normalizeMotion(value: unknown): string | undefined {
     : undefined
 }
 
+function normalizeRepeat(value: unknown): number | undefined {
+  const count = typeof value === 'number' || typeof value === 'string' ? Math.floor(Number(value)) : Number.NaN
+  return count > 1 ? Math.min(MAX_MOTION_REPEATS, count) : undefined
+}
+
+/** `loop` is another name for `hold`. One true value is enough. */
+function normalizeHold(hold: unknown, loop: unknown): boolean | undefined {
+  if (hold === true || loop === true)
+    return true
+  return hold === false || loop === false ? false : undefined
+}
+
 function normalizeDuration(value: unknown): number | undefined {
   const duration = typeof value === 'number'
     ? value
@@ -190,7 +209,8 @@ function normalizeExpression(value: unknown): StreamingControlExpressionPayload 
  * Input:
  * {
  *   emotion: "Surprised",
- *   motion: " nod "
+ *   motion: " nod ",
+ *   repeat: 4
  * }
  *
  * Output:
@@ -199,7 +219,8 @@ function normalizeExpression(value: unknown): StreamingControlExpressionPayload 
  *     name: "surprised",
  *     intensity: 1
  *   },
- *   motion: "nod"
+ *   motion: "nod",
+ *   repeat: 4
  * }
  */
 export function normalizeActPayload(
@@ -208,10 +229,14 @@ export function normalizeActPayload(
   const emotion = normalizeEmotion(payload.emotion)
   const expression = normalizeExpression(payload.expression)
   const motion = normalizeMotion(payload.motion)
+  const repeat = normalizeRepeat(payload.repeat)
+  const hold = normalizeHold(payload.hold, payload.loop)
 
   return {
     ...(emotion && { emotion }),
     ...(expression !== undefined && { expression }),
     ...(motion && { motion }),
+    ...(repeat !== undefined && { repeat }),
+    ...(hold !== undefined && { hold }),
   }
 }

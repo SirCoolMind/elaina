@@ -48,4 +48,20 @@ describe('normalizeActPayload', () => {
   it('normalizes a null expression as an explicit reset', () => {
     expect(normalizeActPayload({ expression: null })).toEqual({ expression: null })
   })
+
+  it('normalizes the repeat count of a motion', () => {
+    expect(normalizeActPayload({ motion: 'peace', repeat: 4 })).toEqual({ motion: 'peace', repeat: 4 })
+    expect(normalizeActPayload({ motion: 'peace', repeat: '3' })).toEqual({ motion: 'peace', repeat: 3 })
+    expect(normalizeActPayload({ motion: 'peace', repeat: 500 })).toEqual({ motion: 'peace', repeat: 10 })
+  })
+
+  it.each([1, 0, -2, 'many', null, true])('ignores the repeat value %j', (repeat) => {
+    expect(normalizeActPayload({ motion: 'peace', repeat })).toEqual({ motion: 'peace' })
+  })
+
+  it('reads hold and loop as the same request', () => {
+    expect(normalizeActPayload({ motion: 'peace', hold: true })).toEqual({ motion: 'peace', hold: true })
+    expect(normalizeActPayload({ motion: 'peace', loop: true })).toEqual({ motion: 'peace', hold: true })
+    expect(normalizeActPayload({ hold: false })).toEqual({ hold: false })
+  })
 })

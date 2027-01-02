@@ -18,6 +18,7 @@ import type {
   WebGLRenderer,
 } from 'three'
 
+import type { PlayMotionOptions } from '../../composables/vrm/body-motion'
 import type { MirrorPose } from '../../composables/vrm/body-motion/mirror'
 import type { MotionDefinition, VrmBodyMotionName } from '../../composables/vrm/body-motion/motions'
 import type { VrmHair } from '../../composables/vrm/hair'
@@ -519,7 +520,7 @@ function watchCursor(activeVrm: VRM, motion: VrmBodyMotion, delta: number) {
   const reaction = cursorWatch.update(delta, {
     cursor: props.cursorPosition,
     viewHeight: screen.height,
-    idle: !props.speechActive && !props.silentSpeechActive && !props.thinking && (!motion.playing || CURSOR_MOTIONS.has(motion.playing)),
+    idle: !props.speechActive && !props.silentSpeechActive && !props.thinking && !motion.isPersisting && (!motion.playing || CURSOR_MOTIONS.has(motion.playing)),
   })
   const weight = cursorWatch.weight
   const headBone = activeVrm.humanoid?.getNormalizedBoneNode('head')
@@ -1297,17 +1298,24 @@ function headAnchor() {
   return { position: headPosition, radius }
 }
 
-function playBodyMotion(name: VrmBodyMotionName, options?: { expression?: boolean, intensity?: number }) {
-  bodyMotion.value?.play(name)
-  if (options?.expression !== false)
-    showMotionFace(name, options?.intensity)
+function playBodyMotion(name: VrmBodyMotionName, { expression, intensity, ...options }: PlayMotionOptions & { expression?: string, intensity?: number } = {}) {
+  const wasPersisting = bodyMotion.value?.isPersisting
+  bodyMotion.value?.play(name, options)
+
+  const definition: MotionDefinition = VRM_BODY_MOTIONS[name]
+  const face = expression ?? definition.expression
+  const seconds = options.hold ? Infinity : (definition.duration ?? 3) * (options.repeat ?? 1)
+  if (face)
+    vrmEmote.value?.setEmotionWithResetAfter(face, seconds * 1000, intensity)
+  else if (wasPersisting)
+    vrmEmote.value?.setEmotion('neutral')
 }
 
 /** Shows the expression that belongs to a motion, while the motion plays. */
-function showMotionFace(name: VrmBodyMotionName, intensity?: number) {
+function showMotionFace(name: VrmBodyMotionName) {
   const { expression, duration = 3 }: MotionDefinition = VRM_BODY_MOTIONS[name]
   if (expression)
-    vrmEmote.value?.setEmotionWithResetAfter(expression, duration * 1000, intensity)
+    vrmEmote.value?.setEmotionWithResetAfter(expression, duration * 1000)
 }
 
 defineExpose({
@@ -1318,14 +1326,24 @@ defineExpose({
   },
   /**
    * Plays a body motion by its name or by a free text cue, for example `waves her hand`.
-   * `expression: false` keeps the current face. Returns whether a motion matched.
+   * `expression` replaces the face of the motion. The face stays as long as the motion.
+   * Returns whether a motion matched.
    */
-  playMotion(cue: string, options?: { expression?: boolean, intensity?: number }) {
+  playMotion(cue: string, options?: PlayMotionOptions & { expression?: string, intensity?: number }) {
     const name = findVrmBodyMotion(cue)
     if (!name || !bodyMotion.value)
       return false
     playBodyMotion(name, options)
     return true
+  },
+  /** Whether she holds a pose or repeats a motion now. */
+  isMotionPersisting: () => bodyMotion.value?.isPersisting ?? false,
+  /** Ends a held or repeated motion and its face. */
+  stopMotion() {
+    if (!bodyMotion.value?.isPersisting)
+      return
+    bodyMotion.value.stop()
+    vrmEmote.value?.setEmotion('neutral')
   },
   // NOTICE: This runtime frame hook is intentionally separate from internal VRM model hooks.
   // External callers use it for live pose/tracking input; internal hooks remain reserved for

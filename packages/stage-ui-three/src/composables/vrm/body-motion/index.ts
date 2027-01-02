@@ -29,6 +29,16 @@ export interface BodyMotionState {
   mirror?: MirrorPose
 }
 
+export interface PlayMotionOptions {
+  /**
+   * How many times the motion plays, back to back.
+   * @default 1
+   */
+  repeat?: number
+  /** Keeps the motion until another motion or `stop` ends it. It overrides `repeat`. */
+  hold?: boolean
+}
+
 interface ArmChannel {
   bones: { name: VRMHumanBoneName, node: Object3D, from: Quaternion, shown: Quaternion }[]
   upperLength: number
@@ -39,6 +49,9 @@ interface ArmChannel {
 
 /** Seconds for an arm to move from one pose to the next. */
 const ARM_BLEND_SECONDS = 0.42
+/** Seconds of the small dip that separates two plays of a repeated pose. */
+const REPEAT_DIP_SECONDS = 0.45
+const REPEAT_DIP_CROUCH = 0.22
 /** The speed in radians each second where a turn to the cursor needs a higher frame rate. */
 const LIVELY_SPEED = 0.25
 const LIVELY_KEYS = ['spineX', 'spineY', 'spineZ', 'headX', 'headY', 'headZ'] as const
@@ -66,6 +79,18 @@ function easeInOut(progress: number) {
   return progress * progress * (3 - 2 * progress)
 }
 
+/** Adds a small dip to the start of a pose, so that the user can count the repeats of a still pose. */
+function withRepeatDip(sample: MotionDefinition['sample']): MotionDefinition['sample'] {
+  return (seconds, aim) => {
+    const pose = sample(seconds, aim)
+    // A motion without arms, for example a nod, already shows each repeat.
+    if (seconds >= REPEAT_DIP_SECONDS || (!pose.left && !pose.right))
+      return pose
+    const dip = Math.sin(seconds / REPEAT_DIP_SECONDS * Math.PI) * REPEAT_DIP_CROUCH
+    return { ...pose, body: { ...pose.body, crouch: (pose.body?.crouch ?? 0) + dip } }
+  }
+}
+
 function sideBone(side: BodySide, bone: string) {
   return `${side}${bone}` as VRMHumanBoneName
 }
@@ -82,7 +107,7 @@ export class VrmBodyMotion {
   private motion: { name?: VrmBodyMotionName, key: string, startedAt: number, sample: MotionDefinition['sample'] }
   /** The last pose of a rest or of speech. A motion without arms, for example a nod, keeps it. */
   private quietSample: MotionDefinition['sample'] = REST_POSES[0]
-  private oneShot?: { name: VrmBodyMotionName, startedAt: number, duration: number }
+  private oneShot?: { name: VrmBodyMotionName, startedAt: number, duration: number, repeatsLeft: number, persists: boolean }
   private nextChangeAt = 0
   private nextFidgetAt = randomBetween(14, 26)
   private restIndex = 0
@@ -153,6 +178,11 @@ export class VrmBodyMotion {
     return this.oneShot?.name
   }
 
+  /** Whether a held or repeated motion plays now. An emotion must not end it. */
+  get isPersisting() {
+    return this.oneShot?.persists ?? false
+  }
+
   /** Whether she moves so much that a higher frame rate shows. The small tilts and sways of a rest do not count. */
   get isLively() {
     return Boolean(this.oneShot) || this.mode === 'talk' || this.mirror.weight > 0
@@ -180,13 +210,24 @@ export class VrmBodyMotion {
   }
 
   /** Plays a motion at the time of the last rendered frame. A motion that plays already continues. */
-  play(name: VrmBodyMotionName) {
-    if (this.oneShot?.name === name && this.seconds - this.oneShot.startedAt < this.oneShot.duration * 0.6)
+  play(name: VrmBodyMotionName, { repeat = 1, hold = false }: PlayMotionOptions = {}) {
+    const isHeld = this.oneShot?.duration === Infinity
+    const continues = hold ? isHeld : repeat <= 1
+    if (continues && this.oneShot?.name === name && this.seconds - this.oneShot.startedAt < this.oneShot.duration * 0.6)
       return
-    const definition: MotionDefinition = VRM_BODY_MOTIONS[name]
-    this.oneShot = { name, startedAt: this.seconds, duration: definition.duration ?? 3 }
+    const { duration = 3, holdAt = Infinity, sample }: MotionDefinition = VRM_BODY_MOTIONS[name]
+    this.oneShot = { name, startedAt: this.seconds, duration: hold ? Infinity : duration, repeatsLeft: hold ? 0 : repeat - 1, persists: hold || repeat > 1 }
     this.nextFidgetAt = this.seconds + randomBetween(14, 26)
-    this.setMotion(`${name}@${this.seconds}`, definition.sample, name)
+    this.setMotion(`${name}@${this.seconds}`, hold ? (seconds, aim) => sample(Math.min(seconds, holdAt), aim) : sample, name)
+  }
+
+  /** Ends the motion that plays now, also a held one. She goes back to her quiet pose. */
+  stop() {
+    if (!this.oneShot)
+      return
+    this.oneShot = undefined
+    this.nextChangeAt = 0
+    this.nextFidgetAt = this.seconds + randomBetween(14, 26)
   }
 
   /** Removes the pose of the last frame. Call it before the idle animation updates. */
@@ -258,6 +299,13 @@ export class VrmBodyMotion {
     if (this.oneShot) {
       if (this.seconds - this.oneShot.startedAt < this.oneShot.duration)
         return
+      if (this.oneShot.repeatsLeft > 0) {
+        const { name } = this.oneShot
+        this.oneShot.repeatsLeft -= 1
+        this.oneShot.startedAt = this.seconds
+        this.setMotion(`${name}@${this.seconds}`, withRepeatDip(VRM_BODY_MOTIONS[name].sample), name)
+        return
+      }
       this.oneShot = undefined
       this.nextChangeAt = 0
     }

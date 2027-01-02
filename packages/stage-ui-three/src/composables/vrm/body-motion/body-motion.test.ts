@@ -196,6 +196,67 @@ describe('vrmBodyMotion states', () => {
     expect(motion.eyelids).toBeLessThan(0.01)
   })
 
+  it('repeats a motion back to back, without a quiet pose in between', () => {
+    const motion = new VrmBodyMotion(createVrm('1').vrm)
+    const keys = new Set<string>()
+
+    run(motion, 0.1)
+    motion.play('peace', { repeat: 4 })
+    for (let frame = 0; frame < 4 * 2.8 / FRAME - 10; frame += 1) {
+      run(motion, FRAME)
+      keys.add(motion.poseKey)
+    }
+    expect(motion.playing).toBe('peace')
+    expect(keys.size).toBe(4)
+    expect([...keys].every(key => key.startsWith('peace@'))).toBe(true)
+    expect(motion.isPersisting).toBe(true)
+
+    run(motion, 1)
+    expect(motion.playing).toBeUndefined()
+    expect(motion.poseKey).toMatch(/^rest:/)
+  })
+
+  it('shows each repeat of a still pose with a dip', () => {
+    const { bones, vrm } = createVrm('1')
+    const motion = new VrmBodyMotion(vrm)
+    const hips = bones.get('hips')!
+
+    motion.play('peace', { repeat: 2 })
+    run(motion, 2)
+    const before = hips.position.y
+    let lowest = before
+    for (let frame = 0; frame < 1.5 / FRAME; frame += 1) {
+      run(motion, FRAME)
+      lowest = Math.min(lowest, hips.position.y)
+    }
+
+    expect(before - lowest).toBeGreaterThan(0.04)
+  })
+
+  it('holds a pose through speech and thought until another motion or a stop', () => {
+    const { vrm, world } = createVrm('1')
+    const motion = new VrmBodyMotion(vrm)
+
+    motion.play('stretch', { hold: true })
+    run(motion, 20, { talking: true, thinking: false })
+    run(motion, 20, { talking: false, thinking: true })
+    run(motion, 20)
+    expect(motion.playing).toBe('stretch')
+    expect(motion.isPersisting).toBe(true)
+    expect(world('rightHand').y).toBeGreaterThan(world('head').y)
+
+    motion.play('greet')
+    expect(motion.playing).toBe('greet')
+    expect(motion.isPersisting).toBe(false)
+
+    motion.play('peace', { hold: true })
+    run(motion, 5)
+    motion.stop()
+    run(motion, 1)
+    expect(motion.playing).toBeUndefined()
+    expect(motion.poseKey).toMatch(/^rest:/)
+  })
+
   it('plays a small motion by itself while nothing happens', () => {
     const { vrm } = createVrm('1')
     const motion = new VrmBodyMotion(vrm)
